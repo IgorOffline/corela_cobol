@@ -1,3 +1,4 @@
+use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -5,18 +6,15 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
+const SUITES: [&str; 3] = ["test/silver", "test/gold", "test/platinum"];
+const EXTENSION: &str = "corela";
 
 struct Case {
-    name: &'static str,
-    expected_stdout: &'static str,
+    path: PathBuf,
+    name: String,
+    expected_stdout: String,
     expect_window: bool,
 }
-
-const CASES: &[Case] = &[Case {
-    name: "src/input.corela (main): pass only, 0/0 asserts, exits without a window",
-    expected_stdout: "0/0\n\n",
-    expect_window: false,
-}];
 
 const REPORT_START: &str = "Corela COBOL - ";
 
@@ -30,7 +28,7 @@ fn check(case: &Case, run: &Run) -> Result<(), String> {
     if case.expect_window {
         let report = run
             .stdout
-            .strip_prefix(case.expected_stdout)
+            .strip_prefix(case.expected_stdout.as_str())
             .is_some_and(|rest| rest.starts_with(REPORT_START));
         if !run.still_running {
             Err(format!(
@@ -73,6 +71,43 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
+fn first_acids(source: &str) -> impl Iterator<Item = &str> {
+    source
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+}
+
+fn load_case(root: &Path, path: PathBuf) -> Result<Case, String> {
+    let name = path
+        .strip_prefix(root)
+        .unwrap_or(&path)
+        .display()
+        .to_string();
+    let source = fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))?;
+    let asserts = first_acids(&source).filter(|&a| a == "assert").count();
+    let expect_window = first_acids(&source).any(|a| a == "gfx_main");
+    Ok(Case {
+        path,
+        name,
+        expected_stdout: format!("{asserts}/{asserts}\n\n"),
+        expect_window,
+    })
+}
+
+fn find_cases(root: &Path, suite: &str) -> Result<Vec<PathBuf>, String> {
+    let dir = root.join(suite);
+    let entries = fs::read_dir(&dir).map_err(|e| format!("{suite}: {e}"))?;
+    let mut paths = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(|e| format!("{suite}: {e}"))?.path();
+        if path.extension().is_some_and(|ext| ext == EXTENSION) {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    Ok(paths)
+}
+
 fn build(root: &Path) -> Result<(), String> {
     let out = Command::new("./build.sh")
         .current_dir(root)
@@ -88,8 +123,9 @@ fn build(root: &Path) -> Result<(), String> {
     }
 }
 
-fn run_corela(root: &Path) -> Result<Run, String> {
+fn run_corela(root: &Path, case: &Case) -> Result<Run, String> {
     let mut child = Command::new("./corela")
+        .arg(&case.path)
         .current_dir(root)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -123,23 +159,49 @@ fn run_corela(root: &Path) -> Result<Run, String> {
 
 fn main() {
     let root = repo_root();
-    let expected = CASES.len();
-    let mut actual = 0;
-
-    match build(&root) {
-        Err(e) => eprintln!("FAIL (build): {e}"),
-        Ok(()) => {
-            for case in CASES {
-                match run_corela(&root).and_then(|run| check(case, &run)) {
-                    Ok(()) => actual += 1,
-                    Err(e) => eprintln!("FAIL {}: {e}", case.name),
-                }
+    let mut suites = Vec::new();
+    for suite in SUITES {
+        match find_cases(&root, suite) {
+            Ok(paths) => suites.push(paths),
+            Err(e) => {
+                eprintln!("FAIL: {e}");
+                std::process::exit(1);
             }
         }
     }
 
-    print!("{expected}/{actual}\n\n");
-    if actual != expected {
+    let built = match build(&root) {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("FAIL (build): {e}");
+            false
+        }
+    };
+
+    let mut all_passed = built;
+    let mut counts = Vec::new();
+    for paths in suites {
+        let expected = paths.len();
+        let mut actual = 0;
+        if built {
+            for path in paths {
+                let result = load_case(&root, path).and_then(|case| {
+                    run_corela(&root, &case)
+                        .and_then(|run| check(&case, &run))
+                        .map_err(|e| format!("{}: {e}", case.name))
+                });
+                match result {
+                    Ok(()) => actual += 1,
+                    Err(e) => eprintln!("FAIL {e}"),
+                }
+            }
+        }
+        all_passed &= actual == expected;
+        counts.push(format!("{expected}/{actual}"));
+    }
+
+    print!("{}\n\n", counts.join(" "));
+    if !all_passed {
         std::process::exit(1);
     }
 }
