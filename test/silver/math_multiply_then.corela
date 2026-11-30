@@ -1,0 +1,16 @@
+// math_multiply_then.corela
+
+main
+di
+  val first to 2_i32
+  assert first expect 2_i32
+  val second to math_multiply first 3_i32
+    then math_multiply 4_i32 5_i32
+  assert second expect 120_i32
+  set_val third to math_add 1_i32 2_i32
+    then math_multiply 4_i32
+    then math_subtract 2_i32
+    then math_multiply 10_i32
+  assert third expect 100_i32
+  unset third
+do

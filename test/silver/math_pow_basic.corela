@@ -1,0 +1,16 @@
+// math_pow_basic.corela
+
+main
+di
+  val first to math_pow 2_i32 10_i32
+  assert first expect 1024_i32
+  val second to math_pow -2_i32 31_i32
+  assert second expect -2147483648_i32
+  set_val third to math_pow 2_u64 63_u64
+  assert third expect 9223372036854775808_u64
+  unset third
+  val fourth to math_pow 1d5_f64 2d0_f64
+  assert fourth expect 2d25_f64
+  val fifth to math_pow 4d0_f32 0d5_f32
+  assert fifth expect 2d0_f32
+do
