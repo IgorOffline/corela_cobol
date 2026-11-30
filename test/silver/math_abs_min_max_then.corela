@@ -1,0 +1,17 @@
+// math_abs_min_max_then.corela
+
+main
+di
+  val first to math_subtract 3_i32 10_i32
+    then math_abs
+  assert first expect 7_i32
+  val second to math_multiply 6_i32 7_i32
+    then math_max 0_i32
+    then math_min 10_i32
+  assert second expect 10_i32
+  set_val third to math_subtract 1d0_f64 4d5_f64
+    then math_max 0d0_f64
+    then math_min 1d0_f64
+  assert third expect 0d0_f64
+  unset third
+do

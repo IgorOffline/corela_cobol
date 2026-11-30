@@ -1,0 +1,16 @@
+// math_abs_min_max_basic.corela
+
+main
+di
+  val first to math_abs -7_i32
+  assert first expect 7_i32
+  val second to math_min 4_i64 -2_i64 9_i64
+  assert second expect -2_i64
+  set_val third to math_max 4_u32 2_u32 9_u32
+  assert third expect 9_u32
+  unset third
+  val fourth to math_abs -2d5_f64
+  assert fourth expect 2d5_f64
+  val fifth to math_max -1d5_f32 -0d5_f32
+  assert fifth expect -0d5_f32
+do

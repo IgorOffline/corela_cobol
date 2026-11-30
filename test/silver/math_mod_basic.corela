@@ -1,0 +1,16 @@
+// math_mod_basic.corela
+
+main
+di
+  val first to 17_i32
+  assert first expect 17_i32
+  val second to math_mod first 5_i32
+  assert second expect 2_i32
+  set_val third to math_mod -7_i32 2_i32
+  assert third expect -1_i32
+  unset third
+  val fourth to math_mod 7_i32 -2_i32
+  assert fourth expect 1_i32
+  val fifth to math_mod 100_i32 7_i32 3_i32
+  assert fifth expect 2_i32
+do

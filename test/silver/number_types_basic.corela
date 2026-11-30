@@ -1,0 +1,18 @@
+// number_types_basic.corela
+
+main
+di
+  val first to -2147483648_i32
+  assert first expect -2147483648_i32
+  val second to math_multiply 2147483648_i64 4_i64
+  assert second expect 8589934592_i64
+  val third to math_add 4294967294_u32 1_u32
+  assert third expect 4294967295_u32
+  set_val fourth to math_subtract 18446744073709551615_u64 1_u64
+  assert fourth expect 18446744073709551614_u64
+  unset fourth
+  val fifth to math_divide 3d0_f32 2_f32
+  assert fifth expect 1d5_f32
+  val sixth to math_multiply -0d25_f64 4d0_f64
+  assert sixth expect -1d0_f64
+do
