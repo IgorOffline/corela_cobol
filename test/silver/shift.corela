@@ -1,0 +1,110 @@
+// shift.corela
+
+main
+di
+  var read_flag to shift_0
+  var write_flag to shift_1
+  val read_write_flags to read_flag shift_or write_flag
+  var bit_0 to shift_0
+  var bit_1 to shift_1
+  var bit_2 to shift_2
+  var bit_3 to shift_3
+  var bit_4 to shift_4
+  var bit_5 to shift_5
+  var bit_6 to shift_6
+  var bit_7 to shift_7
+  var bit_8 to shift_8
+  var bit_9 to shift_9
+  var bit_10 to shift_10
+  var bit_11 to shift_11
+  var bit_12 to shift_12
+  var bit_13 to shift_13
+  var bit_14 to shift_14
+  var bit_15 to shift_15
+  var bit_16 to shift_16
+  var bit_17 to shift_17
+  var bit_18 to shift_18
+  var bit_19 to shift_19
+  var bit_20 to shift_20
+  var bit_21 to shift_21
+  var bit_22 to shift_22
+  var bit_23 to shift_23
+  var bit_24 to shift_24
+  var bit_25 to shift_25
+  var bit_26 to shift_26
+  var bit_27 to shift_27
+  var bit_28 to shift_28
+  var bit_29 to shift_29
+  var bit_30 to shift_30
+  var bit_31 to shift_31
+  var all_flags to bit_0
+  shift_or bit_1
+  shift_or bit_2
+  shift_or bit_3
+  shift_or bit_4
+  shift_or bit_5
+  shift_or bit_6
+  shift_or bit_7
+  shift_or bit_8
+  shift_or bit_9
+  shift_or bit_10
+  shift_or bit_11
+  shift_or bit_12
+  shift_or bit_13
+  shift_or bit_14
+  shift_or bit_15
+  shift_or bit_16
+  shift_or bit_17
+  shift_or bit_18
+  shift_or bit_19
+  shift_or bit_20
+  shift_or bit_21
+  shift_or bit_22
+  shift_or bit_23
+  shift_or bit_24
+  shift_or bit_25
+  shift_or bit_26
+  shift_or bit_27
+  shift_or bit_28
+  shift_or bit_29
+  shift_or bit_30
+  shift_or bit_31
+  if read_write_flags shift_has read_flag
+  and read_write_flags shift_has write_flag
+  and all_flags shift_has bit_0
+  and all_flags shift_has bit_1
+  and all_flags shift_has bit_2
+  and all_flags shift_has bit_3
+  and all_flags shift_has bit_4
+  and all_flags shift_has bit_5
+  and all_flags shift_has bit_6
+  and all_flags shift_has bit_7
+  and all_flags shift_has bit_8
+  and all_flags shift_has bit_9
+  and all_flags shift_has bit_10
+  and all_flags shift_has bit_11
+  and all_flags shift_has bit_12
+  and all_flags shift_has bit_13
+  and all_flags shift_has bit_14
+  and all_flags shift_has bit_15
+  and all_flags shift_has bit_16
+  and all_flags shift_has bit_17
+  and all_flags shift_has bit_18
+  and all_flags shift_has bit_19
+  and all_flags shift_has bit_20
+  and all_flags shift_has bit_21
+  and all_flags shift_has bit_22
+  and all_flags shift_has bit_23
+  and all_flags shift_has bit_24
+  and all_flags shift_has bit_25
+  and all_flags shift_has bit_26
+  and all_flags shift_has bit_27
+  and all_flags shift_has bit_28
+  and all_flags shift_has bit_29
+  and all_flags shift_has bit_30
+  and all_flags shift_has bit_31
+  di
+    return exit_success
+  do
+  return exit_failure
+do
