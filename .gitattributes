@@ -1,0 +1,5 @@
+*.corela linguist-language=COBOL linguist-detectable
+
+glib-config/** linguist-vendored linguist-generated
+
+LICENSE linguist-documentation
