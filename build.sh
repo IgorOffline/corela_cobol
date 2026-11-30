@@ -20,6 +20,7 @@ fi
 
 clang-format -i "$C"/*.c "$C"/*.h
 (cd rtest && cargo fmt)
+(cd rformat && cargo fmt && cargo run -q)  # rformat: formats src/**/*.corela
 
 if [ ! -f "$B/libglib-2.0.a" ]; then
   echo "build.sh: building GLib 2.91.0 into $B/ (one-time, a few seconds)..."
