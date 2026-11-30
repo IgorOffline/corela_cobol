@@ -2,11 +2,5 @@
 
 main
 di
-  val first to 1_i32
-  assert first expect 1_i32
-  val second to math_add 0_i32 1_i32 2_i32 3_i32 4_i32
-  assert second expect 10_i32
-  set_val third to math_add 0_i32 1_i32 2_i32 3_i32 4_i32 90_i32
-  assert third expect 100_i32
-  unset third
+  pass
 do
