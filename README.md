@@ -1,23 +1,25 @@
 # Corela COBOL
 
-## License:
+COBOL for visually impaired users, with a focus on multimedia
+
+## License
 
 Unlicense
 
-## Contributions:
+## Contributions
 
-All contributions shall adhere to any and all of these licenses
+All contributions shall adhere to any and all of the above-mentioned licenses
 
-## Old:
+## *Old*
 
-[Bosonoga (LALRPOP based compiler instead of a transpiler)](https://github.com/IgorOffline/di_do_bosonoga)
+[Bosonoga - Rust LALRPOP-based compiler](https://github.com/IgorOffline/di_do_bosonoga)
 
 [Bosonoga 2D BPMN Example](https://github.com/IgorOffline/corela_bpmn)
 
 [Bosonoga 3D Example](https://github.com/IgorOffline/daylight_corridor)
 
-[Somewhat related audio project(s)](https://codeberg.org/IgorOffline/cymbal)
+[Cymbal - Somewhat related audio project(s)](https://codeberg.org/IgorOffline/cymbal)
 
-[Pre-corela experiments pt. 2](https://codeberg.org/IgorOffline/nevenadaw)
+[Nevenadaw - Pre-Cymbal experiments pt. 2](https://codeberg.org/IgorOffline/nevenadaw)
 
-[Pre-corela experiments](https://github.com/IgorOffline/nevenadaw)
+[Nevenadaw - Pre-Cymbal experiments](https://github.com/IgorOffline/nevenadaw)
