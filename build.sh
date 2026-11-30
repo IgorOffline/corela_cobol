@@ -49,6 +49,11 @@ clang -std=c11 -Wall -Wextra -O2 \
   -I"$B" -I"$B/glib" -I"$G" -I"$G/glib" \
   -c "$C/corela.c" -o "$B/corela.o"
 
+# corela_lang.c: the .corela interpreter
+clang -std=c11 -Wall -Wextra -O2 \
+  -I"$B" -I"$B/glib" -I"$G" -I"$G/glib" \
+  -c "$C/corela_lang.c" -o "$B/corela_lang.o"
+
 # corela_report.c: startup report (GLib + GLX probe)
 clang -std=c11 -Wall -Wextra -O2 \
   -I"$B" -I"$B/glib" -I"$G" -I"$G/glib" \
@@ -58,5 +63,5 @@ clang -std=c11 -Wall -Wextra -O2 \
 clang -std=c11 -Wall -Wextra -O2 -pthread -I"$S" \
   -c "$C/corela_window.c" -o "$B/corela_window.o"
 
-clang -pthread "$B/corela.o" "$B/corela_report.o" "$B/corela_window.o" "$B/libglib-2.0.a" \
+clang -pthread "$B/corela.o" "$B/corela_lang.o" "$B/corela_report.o" "$B/corela_window.o" "$B/libglib-2.0.a" \
   -lX11 -lXi -lXcursor -lGL -ldl -lm -o corela
