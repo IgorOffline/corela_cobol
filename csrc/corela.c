@@ -1,10 +1,13 @@
 #include <glib.h>
 #include <stdlib.h>
 
+#include "corela_report.h"
+#include "corela_window.h"
+
 int
 main (int argc, char **argv)
 {
-  const char *path = argc > 1 ? argv[1] : "input.corela";
+  const char *path = argc > 1 ? argv[1] : "src/input.corela";
   g_autofree gchar *contents = NULL;
   g_autoptr (GError) error = NULL;
 
@@ -42,5 +45,12 @@ main (int argc, char **argv)
     }
 
   g_print ("%" G_GINT64_FORMAT "\n\n", sum);
+
+  if (sum == 6)
+    {
+      corela_report_print ();
+      corela_window_run ();
+    }
+
   return EXIT_SUCCESS;
 }

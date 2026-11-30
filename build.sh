@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds corela.c with C11 clang against GLib 2.91.0 compiled from ../glib-2.91.0.
+# Builds corela (sources in csrc/) with C11 clang against GLib 2.91.0 (compiled from ../glib-2.91.0)
+# and sokol (header-only, from ../sokol; needs X11, Xi, Xcursor, GL dev packages).
 #
 # No meson/ninja needed: if build/libglib-2.0.a is missing, it is built by hand
 # from the GLib sources using glib-config/config.h and glib-config/gen_glibconfig.py.
@@ -7,6 +8,8 @@
 set -e
 cd "$(dirname "$0")"
 G=../glib-2.91.0
+S=../sokol
+C=csrc
 B=build
 
 if [ ! -f "$B/libglib-2.0.a" ]; then
@@ -41,6 +44,19 @@ if [ ! -f "$B/libglib-2.0.a" ]; then
   ar rcs "$B/libglib-2.0.a" "$B"/obj/*.o
 fi
 
+# corela.c: GLib side (compiled against the GLib headers above)
 clang -std=c11 -Wall -Wextra -O2 \
   -I"$B" -I"$B/glib" -I"$G" -I"$G/glib" \
-  corela.c "$B/libglib-2.0.a" -lm -o corela
+  -c "$C/corela.c" -o "$B/corela.o"
+
+# corela_report.c: startup report (GLib + GLX probe)
+clang -std=c11 -Wall -Wextra -O2 \
+  -I"$B" -I"$B/glib" -I"$G" -I"$G/glib" \
+  -c "$C/corela_report.c" -o "$B/corela_report.o"
+
+# corela_window.c: sokol side (header-only, implementation compiled here)
+clang -std=c11 -Wall -Wextra -O2 -pthread -I"$S" \
+  -c "$C/corela_window.c" -o "$B/corela_window.o"
+
+clang -pthread "$B/corela.o" "$B/corela_report.o" "$B/corela_window.o" "$B/libglib-2.0.a" \
+  -lX11 -lXi -lXcursor -lGL -ldl -lm -o corela
