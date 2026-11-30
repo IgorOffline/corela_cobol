@@ -1,6 +1,7 @@
 #include <glib.h>
 #include <stdlib.h>
 
+#include "corela_lang.h"
 #include "corela_report.h"
 #include "corela_window.h"
 
@@ -17,40 +18,15 @@ main (int argc, char **argv)
       return EXIT_FAILURE;
     }
 
-  gint64 sum = 0;
-  g_auto (GStrv) lines = g_strsplit (contents, "\n", -1);
+  CorelaResult result;
+  if (!corela_run (path, contents, &result))
+    return EXIT_FAILURE;
 
-  for (gsize i = 0; lines[i] != NULL; i++)
-    {
-      gchar *line = g_strstrip (lines[i]);
-      if (*line == '\0' || g_str_has_prefix (line, "//"))
-        continue;
+  g_print ("%u/%u\n\n", result.asserts_total, result.asserts_passed);
+  if (result.asserts_passed != result.asserts_total)
+    return EXIT_FAILURE;
 
-      g_auto (GStrv) tokens = g_strsplit_set (line, " \t\r", -1);
-      for (gsize j = 0; tokens[j] != NULL; j++)
-        {
-          if (*tokens[j] == '\0')
-            continue;
-
-          gint64 value;
-          if (!g_ascii_string_to_signed (tokens[j], 10, G_MININT64, G_MAXINT64,
-                                         &value, &error))
-            {
-              g_printerr ("corela: %s:%" G_GSIZE_FORMAT ": %s\n",
-                          path, i + 1, error->message);
-              return EXIT_FAILURE;
-            }
-          sum += value;
-        }
-    }
-
-  g_print ("%" G_GINT64_FORMAT "\n\n", sum);
-
-  if (sum == 6)
-    {
-      corela_report_print ();
-      corela_window_run ();
-    }
-
+  corela_report_print ();
+  corela_window_run ();
   return EXIT_SUCCESS;
 }
