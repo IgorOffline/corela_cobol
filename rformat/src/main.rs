@@ -39,30 +39,32 @@ fn block_acid<'a>(acids: &[&'a str]) -> Option<&'a str> {
 
 fn format(source: &str) -> String {
     let mut out: Vec<String> = Vec::new();
-    let mut inside = false;
+    let mut depth: usize = 0;
     let mut pending_blank = false;
     let mut after_opener = true;
 
     for raw in source.split('\n') {
-        let (text, block, then) = match classify(raw) {
+        let (text, block, head) = match classify(raw) {
             Line::Blank => {
                 pending_blank |= !after_opener;
                 continue;
             }
-            Line::Comment(text) => (text.to_string(), None, false),
-            Line::Code(acids) => (acids.join(" "), block_acid(&acids), acids[0] == "then"),
+            Line::Comment(text) => (text.to_string(), None, ""),
+            Line::Code(acids) => (acids.join(" "), block_acid(&acids), acids[0]),
         };
+        let then = head == "then";
+        let continuation = then || head == "shift_or" || head == "and";
         if block == Some("do") {
-            inside = false;
+            depth = depth.saturating_sub(1);
         }
-        if pending_blank && !then && !matches!(block, Some("di" | "do")) {
+        if pending_blank && !continuation && !matches!(block, Some("di" | "do")) {
             out.push(String::new());
         }
         pending_blank = false;
-        let depth = usize::from(inside) + usize::from(inside && then);
-        out.push(format!("{}{text}", INDENT.repeat(depth)));
+        let indent = depth + usize::from(depth > 0 && then);
+        out.push(format!("{}{text}", INDENT.repeat(indent)));
         if block == Some("di") {
-            inside = true;
+            depth += 1;
         }
         after_opener = matches!(block, Some("main" | "gfx_main" | "di"));
     }

@@ -7,6 +7,7 @@ typedef struct {
   guint asserts_total;
   guint asserts_passed;
   gboolean gfx_main;
+  gboolean exit_failure;
 } CorelaResult;
 
 gboolean corela_run(const gchar *path, const gchar *source,

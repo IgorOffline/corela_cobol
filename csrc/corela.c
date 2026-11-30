@@ -21,7 +21,7 @@ int main(int argc, char **argv) {
   }
 
   g_print("%u/%u\n\n", result.asserts_total, result.asserts_passed);
-  if (result.asserts_passed != result.asserts_total) {
+  if (result.asserts_passed != result.asserts_total || result.exit_failure) {
     return EXIT_FAILURE;
   }
   if (!result.gfx_main) {
