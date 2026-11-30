@@ -3,12 +3,13 @@
 
 #include <glib.h>
 
-typedef struct
-{
+typedef struct {
   guint asserts_total;
   guint asserts_passed;
+  gboolean gfx_main;
 } CorelaResult;
 
-gboolean corela_run (const gchar *path, const gchar *source, CorelaResult *result);
+gboolean corela_run(const gchar *path, const gchar *source,
+                    CorelaResult *result);
 
 #endif

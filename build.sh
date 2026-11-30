@@ -1,16 +1,25 @@
 #!/bin/sh
-# Builds corela (sources in csrc/) with C11 clang against GLib 2.91.0 (compiled from ../glib-2.91.0)
-# and sokol (header-only, from ../sokol; needs X11, Xi, Xcursor, GL dev packages).
-#
-# No meson/ninja needed: if build/libglib-2.0.a is missing, it is built by hand
-# from the GLib sources using glib-config/config.h and glib-config/gen_glibconfig.py.
-# build/ is disposable; delete it to force a full GLib rebuild.
+# SANITIZE=1 ./build.sh builds corela with AddressSanitizer + UndefinedBehavior-
+# Sanitizer (-O1 -g, stops at the first error). GLib itself stays uninstrumented,
+# but its mallocs still go through ASan, so leaks and bad frees are caught.
 set -e
 cd "$(dirname "$0")"
 G=../glib-2.91.0
 S=../sokol
 C=csrc
 B=build
+
+CFLAGS="-std=c11 -Wall -Wextra -O2"
+LDFLAGS=""
+if [ "${SANITIZE:-0}" = 1 ]; then
+  SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined"
+  CFLAGS="-std=c11 -Wall -Wextra -O1 -g -fno-omit-frame-pointer $SAN"
+  LDFLAGS="$SAN"
+  echo "build.sh: SANITIZE=1 (ASan + UBSan)"
+fi
+
+clang-format -i "$C"/*.c "$C"/*.h
+(cd rtest && cargo fmt)
 
 if [ ! -f "$B/libglib-2.0.a" ]; then
   echo "build.sh: building GLib 2.91.0 into $B/ (one-time, a few seconds)..."
@@ -23,8 +32,6 @@ if [ ! -f "$B/libglib-2.0.a" ]; then
   python3 -I "$G/tools/gen-visibility-macros.py" 2.91.0 visibility-macros GLIB \
     "$B/glib/glib-visibility.h"
 
-  # Core sources from glib/meson.build, minus gregex.c (needs PCRE2), plus the
-  # Unix/Linux and deprecated sources meson adds on this platform.
   SRCS=$(sed -n "/^glib_sources += files(/,/^)/p" "$G/glib/meson.build" \
          | grep -o "'[^']*\.c'" | tr -d "'" | grep -v '^gregex\.c$')
   SRCS="$SRCS glib-unix.c giounix.c gspawn-posix.c gjournal-private.c
@@ -44,24 +51,22 @@ if [ ! -f "$B/libglib-2.0.a" ]; then
   ar rcs "$B/libglib-2.0.a" "$B"/obj/*.o
 fi
 
-# corela.c: GLib side (compiled against the GLib headers above)
-clang -std=c11 -Wall -Wextra -O2 \
+clang $CFLAGS \
   -I"$B" -I"$B/glib" -I"$G" -I"$G/glib" \
   -c "$C/corela.c" -o "$B/corela.o"
 
-# corela_lang.c: the .corela interpreter
-clang -std=c11 -Wall -Wextra -O2 \
+clang $CFLAGS \
   -I"$B" -I"$B/glib" -I"$G" -I"$G/glib" \
   -c "$C/corela_lang.c" -o "$B/corela_lang.o"
 
-# corela_report.c: startup report (GLib + GLX probe)
-clang -std=c11 -Wall -Wextra -O2 \
+
+clang $CFLAGS \
   -I"$B" -I"$B/glib" -I"$G" -I"$G/glib" \
   -c "$C/corela_report.c" -o "$B/corela_report.o"
 
-# corela_window.c: sokol side (header-only, implementation compiled here)
-clang -std=c11 -Wall -Wextra -O2 -pthread -I"$S" \
+
+clang $CFLAGS -pthread -I"$S" \
   -c "$C/corela_window.c" -o "$B/corela_window.o"
 
-clang -pthread "$B/corela.o" "$B/corela_lang.o" "$B/corela_report.o" "$B/corela_window.o" "$B/libglib-2.0.a" \
+clang $LDFLAGS -pthread "$B/corela.o" "$B/corela_lang.o" "$B/corela_report.o" "$B/corela_window.o" "$B/libglib-2.0.a" \
   -lX11 -lXi -lXcursor -lGL -ldl -lm -o corela

@@ -1,7 +1,3 @@
-//! Corela output test, run with `cargo run` (not `cargo test`).
-//! Runs `./build.sh && ./corela` in the repo root and checks stdout.
-//! Prints "<expected>/<actual>\n\n": how many checks should pass, then how many did.
-
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -12,29 +8,21 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 
 struct Case {
     name: &'static str,
-    /// Exact stdout when the program exits; when `expect_window` is set, the
-    /// line corela prints before its startup report and window.
     expected_stdout: &'static str,
-    /// All asserts passing opens the window, so corela is still running at
-    /// TIMEOUT. That (plus the startup report) is then part of a pass.
     expect_window: bool,
 }
 
 const CASES: &[Case] = &[Case {
-    name: "src/input.corela: 3/3 asserts pass, then the window opens",
+    name: "src/input.corela (main): 3/3 asserts pass, exits without a window",
     expected_stdout: "3/3\n\n",
-    expect_window: true,
+    expect_window: false,
 }];
 
-/// First line of corela's startup report, printed right before the window opens.
 const REPORT_START: &str = "Corela COBOL - ";
 
-/// How a run of ./corela ended.
 struct Run {
     stdout: String,
-    /// Still running at TIMEOUT (the window was open) and had to be stopped.
     still_running: bool,
-    /// Exited on its own with status 0.
     exited_ok: bool,
 }
 
@@ -88,7 +76,7 @@ fn repo_root() -> PathBuf {
 fn build(root: &Path) -> Result<(), String> {
     let out = Command::new("./build.sh")
         .current_dir(root)
-        .output() // captured, so build chatter stays off the terminal
+        .output()
         .map_err(|e| format!("could not run build.sh: {e}"))?;
     if out.status.success() {
         Ok(())
@@ -100,7 +88,6 @@ fn build(root: &Path) -> Result<(), String> {
     }
 }
 
-/// Runs ./corela; stops it after TIMEOUT (e.g. when the window is open).
 fn run_corela(root: &Path) -> Result<Run, String> {
     let mut child = Command::new("./corela")
         .current_dir(root)
