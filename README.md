@@ -19,5 +19,5 @@ All contributions shall adhere to any and all of these licenses
 [Somewhat related audio project(s)](https://codeberg.org/IgorOffline/cymbal)
 
 [Pre-corela experiments pt. 2](https://codeberg.org/IgorOffline/nevenadaw)
-[Pre-corela experiments](https://github.com/IgorOffline/nevenadaw)
 
+[Pre-corela experiments](https://github.com/IgorOffline/nevenadaw)
