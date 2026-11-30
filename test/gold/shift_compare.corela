@@ -1,0 +1,21 @@
+// shift_compare.corela
+
+main
+di
+  val bits to shift_0 shift_or shift_4
+  if bits eq shift_4 shift_or shift_0
+  and bits not_eq shift_4
+  and shift_31 not_eq shift_30
+  di
+    if bits not_eq shift_0 shift_or shift_4
+    di
+      return exit_failure
+    do
+    if bits eq shift_0
+    di
+      return exit_failure
+    do
+    return exit_success
+  do
+  return exit_failure
+do

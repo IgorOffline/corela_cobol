@@ -1,0 +1,20 @@
+// not_eq_3_not_eq_6.corela
+
+main
+di
+  if 1d0_f64 not_eq_3 1d002_f64
+  and 1d0_f64 not_eq_6 1d00001_f64
+  and 1000000d0_f32 not_eq_3 1000900d0_f32
+  di
+    if 1d0_f64 not_eq_3 1d0009_f64
+    di
+      return exit_failure
+    do
+    if 1d0_f64 not_eq_6 1d0000009_f64
+    di
+      return exit_failure
+    do
+    return exit_success
+  do
+  return exit_failure
+do

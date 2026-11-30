@@ -95,10 +95,13 @@ typedef struct {
 } Interp;
 
 static const gchar *const keywords[] = {
-    "main", "gfx_main", "di",           "do",           "val",   "set_val",
-    "var",  "to",       "assert",       "expect",       "unset", "then",
-    "pass", "shift_or", "shift_has",    "eq_3",         "eq_6",  "if",
-    "and",  "return",   "exit_success", "exit_failure",
+    "main",    "gfx_main", "di",     "do",           "val",
+    "set_val", "var",      "to",     "assert",       "expect",
+    "unset",   "then",     "pass",   "shift_or",     "shift_has",
+    "eq",      "not_eq",   "gt",     "lt",           "ge",
+    "le",      "eq_3",     "eq_6",   "not_eq_3",     "not_eq_6",
+    "if",      "and",      "return", "exit_success", "exit_failure",
+    "as",
 };
 
 static const gchar SHIFT_PREFIX[] = "shift_";
@@ -133,6 +136,16 @@ static gboolean is_number(CorelaType type) {
 
 static gboolean is_real(CorelaType type) {
   return types[type].kind == KIND_REAL;
+}
+
+static gboolean number_type(const gchar *suffix, CorelaType *out) {
+  for (guint t = 0; t < G_N_ELEMENTS(types); t++) {
+    if (is_number((CorelaType)t) && g_str_equal(suffix, types[t].suffix)) {
+      *out = (CorelaType)t;
+      return TRUE;
+    }
+  }
+  return FALSE;
 }
 
 static void int_range(CorelaType type, Wide *min, Wide *max) {
@@ -341,7 +354,8 @@ static gboolean is_keyword(const gchar *s) {
       return TRUE;
     }
   }
-  return find_math(s) != NULL;
+  CorelaType type;
+  return find_math(s) != NULL || number_type(s, &type);
 }
 
 static CorelaVar *find_stack(Interp *in, const gchar *name) {
@@ -380,13 +394,8 @@ static gboolean parse_literal(Interp *in, const gchar *acid, CorelaValue *out) {
   }
 
   const gchar *suffix = underscore + 1;
-  CorelaType type = CORELA_TYPE_SHIFT;
-  for (guint t = 0; t < G_N_ELEMENTS(types); t++) {
-    if (is_number((CorelaType)t) && g_str_equal(suffix, types[t].suffix)) {
-      type = (CorelaType)t;
-    }
-  }
-  if (!is_number(type)) {
+  CorelaType type;
+  if (!number_type(suffix, &type)) {
     return fail(in,
                 "literal '%s': unknown type '%s' (i32, i64, u32, u64, f32, "
                 "f64)",
@@ -805,6 +814,66 @@ static gboolean shift_or_tail(Interp *in, gchar **acids, gsize n,
   return TRUE;
 }
 
+static gboolean as_step(Interp *in, const gchar *type_acid, CorelaValue *acc) {
+  CorelaType to;
+  if (!number_type(type_acid, &to)) {
+    return fail(in,
+                "'as %s': '%s' is not a number type; 'as' takes i32, i64, "
+                "u32, u64, f32 or f64",
+                type_acid, type_acid);
+  }
+  if (!is_number(acc->type)) {
+    return fail(in, "'as %s' converts numbers, but the value is %s", type_acid,
+                type_name(acc->type));
+  }
+  CorelaValue out;
+  gboolean ok;
+  if (is_real(to)) {
+    ok =
+        real_set(to, is_real(acc->type) ? acc->f : (gdouble)int_get(acc), &out);
+  } else if (is_real(acc->type)) {
+    gdouble whole = trunc(acc->f);
+    ok = fabs(whole) < ldexp(1, 127) && int_set(to, (Wide)whole, &out);
+  } else {
+    ok = int_set(to, int_get(acc), &out);
+  }
+  if (!ok) {
+    g_autofree gchar *v = value_to_string(acc);
+    return fail(in, "'as %s': %s is outside the %s range", type_acid, v,
+                type_acid);
+  }
+  *acc = out;
+  return TRUE;
+}
+
+static gboolean as_tail(Interp *in, gchar **acids, gsize n, CorelaValue *acc) {
+  for (gsize i = 0; i < n; i += 2) {
+    if (!g_str_equal(acids[i], "as")) {
+      return fail(in, "expected 'as TYPE', got '%s'", acids[i]);
+    }
+    if (i + 1 == n) {
+      return fail(in, "'as' needs a type: i32, i64, u32, u64, f32 or f64");
+    }
+    if (!as_step(in, acids[i + 1], acc)) {
+      return FALSE;
+    }
+  }
+  return TRUE;
+}
+
+static gboolean no_as_in_math(Interp *in, const MathEntry *m, gchar **acids,
+                              gsize n) {
+  for (gsize i = 0; i < n; i++) {
+    if (g_str_equal(acids[i], "as")) {
+      return fail(in,
+                  "'as' converts a single value, not the values of %s; "
+                  "convert the result on a 'then as TYPE' line",
+                  m->name);
+    }
+  }
+  return TRUE;
+}
+
 static gboolean eval_expr(Interp *in, gchar **acids, gsize n,
                           CorelaValue *out) {
   if (n == 0) {
@@ -812,7 +881,8 @@ static gboolean eval_expr(Interp *in, gchar **acids, gsize n,
   }
   const MathEntry *m = find_math(acids[0]);
   if (m != NULL) {
-    if (!check_arity(in, m, FALSE, n - 1) || !eval_atom(in, acids[1], out)) {
+    if (!no_as_in_math(in, m, acids + 1, n - 1) ||
+        !check_arity(in, m, FALSE, n - 1) || !eval_atom(in, acids[1], out)) {
       return FALSE;
     }
     return math_apply(in, m, acids[1], out, acids + 2, n - 2);
@@ -821,34 +891,77 @@ static gboolean eval_expr(Interp *in, gchar **acids, gsize n,
     return eval_atom(in, acids[0], out);
   }
 
+  if (g_str_equal(acids[1], "as")) {
+    return eval_atom(in, acids[0], out) && as_tail(in, acids + 1, n - 1, out);
+  }
+
   if (g_str_equal(acids[1], "shift_or")) {
     return eval_typed_atom(in, acids[0], CORELA_TYPE_SHIFT, "shift_or", out) &&
            shift_or_tail(in, acids + 1, n - 1, out);
   }
 
   return fail(in,
-              "expected a value, a variable, 'math_OP VALUE ...' or "
-              "'SHIFT shift_or SHIFT ...', got '%s ...'",
+              "expected a value, a variable, 'VALUE as TYPE', "
+              "'math_OP VALUE ...' or 'SHIFT shift_or SHIFT ...', got '%s ...'",
               acids[0]);
 }
 
-static const gchar *const cond_ops[] = {"shift_has", "eq_3", "eq_6"};
+typedef enum {
+  COND_SHIFT_HAS,
+  COND_EQ,
+  COND_NOT_EQ,
+  COND_GT,
+  COND_LT,
+  COND_GE,
+  COND_LE,
+  COND_EQ_3,
+  COND_EQ_6,
+  COND_NOT_EQ_3,
+  COND_NOT_EQ_6,
+} CondOp;
+
+static const struct {
+  const gchar *name;
+  CondOp op;
+} cond_ops[] = {
+    {"shift_has", COND_SHIFT_HAS},
+    {"eq", COND_EQ},
+    {"not_eq", COND_NOT_EQ},
+    {"gt", COND_GT},
+    {"lt", COND_LT},
+    {"ge", COND_GE},
+    {"le", COND_LE},
+    {"eq_3", COND_EQ_3},
+    {"eq_6", COND_EQ_6},
+    {"not_eq_3", COND_NOT_EQ_3},
+    {"not_eq_6", COND_NOT_EQ_6},
+};
+
+static gint compare_numbers(const CorelaValue *a, const CorelaValue *b) {
+  if (is_real(a->type)) {
+    return (a->f > b->f) - (a->f < b->f);
+  }
+  Wide x = int_get(a), y = int_get(b);
+  return (x > y) - (x < y);
+}
 
 static gboolean eval_cond(Interp *in, gchar **acids, gsize n, gboolean *out) {
   gsize k = 0;
-  const gchar *op = NULL;
-  for (; k < n && op == NULL; k++) {
+  const gchar *name = NULL;
+  CondOp op = COND_EQ;
+  for (; k < n && name == NULL; k++) {
     for (gsize c = 0; c < G_N_ELEMENTS(cond_ops); c++) {
-      if (g_str_equal(acids[k], cond_ops[c])) {
-        op = cond_ops[c];
+      if (g_str_equal(acids[k], cond_ops[c].name)) {
+        name = cond_ops[c].name;
+        op = cond_ops[c].op;
       }
     }
   }
   k--;
-  if (op == NULL || k == 0 || k == n - 1) {
+  if (name == NULL || k == 0 || k == n - 1) {
     return fail(in,
-                "expected a condition 'A shift_has B', 'A eq_3 B' or "
-                "'A eq_6 B'");
+                "expected a condition 'A OP B' (OP: eq, not_eq, gt, lt, ge, "
+                "le, eq_3, eq_6, not_eq_3, not_eq_6, shift_has)");
   }
 
   CorelaValue left, right;
@@ -857,22 +970,55 @@ static gboolean eval_cond(Interp *in, gchar **acids, gsize n, gboolean *out) {
     return FALSE;
   }
 
-  if (g_str_equal(op, "shift_has")) {
-    if (left.type != CORELA_TYPE_SHIFT || right.type != CORELA_TYPE_SHIFT) {
-      return fail(in, "shift_has needs a shift on both sides, got %s and %s",
-                  type_name(left.type), type_name(right.type));
-    }
-    *out = (left.shift & right.shift) == right.shift;
-    return TRUE;
-  }
+  switch (op) {
+    case COND_SHIFT_HAS:
+      if (left.type != CORELA_TYPE_SHIFT || right.type != CORELA_TYPE_SHIFT) {
+        return fail(in, "shift_has needs a shift on both sides, got %s and %s",
+                    type_name(left.type), type_name(right.type));
+      }
+      *out = (left.shift & right.shift) == right.shift;
+      return TRUE;
 
-  if (!is_real(left.type) || left.type != right.type) {
-    return fail(in, "%s compares two f32 or two f64 values, got %s and %s", op,
-                type_name(left.type), type_name(right.type));
+    case COND_EQ:
+    case COND_NOT_EQ:
+      if (left.type != right.type) {
+        return fail(in, "%s compares two values of one type, got %s and %s",
+                    name, type_name(left.type), type_name(right.type));
+      }
+      *out = value_equal(&left, &right) == (op == COND_EQ);
+      return TRUE;
+
+    case COND_GT:
+    case COND_LT:
+    case COND_GE:
+    case COND_LE: {
+      if (!is_number(left.type) || left.type != right.type) {
+        return fail(in, "%s compares two numbers of one type, got %s and %s",
+                    name, type_name(left.type), type_name(right.type));
+      }
+      gint c = compare_numbers(&left, &right);
+      *out = op == COND_GT   ? c > 0
+             : op == COND_LT ? c < 0
+             : op == COND_GE ? c >= 0
+                             : c <= 0;
+      return TRUE;
+    }
+
+    case COND_EQ_3:
+    case COND_EQ_6:
+    case COND_NOT_EQ_3:
+    case COND_NOT_EQ_6: {
+      if (!is_real(left.type) || left.type != right.type) {
+        return fail(in, "%s compares two f32 or two f64 values, got %s and %s",
+                    name, type_name(left.type), type_name(right.type));
+      }
+      gdouble tolerance = op == COND_EQ_3 || op == COND_NOT_EQ_3 ? 1e-3 : 1e-6;
+      gboolean close = fabs(left.f - right.f) <= tolerance;
+      *out = close == (op == COND_EQ_3 || op == COND_EQ_6);
+      return TRUE;
+    }
   }
-  gdouble tolerance = g_str_equal(op, "eq_3") ? 1e-3 : 1e-6;
-  *out = fabs(left.f - right.f) <= tolerance;
-  return TRUE;
+  g_assert_not_reached();
 }
 
 static gboolean check_new_name(Interp *in, const gchar *name) {
@@ -980,13 +1126,23 @@ static gboolean exec_then(Interp *in, gchar **acids, gsize n) {
   if (var == NULL) {
     return FALSE;
   }
+  if (n >= 2 && g_str_equal(acids[1], "as")) {
+    CorelaValue acc = var->value;
+    if (!as_tail(in, acids + 1, n - 1, &acc)) {
+      return FALSE;
+    }
+    var->value = acc;
+    trace_chain(in, "then", var);
+    return TRUE;
+  }
   const MathEntry *m = n >= 2 ? find_math(acids[1]) : NULL;
   if (m == NULL) {
     return fail(in,
-                "expected 'then math_OP ...', as in 'then math_add 1_i32' or "
-                "'then math_abs'");
+                "expected 'then math_OP ...' or 'then as TYPE', as in "
+                "'then math_add 1_i32', 'then math_abs' or 'then as f64'");
   }
-  if (!check_arity(in, m, TRUE, n - 1)) {
+  if (!no_as_in_math(in, m, acids + 2, n - 2) ||
+      !check_arity(in, m, TRUE, n - 1)) {
     return FALSE;
   }
   CorelaValue acc = var->value;
