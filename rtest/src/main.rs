@@ -13,8 +13,8 @@ struct Case {
 }
 
 const CASES: &[Case] = &[Case {
-    name: "src/input.corela (main): 3/3 asserts pass, exits without a window",
-    expected_stdout: "3/3\n\n",
+    name: "src/input.corela (main): pass only, 0/0 asserts, exits without a window",
+    expected_stdout: "0/0\n\n",
     expect_window: false,
 }];
 

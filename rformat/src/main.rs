@@ -22,17 +22,17 @@ fn classify(raw: &str) -> Line<'_> {
     } else if line.starts_with("//") {
         Line::Comment(line)
     } else {
-        let toks = line
+        let acids = line
             .split([' ', '\t', '\r'])
             .filter(|t| !t.is_empty())
             .collect();
-        Line::Code(toks)
+        Line::Code(acids)
     }
 }
 
-fn block_word<'a>(toks: &[&'a str]) -> Option<&'a str> {
-    match toks {
-        [word @ ("main" | "gfx_main" | "di" | "do")] => Some(*word),
+fn block_acid<'a>(acids: &[&'a str]) -> Option<&'a str> {
+    match acids {
+        [acid @ ("main" | "gfx_main" | "di" | "do")] => Some(*acid),
         _ => None,
     }
 }
@@ -44,23 +44,23 @@ fn format(source: &str) -> String {
     let mut after_opener = true;
 
     for raw in source.split('\n') {
-        let (text, block) = match classify(raw) {
+        let (text, block, then) = match classify(raw) {
             Line::Blank => {
                 pending_blank |= !after_opener;
                 continue;
             }
-            Line::Comment(text) => (text.to_string(), None),
-            Line::Code(toks) => (toks.join(" "), block_word(&toks)),
+            Line::Comment(text) => (text.to_string(), None, false),
+            Line::Code(acids) => (acids.join(" "), block_acid(&acids), acids[0] == "then"),
         };
         if block == Some("do") {
             inside = false;
         }
-        if pending_blank && !matches!(block, Some("di" | "do")) {
+        if pending_blank && !then && !matches!(block, Some("di" | "do")) {
             out.push(String::new());
         }
         pending_blank = false;
-        let indent = if inside { INDENT } else { "" };
-        out.push(format!("{indent}{text}"));
+        let depth = usize::from(inside) + usize::from(inside && then);
+        out.push(format!("{}{text}", INDENT.repeat(depth)));
         if block == Some("di") {
             inside = true;
         }
@@ -80,7 +80,7 @@ fn same_program(a: &str, b: &str) -> bool {
             .filter_map(|raw| match classify(raw) {
                 Line::Blank => None,
                 Line::Comment(text) => Some(text.to_string()),
-                Line::Code(toks) => Some(toks.join(" ")),
+                Line::Code(acids) => Some(acids.join(" ")),
             })
             .collect()
     };
