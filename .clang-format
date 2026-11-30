@@ -1,0 +1,11 @@
+---
+# C11 sources in csrc/ use Google style; build.sh applies it on every build.
+Language: Cpp
+BasedOnStyle: Google
+# Every if/else/for/while/do body gets braces: no brace-less bodies.
+InsertBraces: true
+# Braced bodies always go on their own lines, never `if (x) { return; }`.
+AllowShortBlocksOnASingleLine: Never
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+...
