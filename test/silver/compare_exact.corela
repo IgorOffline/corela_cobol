@@ -3,13 +3,13 @@
 main
 di
   if 3_i32 eq 3_i32
-  and 3_i64 not_eq 4_i64
-  and 4294967295_u32 gt 0_u32
-  and -1_i32 lt 0_i32
-  and 18446744073709551615_u64 ge 18446744073709551615_u64
-  and -2d5_f64 le -2d5_f64
-  and 0d1_f32 eq 0d1_f32
-  and 1d5_f32 gt 1d25_f32
+    and 3_i64 not_eq 4_i64
+    and 4294967295_u32 gt 0_u32
+    and -1_i32 lt 0_i32
+    and 18446744073709551615_u64 ge 18446744073709551615_u64
+    and -2d5_f64 le -2d5_f64
+    and 0d1_f32 eq 0d1_f32
+    and 1d5_f32 gt 1d25_f32
   di
     if 3_i32 not_eq 3_i32
     di

@@ -52,8 +52,8 @@ fn format(source: &str) -> String {
             Line::Comment(text) => (text.to_string(), None, ""),
             Line::Code(acids) => (acids.join(" "), block_acid(&acids), acids[0]),
         };
-        let then = head == "then";
-        let continuation = then || matches!(head, "shift_or" | "and" | "or" | "else");
+        let nested = matches!(head, "then" | "and" | "or");
+        let continuation = nested || matches!(head, "shift_or" | "else");
         if block == Some("do") {
             depth = depth.saturating_sub(1);
         }
@@ -61,7 +61,7 @@ fn format(source: &str) -> String {
             out.push(String::new());
         }
         pending_blank = false;
-        let indent = depth + usize::from(depth > 0 && then);
+        let indent = depth + usize::from(depth > 0 && nested);
         out.push(format!("{}{text}", INDENT.repeat(indent)));
         if block == Some("di") {
             depth += 1;

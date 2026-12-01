@@ -25,15 +25,15 @@ di
   val tiny_log to math_log1p 0d000001_f64
   val tiny_exp to math_expm1 0d000001_f64
   if half_pi eq_6 1d570796_f64
-  and quarter_pi eq_6 0d785398_f64
-  and sine eq_6 1d0_f64
-  and cosine eq_6 -1d0_f64
-  and tangent eq_6 1d0_f64
-  and arc eq_6 1d570796_f32
-  and natural eq_6 1d0_f64
-  and decimal eq_6 3d0_f64
-  and tiny_log eq_6 0d000001_f64
-  and tiny_exp eq_6 0d000001_f64
+    and quarter_pi eq_6 0d785398_f64
+    and sine eq_6 1d0_f64
+    and cosine eq_6 -1d0_f64
+    and tangent eq_6 1d0_f64
+    and arc eq_6 1d570796_f32
+    and natural eq_6 1d0_f64
+    and decimal eq_6 3d0_f64
+    and tiny_log eq_6 0d000001_f64
+    and tiny_exp eq_6 0d000001_f64
   di
     return exit_success
   do

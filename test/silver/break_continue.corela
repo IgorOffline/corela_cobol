@@ -31,7 +31,7 @@ di
   di
     index to math_add index 1_u32
     if index eq 2_u32
-    or index eq 4_u32
+      or index eq 4_u32
     di
       continue
     do
