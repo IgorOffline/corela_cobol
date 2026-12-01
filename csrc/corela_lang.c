@@ -170,7 +170,7 @@ typedef enum {
   BLOCK_DONE,
 } BlockState;
 
-static gboolean is_block_acid(const gchar *s) {
+static gboolean is_block_joule(const gchar *s) {
   return g_str_equal(s, "main") || g_str_equal(s, "gfx_main") ||
          g_str_equal(s, "di") || g_str_equal(s, "do");
 }
@@ -415,9 +415,9 @@ static const MathEntry math_ops[] = {
     {"str_trim_right", MATH_STR_TRIM_RIGHT, ARITY_UNARY, FALSE, {NULL, NULL}},
 };
 
-static const MathEntry *find_math(const gchar *acid) {
+static const MathEntry *find_math(const gchar *joule) {
   for (gsize i = 0; i < G_N_ELEMENTS(math_ops); i++) {
-    if (g_str_equal(acid, math_ops[i].name)) {
+    if (g_str_equal(joule, math_ops[i].name)) {
       return &math_ops[i];
     }
   }
@@ -456,19 +456,19 @@ static CorelaVar *find_heap(Interp *in, const gchar *name, guint *index) {
   return NULL;
 }
 
-static gboolean is_literal(const gchar *acid) {
-  return g_ascii_isdigit(acid[0]) || acid[0] == '-' || acid[0] == '"';
+static gboolean is_literal(const gchar *joule) {
+  return g_ascii_isdigit(joule[0]) || joule[0] == '-' || joule[0] == '"';
 }
 
-static gboolean parse_str(Interp *in, const gchar *acid, CorelaValue *out) {
-  const gchar *close = strchr(acid + 1, '"');
+static gboolean parse_str(Interp *in, const gchar *joule, CorelaValue *out) {
+  const gchar *close = strchr(joule + 1, '"');
   if (close == NULL) {
-    return fail(in, "unterminated string %s", acid);
+    return fail(in, "unterminated string %s", joule);
   }
   if (!g_str_equal(close + 1, "_str")) {
     return fail(in, "a string needs the suffix _str, as in \"text\"_str");
   }
-  g_autofree gchar *text = g_strndup(acid + 1, (gsize)(close - acid - 1));
+  g_autofree gchar *text = g_strndup(joule + 1, (gsize)(close - joule - 1));
   if (strchr(text, '\\') != NULL) {
     return fail(in, "escape sequences are not supported in strings");
   }
@@ -480,13 +480,14 @@ static gboolean parse_str(Interp *in, const gchar *acid, CorelaValue *out) {
   return TRUE;
 }
 
-static gboolean parse_literal(Interp *in, const gchar *acid, CorelaValue *out) {
-  const gchar *underscore = strrchr(acid, '_');
+static gboolean parse_literal(Interp *in, const gchar *joule,
+                              CorelaValue *out) {
+  const gchar *underscore = strrchr(joule, '_');
   if (underscore == NULL) {
     return fail(in,
                 "literal '%s' needs a type suffix, as in %s_i32 (i32, i64, "
                 "u32, u64, f32, f64)",
-                acid, acid);
+                joule, joule);
   }
 
   const gchar *suffix = underscore + 1;
@@ -495,15 +496,15 @@ static gboolean parse_literal(Interp *in, const gchar *acid, CorelaValue *out) {
     return fail(in,
                 "literal '%s': unknown type '%s' (i32, i64, u32, u64, f32, "
                 "f64)",
-                acid, suffix);
+                joule, suffix);
   }
 
-  g_autofree gchar *digits = g_strndup(acid, (gsize)(underscore - acid));
+  g_autofree gchar *digits = g_strndup(joule, (gsize)(underscore - joule));
   if (strchr(digits, '.') != NULL) {
     return fail(in,
                 "literal '%s': the decimal separator is the letter d, as in "
                 "1d5_f32",
-                acid);
+                joule);
   }
   const gchar *p = digits + (digits[0] == '-');
   gsize whole = strspn(p, "0123456789");
@@ -511,14 +512,14 @@ static gboolean parse_literal(Interp *in, const gchar *acid, CorelaValue *out) {
   gsize decimals = fraction ? strspn(p + whole + 1, "0123456789") : 0;
   if (whole == 0 || (fraction && decimals == 0) ||
       p[whole + fraction + decimals] != '\0') {
-    return fail(in, "literal '%s' is not a number", acid);
+    return fail(in, "literal '%s' is not a number", joule);
   }
   if (fraction && !is_real(type)) {
-    return fail(in, "literal '%s': %s can't have a fraction", acid,
+    return fail(in, "literal '%s': %s can't have a fraction", joule,
                 type_name(type));
   }
   if (digits[0] == '-' && types[type].kind == KIND_UNSIGNED) {
-    return fail(in, "literal '%s': %s can't be negative", acid,
+    return fail(in, "literal '%s': %s can't be negative", joule,
                 type_name(type));
   }
 
@@ -553,45 +554,45 @@ static gboolean parse_literal(Interp *in, const gchar *acid, CorelaValue *out) {
       g_assert_not_reached();
   }
   if (!ok) {
-    return fail(in, "literal '%s' is outside the %s range", acid, suffix);
+    return fail(in, "literal '%s' is outside the %s range", joule, suffix);
   }
   return TRUE;
 }
 
-static gboolean parse_shift(Interp *in, const gchar *acid, CorelaValue *out) {
-  const gchar *digits = acid + strlen(SHIFT_PREFIX);
+static gboolean parse_shift(Interp *in, const gchar *joule, CorelaValue *out) {
+  const gchar *digits = joule + strlen(SHIFT_PREFIX);
   guint64 bit;
   gboolean canonical = digits[0] != '\0' &&
                        (digits[0] != '0' || digits[1] == '\0') &&
                        g_ascii_isdigit(digits[0]);
   if (!canonical || !g_ascii_string_to_unsigned(
                         digits, 10, 0, CORELA_SHIFT_BITS - 1, &bit, NULL)) {
-    return fail(in, "'%s' is not a shift; shifts are %s0 .. %s%d", acid,
+    return fail(in, "'%s' is not a shift; shifts are %s0 .. %s%d", joule,
                 SHIFT_PREFIX, SHIFT_PREFIX, CORELA_SHIFT_BITS - 1);
   }
   *out = (CorelaValue){.type = CORELA_TYPE_SHIFT, .shift = 1u << bit};
   return TRUE;
 }
 
-static gboolean eval_atom(Interp *in, const gchar *acid, CorelaValue *out) {
-  if (g_str_equal(acid, "true_bool") || g_str_equal(acid, "false_bool")) {
+static gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
+  if (g_str_equal(joule, "true_bool") || g_str_equal(joule, "false_bool")) {
     *out = (CorelaValue){.type = CORELA_TYPE_BOOL,
-                         .b = g_str_equal(acid, "true_bool")};
+                         .b = g_str_equal(joule, "true_bool")};
     return TRUE;
   }
-  if (acid[0] == '"') {
-    return parse_str(in, acid, out);
+  if (joule[0] == '"') {
+    return parse_str(in, joule, out);
   }
-  if (is_literal(acid)) {
-    return parse_literal(in, acid, out);
+  if (is_literal(joule)) {
+    return parse_literal(in, joule, out);
   }
-  if (g_str_has_prefix(acid, SHIFT_PREFIX) && !is_keyword(acid)) {
-    return parse_shift(in, acid, out);
+  if (g_str_has_prefix(joule, SHIFT_PREFIX) && !is_keyword(joule)) {
+    return parse_shift(in, joule, out);
   }
 
-  CorelaVar *var = find_stack(in, acid);
+  CorelaVar *var = find_stack(in, joule);
   if (var == NULL) {
-    var = find_heap(in, acid, NULL);
+    var = find_heap(in, joule, NULL);
   }
   if (var != NULL) {
     *out = var->value;
@@ -599,30 +600,30 @@ static gboolean eval_atom(Interp *in, const gchar *acid, CorelaValue *out) {
   }
 
   gpointer line;
-  if (g_hash_table_lookup_extended(in->unset_at, acid, NULL, &line)) {
+  if (g_hash_table_lookup_extended(in->unset_at, joule, NULL, &line)) {
     return fail(in,
                 "'%s' was unset at line %" G_GSIZE_FORMAT
                 " and can't be used any more",
-                acid, GPOINTER_TO_SIZE(line));
+                joule, GPOINTER_TO_SIZE(line));
   }
-  if (g_hash_table_lookup_extended(in->out_of_scope_at, acid, NULL, &line)) {
+  if (g_hash_table_lookup_extended(in->out_of_scope_at, joule, NULL, &line)) {
     return fail(in,
                 "'%s' went out of scope at the 'do' on line %" G_GSIZE_FORMAT,
-                acid, GPOINTER_TO_SIZE(line));
+                joule, GPOINTER_TO_SIZE(line));
   }
-  if (is_keyword(acid)) {
-    return fail(in, "expected a value, got the keyword '%s'", acid);
+  if (is_keyword(joule)) {
+    return fail(in, "expected a value, got the keyword '%s'", joule);
   }
-  return fail(in, "'%s' is not declared", acid);
+  return fail(in, "'%s' is not declared", joule);
 }
 
-static gboolean eval_typed_atom(Interp *in, const gchar *acid, CorelaType type,
+static gboolean eval_typed_atom(Interp *in, const gchar *joule, CorelaType type,
                                 const gchar *op, CorelaValue *out) {
-  if (!eval_atom(in, acid, out)) {
+  if (!eval_atom(in, joule, out)) {
     return FALSE;
   }
   if (out->type != type) {
-    return fail(in, "%s needs %s, but '%s' is %s", op, type_name(type), acid,
+    return fail(in, "%s needs %s, but '%s' is %s", op, type_name(type), joule,
                 type_name(out->type));
   }
   return TRUE;
@@ -660,23 +661,23 @@ static gboolean check_arity(Interp *in, const MathEntry *m, gboolean then,
   g_assert_not_reached();
 }
 
-static gboolean zero_divisor(Interp *in, const MathEntry *m, const gchar *acid,
+static gboolean zero_divisor(Interp *in, const MathEntry *m, const gchar *joule,
                              const CorelaValue *r) {
-  if (is_literal(acid)) {
+  if (is_literal(joule)) {
     return fail(in, "%s by zero", m->name);
   }
   g_autofree gchar *s = value_to_string(r);
-  return fail(in, "%s by zero ('%s' is %s)", m->name, acid, s);
+  return fail(in, "%s by zero ('%s' is %s)", m->name, joule, s);
 }
 
 static gboolean out_of_range(Interp *in, const MathEntry *m, CorelaType type,
-                             const gchar *acid) {
-  if (acid == NULL) {
+                             const gchar *joule) {
+  if (joule == NULL) {
     return fail(in, "%s: the result is outside the %s range", m->name,
                 types[type].suffix);
   }
   return fail(in, "%s: the result is outside the %s range (at '%s')", m->name,
-              types[type].suffix, acid);
+              types[type].suffix, joule);
 }
 
 static gboolean int_pow(CorelaType type, Wide base, Wide exp, Wide *out) {
@@ -696,7 +697,7 @@ static gboolean int_pow(CorelaType type, Wide base, Wide exp, Wide *out) {
 }
 
 static gboolean int_step(Interp *in, const MathEntry *m, CorelaValue *acc,
-                         const CorelaValue *r, const gchar *acid) {
+                         const CorelaValue *r, const gchar *joule) {
   Wide a = int_get(acc), b = r != NULL ? int_get(r) : 0, out = 0;
   gboolean overflow = FALSE;
   switch (m->op) {
@@ -712,7 +713,7 @@ static gboolean int_step(Interp *in, const MathEntry *m, CorelaValue *acc,
     case MATH_DIVIDE:
     case MATH_MOD:
       if (b == 0) {
-        return zero_divisor(in, m, acid, r);
+        return zero_divisor(in, m, joule, r);
       }
       out = m->op == MATH_DIVIDE ? a / b : a % b;
       break;
@@ -727,7 +728,7 @@ static gboolean int_step(Interp *in, const MathEntry *m, CorelaValue *acc,
         return fail(in,
                     "math_pow of %s needs an exponent of 0 or more, but '%s' "
                     "is negative",
-                    type_name(acc->type), acid);
+                    type_name(acc->type), joule);
       }
       overflow = !int_pow(acc->type, a, b, &out);
       break;
@@ -738,7 +739,7 @@ static gboolean int_step(Interp *in, const MathEntry *m, CorelaValue *acc,
       g_assert_not_reached();
   }
   if (overflow || !int_set(acc->type, out, acc)) {
-    return out_of_range(in, m, acc->type, acid);
+    return out_of_range(in, m, acc->type, joule);
   }
   return TRUE;
 }
@@ -755,7 +756,7 @@ static gboolean domain_error(Interp *in, const CorelaValue *v, const gchar *fmt,
 }
 
 static gboolean real_step(Interp *in, const MathEntry *m, CorelaValue *acc,
-                          const CorelaValue *r, const gchar *acid) {
+                          const CorelaValue *r, const gchar *joule) {
   gdouble a = acc->f, b = r != NULL ? r->f : 0, out;
   switch (m->op) {
     case MATH_ADD:
@@ -770,7 +771,7 @@ static gboolean real_step(Interp *in, const MathEntry *m, CorelaValue *acc,
     case MATH_DIVIDE:
     case MATH_MOD:
       if (b == 0) {
-        return zero_divisor(in, m, acid, r);
+        return zero_divisor(in, m, joule, r);
       }
       out = m->op == MATH_DIVIDE ? a / b : fmod(a, b);
       break;
@@ -788,7 +789,7 @@ static gboolean real_step(Interp *in, const MathEntry *m, CorelaValue *acc,
         return fail(in,
                     "math_pow of a negative number needs a whole exponent, "
                     "but '%s' has a fraction",
-                    acid);
+                    joule);
       }
       if (a == 0 && b < 0) {
         return fail(in,
@@ -859,7 +860,7 @@ static gboolean real_step(Interp *in, const MathEntry *m, CorelaValue *acc,
       g_assert_not_reached();
   }
   if (!real_set(acc->type, out, acc)) {
-    return out_of_range(in, m, acc->type, acid);
+    return out_of_range(in, m, acc->type, joule);
   }
   return TRUE;
 }
@@ -892,17 +893,17 @@ static void str_step(Interp *in, const MathEntry *m, CorelaValue *acc,
 }
 
 static gboolean math_step(Interp *in, const MathEntry *m, CorelaValue *acc,
-                          const CorelaValue *r, const gchar *acid) {
+                          const CorelaValue *r, const gchar *joule) {
   if (is_str_op(m)) {
     str_step(in, m, acc, r);
     return TRUE;
   }
-  return is_real(acc->type) ? real_step(in, m, acc, r, acid)
-                            : int_step(in, m, acc, r, acid);
+  return is_real(acc->type) ? real_step(in, m, acc, r, joule)
+                            : int_step(in, m, acc, r, joule);
 }
 
 static gboolean math_apply(Interp *in, const MathEntry *m, const gchar *first,
-                           CorelaValue *acc, gchar **acids, gsize n) {
+                           CorelaValue *acc, gchar **joules, gsize n) {
   gboolean on_str = is_str_op(m);
   if (on_str ? acc->type != CORELA_TYPE_STR : !is_number(acc->type)) {
     return fail(in, "%s needs %s, but '%s' is %s", m->name,
@@ -917,34 +918,35 @@ static gboolean math_apply(Interp *in, const MathEntry *m, const gchar *first,
   }
   for (gsize i = 0; i < n; i++) {
     CorelaValue r;
-    if (!eval_atom(in, acids[i], &r)) {
+    if (!eval_atom(in, joules[i], &r)) {
       return FALSE;
     }
     if (r.type != acc->type) {
       return fail(in,
                   "%s works on one type at a time: '%s' is %s, but '%s' is "
                   "%s",
-                  m->name, first, type_name(acc->type), acids[i],
+                  m->name, first, type_name(acc->type), joules[i],
                   type_name(r.type));
     }
-    if (!math_step(in, m, acc, &r, acids[i])) {
+    if (!math_step(in, m, acc, &r, joules[i])) {
       return FALSE;
     }
   }
   return TRUE;
 }
 
-static gboolean shift_or_tail(Interp *in, gchar **acids, gsize n,
+static gboolean shift_or_tail(Interp *in, gchar **joules, gsize n,
                               CorelaValue *acc) {
   if (n == 0 || n % 2 != 0) {
     return fail(in, "expected 'shift_or SHIFT', repeated as needed");
   }
   for (gsize i = 0; i < n; i += 2) {
-    if (!g_str_equal(acids[i], "shift_or")) {
-      return fail(in, "expected 'shift_or', got '%s'", acids[i]);
+    if (!g_str_equal(joules[i], "shift_or")) {
+      return fail(in, "expected 'shift_or', got '%s'", joules[i]);
     }
     CorelaValue v;
-    if (!eval_typed_atom(in, acids[i + 1], CORELA_TYPE_SHIFT, "shift_or", &v)) {
+    if (!eval_typed_atom(in, joules[i + 1], CORELA_TYPE_SHIFT, "shift_or",
+                         &v)) {
       return FALSE;
     }
     acc->shift |= v.shift;
@@ -952,16 +954,16 @@ static gboolean shift_or_tail(Interp *in, gchar **acids, gsize n,
   return TRUE;
 }
 
-static gboolean as_step(Interp *in, const gchar *type_acid, CorelaValue *acc) {
+static gboolean as_step(Interp *in, const gchar *type_joule, CorelaValue *acc) {
   CorelaType to;
-  if (!number_type(type_acid, &to)) {
+  if (!number_type(type_joule, &to)) {
     return fail(in,
                 "'as %s': '%s' is not a number type; 'as' takes i32, i64, "
                 "u32, u64, f32 or f64",
-                type_acid, type_acid);
+                type_joule, type_joule);
   }
   if (!is_number(acc->type)) {
-    return fail(in, "'as %s' converts numbers, but the value is %s", type_acid,
+    return fail(in, "'as %s' converts numbers, but the value is %s", type_joule,
                 type_name(acc->type));
   }
   CorelaValue out;
@@ -977,32 +979,32 @@ static gboolean as_step(Interp *in, const gchar *type_acid, CorelaValue *acc) {
   }
   if (!ok) {
     g_autofree gchar *v = value_to_string(acc);
-    return fail(in, "'as %s': %s is outside the %s range", type_acid, v,
-                type_acid);
+    return fail(in, "'as %s': %s is outside the %s range", type_joule, v,
+                type_joule);
   }
   *acc = out;
   return TRUE;
 }
 
-static gboolean as_tail(Interp *in, gchar **acids, gsize n, CorelaValue *acc) {
+static gboolean as_tail(Interp *in, gchar **joules, gsize n, CorelaValue *acc) {
   for (gsize i = 0; i < n; i += 2) {
-    if (!g_str_equal(acids[i], "as")) {
-      return fail(in, "expected 'as TYPE', got '%s'", acids[i]);
+    if (!g_str_equal(joules[i], "as")) {
+      return fail(in, "expected 'as TYPE', got '%s'", joules[i]);
     }
     if (i + 1 == n) {
       return fail(in, "'as' needs a type: i32, i64, u32, u64, f32 or f64");
     }
-    if (!as_step(in, acids[i + 1], acc)) {
+    if (!as_step(in, joules[i + 1], acc)) {
       return FALSE;
     }
   }
   return TRUE;
 }
 
-static gboolean no_as_in_math(Interp *in, const MathEntry *m, gchar **acids,
+static gboolean no_as_in_math(Interp *in, const MathEntry *m, gchar **joules,
                               gsize n) {
   for (gsize i = 0; i < n; i++) {
-    if (g_str_equal(acids[i], "as")) {
+    if (g_str_equal(joules[i], "as")) {
       return fail(in,
                   "'as' converts a single value, not the values of %s; "
                   "convert the result on a 'then as TYPE' line",
@@ -1012,37 +1014,37 @@ static gboolean no_as_in_math(Interp *in, const MathEntry *m, gchar **acids,
   return TRUE;
 }
 
-static gboolean eval_expr(Interp *in, gchar **acids, gsize n,
+static gboolean eval_expr(Interp *in, gchar **joules, gsize n,
                           CorelaValue *out) {
   if (n == 0) {
     return fail(in, "missing value");
   }
-  const MathEntry *m = find_math(acids[0]);
+  const MathEntry *m = find_math(joules[0]);
   if (m != NULL) {
-    if (!no_as_in_math(in, m, acids + 1, n - 1) ||
-        !check_arity(in, m, FALSE, n - 1) || !eval_atom(in, acids[1], out)) {
+    if (!no_as_in_math(in, m, joules + 1, n - 1) ||
+        !check_arity(in, m, FALSE, n - 1) || !eval_atom(in, joules[1], out)) {
       return FALSE;
     }
-    return math_apply(in, m, acids[1], out, acids + 2, n - 2);
+    return math_apply(in, m, joules[1], out, joules + 2, n - 2);
   }
   if (n == 1) {
-    return eval_atom(in, acids[0], out);
+    return eval_atom(in, joules[0], out);
   }
 
-  if (g_str_equal(acids[1], "as")) {
-    return eval_atom(in, acids[0], out) && as_tail(in, acids + 1, n - 1, out);
+  if (g_str_equal(joules[1], "as")) {
+    return eval_atom(in, joules[0], out) && as_tail(in, joules + 1, n - 1, out);
   }
 
-  if (g_str_equal(acids[1], "shift_or")) {
-    return eval_typed_atom(in, acids[0], CORELA_TYPE_SHIFT, "shift_or", out) &&
-           shift_or_tail(in, acids + 1, n - 1, out);
+  if (g_str_equal(joules[1], "shift_or")) {
+    return eval_typed_atom(in, joules[0], CORELA_TYPE_SHIFT, "shift_or", out) &&
+           shift_or_tail(in, joules + 1, n - 1, out);
   }
 
   return fail(in,
               "expected a value, a variable, 'VALUE as TYPE', "
               "'math_OP VALUE ...', 'str_OP VALUE ...' or 'SHIFT shift_or "
               "SHIFT ...', got '%s ...'",
-              acids[0]);
+              joules[0]);
 }
 
 typedef enum {
@@ -1084,14 +1086,14 @@ static gint compare_numbers(const CorelaValue *a, const CorelaValue *b) {
   return (x > y) - (x < y);
 }
 
-static gboolean eval_comparison(Interp *in, gchar **acids, gsize n,
+static gboolean eval_comparison(Interp *in, gchar **joules, gsize n,
                                 gboolean *out) {
   gsize k = 0;
   const gchar *name = NULL;
   CondOp op = COND_EQ;
   for (; k < n && name == NULL; k++) {
     for (gsize c = 0; c < G_N_ELEMENTS(cond_ops); c++) {
-      if (g_str_equal(acids[k], cond_ops[c].name)) {
+      if (g_str_equal(joules[k], cond_ops[c].name)) {
         name = cond_ops[c].name;
         op = cond_ops[c].op;
       }
@@ -1099,7 +1101,7 @@ static gboolean eval_comparison(Interp *in, gchar **acids, gsize n,
   }
   if (name == NULL && n > 0) {
     CorelaValue value;
-    if (!eval_expr(in, acids, n, &value)) {
+    if (!eval_expr(in, joules, n, &value)) {
       return FALSE;
     }
     if (value.type != CORELA_TYPE_BOOL) {
@@ -1111,7 +1113,7 @@ static gboolean eval_comparison(Interp *in, gchar **acids, gsize n,
       return fail(in,
                   "a condition is a bool or 'A OP B', but %s is %s; compare "
                   "it, as in '%s gt 0_%s'",
-                  shown, type_name(value.type), acids[0],
+                  shown, type_name(value.type), joules[0],
                   types[value.type].suffix);
     }
     *out = value.b;
@@ -1126,8 +1128,8 @@ static gboolean eval_comparison(Interp *in, gchar **acids, gsize n,
   }
 
   CorelaValue left, right;
-  if (!eval_expr(in, acids, k, &left) ||
-      !eval_expr(in, acids + k + 1, n - k - 1, &right)) {
+  if (!eval_expr(in, joules, k, &left) ||
+      !eval_expr(in, joules + k + 1, n - k - 1, &right)) {
     return FALSE;
   }
 
@@ -1182,13 +1184,13 @@ static gboolean eval_comparison(Interp *in, gchar **acids, gsize n,
   g_assert_not_reached();
 }
 
-static gboolean eval_cond(Interp *in, gchar **acids, gsize n, gboolean *out) {
-  gboolean negate = n > 0 && g_str_equal(acids[0], "not");
+static gboolean eval_cond(Interp *in, gchar **joules, gsize n, gboolean *out) {
+  gboolean negate = n > 0 && g_str_equal(joules[0], "not");
   if (negate) {
-    acids++;
+    joules++;
     n--;
   }
-  if (!eval_comparison(in, acids, n, out)) {
+  if (!eval_comparison(in, joules, n, out)) {
     return FALSE;
   }
   *out ^= negate;
@@ -1230,17 +1232,17 @@ static gboolean check_new_name(Interp *in, const gchar *name) {
   return TRUE;
 }
 
-static gboolean exec_declare(Interp *in, gchar **acids, gsize n,
+static gboolean exec_declare(Interp *in, gchar **joules, gsize n,
                              gboolean on_heap) {
-  if (n < 4 || !g_str_equal(acids[2], "to")) {
-    return fail(in, "expected '%s NAME to VALUE'", acids[0]);
+  if (n < 4 || !g_str_equal(joules[2], "to")) {
+    return fail(in, "expected '%s NAME to VALUE'", joules[0]);
   }
-  if (!check_new_name(in, acids[1])) {
+  if (!check_new_name(in, joules[1])) {
     return FALSE;
   }
 
   CorelaValue value;
-  if (!eval_expr(in, acids + 3, n - 3, &value)) {
+  if (!eval_expr(in, joules + 3, n - 3, &value)) {
     return FALSE;
   }
 
@@ -1255,23 +1257,23 @@ static gboolean exec_declare(Interp *in, gchar **acids, gsize n,
     }
     var = &in->stack[in->stack_len++];
   }
-  g_strlcpy(var->name, acids[1], sizeof var->name);
+  g_strlcpy(var->name, joules[1], sizeof var->name);
   var->line = in->line;
   var->value = value;
-  var->mutable = g_str_equal(acids[0], "var");
+  var->mutable = g_str_equal(joules[0], "var");
   var->declared_by = on_heap ? "set_val" : var->mutable ? "var" : "val";
   g_hash_table_remove(in->out_of_scope_at, var->name);
 
   if (in->trace) {
     g_autofree gchar *s = value_to_string(&value);
-    g_printerr("trace: %s %s = %s -> %s @ %p\n", acids[0], var->name, s,
+    g_printerr("trace: %s %s = %s -> %s @ %p\n", joules[0], var->name, s,
                on_heap ? "heap" : "stack", (void *)var);
   }
   in->chain = var;
   return TRUE;
 }
 
-static CorelaVar *chain_var(Interp *in, const gchar *what, gchar **acids,
+static CorelaVar *chain_var(Interp *in, const gchar *what, gchar **joules,
                             gsize n) {
   CorelaVar *var = in->chain;
   if (var == NULL) {
@@ -1282,7 +1284,7 @@ static CorelaVar *chain_var(Interp *in, const gchar *what, gchar **acids,
     return NULL;
   }
   for (gsize i = 1; i < n; i++) {
-    if (g_str_equal(acids[i], var->name)) {
+    if (g_str_equal(joules[i], var->name)) {
       fail(in, "'%s' can't be used in its own continuation lines", var->name);
       return NULL;
     }
@@ -1297,33 +1299,33 @@ static void trace_chain(Interp *in, const gchar *what, CorelaVar *var) {
   }
 }
 
-static gboolean exec_then(Interp *in, gchar **acids, gsize n) {
-  CorelaVar *var = chain_var(in, "then", acids, n);
+static gboolean exec_then(Interp *in, gchar **joules, gsize n) {
+  CorelaVar *var = chain_var(in, "then", joules, n);
   if (var == NULL) {
     return FALSE;
   }
-  if (n >= 2 && g_str_equal(acids[1], "as")) {
+  if (n >= 2 && g_str_equal(joules[1], "as")) {
     CorelaValue acc = var->value;
-    if (!as_tail(in, acids + 1, n - 1, &acc)) {
+    if (!as_tail(in, joules + 1, n - 1, &acc)) {
       return FALSE;
     }
     var->value = acc;
     trace_chain(in, "then", var);
     return TRUE;
   }
-  const MathEntry *m = n >= 2 ? find_math(acids[1]) : NULL;
+  const MathEntry *m = n >= 2 ? find_math(joules[1]) : NULL;
   if (m == NULL) {
     return fail(in,
                 "expected 'then math_OP ...', 'then str_OP ...' or 'then as "
                 "TYPE', as in 'then math_add 1_i32', 'then str_trim' or 'then "
                 "as f64'");
   }
-  if (!no_as_in_math(in, m, acids + 2, n - 2) ||
+  if (!no_as_in_math(in, m, joules + 2, n - 2) ||
       !check_arity(in, m, TRUE, n - 1)) {
     return FALSE;
   }
   CorelaValue acc = var->value;
-  if (!math_apply(in, m, var->name, &acc, acids + 2, n - 2)) {
+  if (!math_apply(in, m, var->name, &acc, joules + 2, n - 2)) {
     return FALSE;
   }
   var->value = acc;
@@ -1331,8 +1333,8 @@ static gboolean exec_then(Interp *in, gchar **acids, gsize n) {
   return TRUE;
 }
 
-static gboolean exec_shift_or(Interp *in, gchar **acids, gsize n) {
-  CorelaVar *var = chain_var(in, "shift_or", acids, n);
+static gboolean exec_shift_or(Interp *in, gchar **joules, gsize n) {
+  CorelaVar *var = chain_var(in, "shift_or", joules, n);
   if (var == NULL) {
     return FALSE;
   }
@@ -1343,7 +1345,7 @@ static gboolean exec_shift_or(Interp *in, gchar **acids, gsize n) {
                 var->name, var->line, type_name(var->value.type));
   }
   CorelaValue acc = var->value;
-  if (!shift_or_tail(in, acids, n, &acc)) {
+  if (!shift_or_tail(in, joules, n, &acc)) {
     return FALSE;
   }
   var->value = acc;
@@ -1351,10 +1353,10 @@ static gboolean exec_shift_or(Interp *in, gchar **acids, gsize n) {
   return TRUE;
 }
 
-static gboolean exec_assert(Interp *in, gchar **acids, gsize n,
+static gboolean exec_assert(Interp *in, gchar **joules, gsize n,
                             CorelaResult *result) {
   gsize k = 1;
-  while (k < n && !g_str_equal(acids[k], "expect")) {
+  while (k < n && !g_str_equal(joules[k], "expect")) {
     k++;
   }
   if (k == n || k == 1 || k == n - 1) {
@@ -1362,8 +1364,8 @@ static gboolean exec_assert(Interp *in, gchar **acids, gsize n,
   }
 
   CorelaValue actual, expected;
-  if (!eval_expr(in, acids + 1, k - 1, &actual) ||
-      !eval_expr(in, acids + k + 1, n - k - 1, &expected)) {
+  if (!eval_expr(in, joules + 1, k - 1, &actual) ||
+      !eval_expr(in, joules + k + 1, n - k - 1, &expected)) {
     return FALSE;
   }
 
@@ -1380,11 +1382,11 @@ static gboolean exec_assert(Interp *in, gchar **acids, gsize n,
   return TRUE;
 }
 
-static gboolean exec_unset(Interp *in, gchar **acids, gsize n) {
+static gboolean exec_unset(Interp *in, gchar **joules, gsize n) {
   if (n != 2) {
     return fail(in, "expected 'unset NAME'");
   }
-  const gchar *name = acids[1];
+  const gchar *name = joules[1];
 
   guint index;
   CorelaVar *var = find_heap(in, name, &index);
@@ -1428,25 +1430,25 @@ static gboolean check_heap_empty(Interp *in, const gchar *why) {
   return FALSE;
 }
 
-static gboolean exec_return(Interp *in, gchar **acids, gsize n,
+static gboolean exec_return(Interp *in, gchar **joules, gsize n,
                             CorelaResult *result) {
-  if (n != 2 || !(g_str_equal(acids[1], "exit_success") ||
-                  g_str_equal(acids[1], "exit_failure"))) {
+  if (n != 2 || !(g_str_equal(joules[1], "exit_success") ||
+                  g_str_equal(joules[1], "exit_failure"))) {
     return fail(in, "expected 'return exit_success' or 'return exit_failure'");
   }
   if (!check_heap_empty(in, "the program returns")) {
     return FALSE;
   }
-  result->exit_failure = g_str_equal(acids[1], "exit_failure");
+  result->exit_failure = g_str_equal(joules[1], "exit_failure");
   in->returned = TRUE;
   if (in->trace) {
-    g_printerr("trace: return %s\n", acids[1]);
+    g_printerr("trace: return %s\n", joules[1]);
   }
   return TRUE;
 }
 
-static gboolean exec_assign(Interp *in, gchar **acids, gsize n) {
-  const gchar *name = acids[0];
+static gboolean exec_assign(Interp *in, gchar **joules, gsize n) {
+  const gchar *name = joules[0];
   CorelaVar *var = find_stack(in, name);
   if (var == NULL) {
     var = find_heap(in, name, NULL);
@@ -1460,7 +1462,7 @@ static gboolean exec_assign(Interp *in, gchar **acids, gsize n) {
     return fail(in, "'%s' is not declared; declare it with 'var %s to VALUE'",
                 name, name);
   }
-  if (n < 3 || !g_str_equal(acids[1], "to")) {
+  if (n < 3 || !g_str_equal(joules[1], "to")) {
     return fail(in, "expected '%s to VALUE'", name);
   }
   if (!var->mutable) {
@@ -1477,7 +1479,7 @@ static gboolean exec_assign(Interp *in, gchar **acids, gsize n) {
   }
 
   CorelaValue value;
-  if (!eval_expr(in, acids + 2, n - 2, &value)) {
+  if (!eval_expr(in, joules + 2, n - 2, &value)) {
     return FALSE;
   }
   in->chain_type = var->value.type;
@@ -1507,48 +1509,48 @@ static gboolean close_chain(Interp *in) {
               type_name(in->chain_type), type_name(var->value.type));
 }
 
-static gboolean exec_statement(Interp *in, gchar **acids, gsize n,
+static gboolean exec_statement(Interp *in, gchar **joules, gsize n,
                                CorelaResult *result) {
-  const gchar *head = acids[0];
+  const gchar *head = joules[0];
   if (g_str_equal(head, "val") || g_str_equal(head, "var")) {
-    return exec_declare(in, acids, n, FALSE);
+    return exec_declare(in, joules, n, FALSE);
   }
   if (g_str_equal(head, "set_val")) {
-    return exec_declare(in, acids, n, TRUE);
+    return exec_declare(in, joules, n, TRUE);
   }
   if (g_str_equal(head, "assert")) {
-    return exec_assert(in, acids, n, result);
+    return exec_assert(in, joules, n, result);
   }
   if (g_str_equal(head, "unset")) {
-    return exec_unset(in, acids, n);
+    return exec_unset(in, joules, n);
   }
   if (g_str_equal(head, "return")) {
-    return exec_return(in, acids, n, result);
+    return exec_return(in, joules, n, result);
   }
   if (g_str_equal(head, "pass")) {
     return n == 1 || fail(in, "'pass' must be on a line of its own");
   }
   if (!is_keyword(head) && !is_literal(head) &&
-      ((n >= 2 && g_str_equal(acids[1], "to")) || find_stack(in, head) ||
+      ((n >= 2 && g_str_equal(joules[1], "to")) || find_stack(in, head) ||
        find_heap(in, head, NULL))) {
-    return exec_assign(in, acids, n);
+    return exec_assign(in, joules, n);
   }
   return fail(in, "unknown statement '%s'", head);
 }
 
-static gboolean is_acid_space(gchar c) {
+static gboolean is_joule_space(gchar c) {
   return c == ' ' || c == '\t' || c == '\r';
 }
 
-static gboolean split_acids(Interp *in, gchar *p, GPtrArray *out) {
+static gboolean split_joules(Interp *in, gchar *p, GPtrArray *out) {
   while (*p != '\0') {
-    if (is_acid_space(*p)) {
+    if (is_joule_space(*p)) {
       p++;
       continue;
     }
     gchar *start = p;
     gboolean quoted = FALSE;
-    while (*p != '\0' && (quoted || !is_acid_space(*p))) {
+    while (*p != '\0' && (quoted || !is_joule_space(*p))) {
       quoted ^= *p == '"';
       p++;
     }
@@ -1619,7 +1621,7 @@ static void begin_head(Interp *in, HeadKind kind, gsize index, gboolean live) {
   };
 }
 
-static gboolean exec_cond_line(Interp *in, const gchar *word, gchar **acids,
+static gboolean exec_cond_line(Interp *in, const gchar *word, gchar **joules,
                                gsize n) {
   if (n == 0) {
     return fail(in, "'%s' needs a condition, as in '%s count gt 0_i32'", word,
@@ -1634,14 +1636,14 @@ static gboolean exec_cond_line(Interp *in, const gchar *word, gchar **acids,
     return TRUE;
   }
   gboolean cond;
-  if (!eval_cond(in, acids, n, &cond)) {
+  if (!eval_cond(in, joules, n, &cond)) {
     return FALSE;
   }
   h->all = cond;
   return TRUE;
 }
 
-static gboolean begin_else(Interp *in, gchar **acids, gsize n, gsize index,
+static gboolean begin_else(Interp *in, gchar **joules, gsize n, gsize index,
                            gboolean follows_if, gsize follows_else) {
   if (follows_else != 0) {
     return fail(in,
@@ -1654,7 +1656,7 @@ static gboolean begin_else(Interp *in, gchar **acids, gsize n, gsize index,
                 "'else' must come right after the 'do' of an 'if' or 'else "
                 "if' block");
   }
-  gboolean is_else_if = n >= 2 && g_str_equal(acids[1], "if");
+  gboolean is_else_if = n >= 2 && g_str_equal(joules[1], "if");
   if (n != 1 && !is_else_if) {
     return fail(in, "expected 'else' or 'else if CONDITION'");
   }
@@ -1662,16 +1664,16 @@ static gboolean begin_else(Interp *in, gchar **acids, gsize n, gsize index,
   begin_head(in, is_else_if ? HEAD_ELSE_IF : HEAD_ELSE, index, live);
   in->head.chain_live = in->after_if_live;
   in->head.prior_taken = in->after_if_taken;
-  return !is_else_if || exec_cond_line(in, "else if", acids + 2, n - 2);
+  return !is_else_if || exec_cond_line(in, "else if", joules + 2, n - 2);
 }
 
-static gboolean begin_for(Interp *in, gchar **acids, gsize n, gsize index,
+static gboolean begin_for(Interp *in, gchar **joules, gsize n, gsize index,
                           gboolean live) {
   gsize k = 3;
-  while (k < n && !g_str_equal(acids[k], "to")) {
+  while (k < n && !g_str_equal(joules[k], "to")) {
     k++;
   }
-  if (n < 6 || !g_str_equal(acids[2], "from") || k == 3 || k >= n - 1) {
+  if (n < 6 || !g_str_equal(joules[2], "from") || k == 3 || k >= n - 1) {
     return fail(in,
                 "expected 'for NAME from START to END', as in 'for index "
                 "from 0_i32 to 4_i32'");
@@ -1680,13 +1682,13 @@ static gboolean begin_for(Interp *in, gchar **acids, gsize n, gsize index,
   if (!live) {
     return TRUE;
   }
-  if (!check_new_name(in, acids[1])) {
+  if (!check_new_name(in, joules[1])) {
     return FALSE;
   }
-  g_strlcpy(in->head.counter, acids[1], sizeof in->head.counter);
+  g_strlcpy(in->head.counter, joules[1], sizeof in->head.counter);
   Head *h = &in->head;
-  if (!eval_expr(in, acids + 3, k - 3, &h->start) ||
-      !eval_expr(in, acids + k + 1, n - k - 1, &h->end)) {
+  if (!eval_expr(in, joules + 3, k - 3, &h->start) ||
+      !eval_expr(in, joules + k + 1, n - k - 1, &h->end)) {
     return FALSE;
   }
   if (h->start.type != h->end.type) {
@@ -1885,15 +1887,15 @@ gboolean corela_run(const gchar *path, const gchar *source,
     }
 
     g_autofree gchar *copy = g_strdup(line);
-    g_autoptr(GPtrArray) acid_list = g_ptr_array_new();
-    if (!split_acids(&in, copy, acid_list)) {
+    g_autoptr(GPtrArray) joule_list = g_ptr_array_new();
+    if (!split_joules(&in, copy, joule_list)) {
       return FALSE;
     }
-    gchar **acids = (gchar **)acid_list->pdata;
-    gsize n = acid_list->len;
-    const gchar *head = acids[0];
+    gchar **joules = (gchar **)joule_list->pdata;
+    gsize n = joule_list->len;
+    const gchar *head = joules[0];
 
-    if (is_block_acid(head) && n != 1) {
+    if (is_block_joule(head) && n != 1) {
       return fail(&in, "'%s' must be on a line of its own", head);
     }
 
@@ -1947,7 +1949,7 @@ gboolean corela_run(const gchar *path, const gchar *source,
 
     if (in.pending) {
       if (cond_word && head_takes_conditions(in.head.kind)) {
-        if (!exec_cond_line(&in, head, acids + 1, n - 1)) {
+        if (!exec_cond_line(&in, head, joules + 1, n - 1)) {
           return FALSE;
         }
         continue;
@@ -1988,7 +1990,7 @@ gboolean corela_run(const gchar *path, const gchar *source,
                   "'di' must follow 'main', 'gfx_main', 'if', 'else', "
                   "'while' or 'for'");
     }
-    if (is_block_acid(head)) {
+    if (is_block_joule(head)) {
       return fail(&in,
                   "'%s' can't appear inside the '%s' block (only if, else, "
                   "while and for blocks nest)",
@@ -2003,19 +2005,19 @@ gboolean corela_run(const gchar *path, const gchar *source,
     if (g_str_equal(head, "if") || g_str_equal(head, "while")) {
       begin_head(&in, g_str_equal(head, "if") ? HEAD_IF : HEAD_WHILE, i,
                  is_live(&in));
-      if (!exec_cond_line(&in, head, acids + 1, n - 1)) {
+      if (!exec_cond_line(&in, head, joules + 1, n - 1)) {
         return FALSE;
       }
       continue;
     }
     if (g_str_equal(head, "else")) {
-      if (!begin_else(&in, acids, n, i, follows_if, follows_else)) {
+      if (!begin_else(&in, joules, n, i, follows_if, follows_else)) {
         return FALSE;
       }
       continue;
     }
     if (g_str_equal(head, "for")) {
-      if (!begin_for(&in, acids, n, i, is_live(&in))) {
+      if (!begin_for(&in, joules, n, i, is_live(&in))) {
         return FALSE;
       }
       continue;
@@ -2034,11 +2036,11 @@ gboolean corela_run(const gchar *path, const gchar *source,
 
     gboolean ok;
     if (g_str_equal(head, "then")) {
-      ok = exec_then(&in, acids, n);
+      ok = exec_then(&in, joules, n);
     } else if (g_str_equal(head, "shift_or")) {
-      ok = exec_shift_or(&in, acids, n);
+      ok = exec_shift_or(&in, joules, n);
     } else {
-      ok = exec_statement(&in, acids, n, result);
+      ok = exec_statement(&in, joules, n, result);
     }
     if (!ok) {
       return FALSE;
