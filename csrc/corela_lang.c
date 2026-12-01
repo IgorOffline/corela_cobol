@@ -11,6 +11,9 @@ enum {
   CORELA_SHIFT_BITS = 32,
 };
 
+static const gfloat CORELA_F32_EQ_EPSILON = 1e-5f;
+static const gdouble CORELA_F64_EQ_EPSILON = 1e-12;
+
 typedef enum {
   CORELA_TYPE_I32,
   CORELA_TYPE_I64,
@@ -193,7 +196,7 @@ static const gchar *const keywords[] = {
     "as",       "else",     "or",        "not",          "while",
     "for",      "from",     "true_bool", "false_bool",   "break",
     "continue", "fn",       "call",      "of",           "with",
-    "ret",
+    "ret",      "f32_eq",   "f64_eq",
 };
 
 static const gchar SHIFT_PREFIX[] = "shift_";
@@ -1108,6 +1111,8 @@ typedef enum {
   COND_EQ_6,
   COND_NOT_EQ_3,
   COND_NOT_EQ_6,
+  COND_F32_EQ,
+  COND_F64_EQ,
 } CondOp;
 
 static const struct {
@@ -1125,7 +1130,35 @@ static const struct {
     {"eq_6", COND_EQ_6},
     {"not_eq_3", COND_NOT_EQ_3},
     {"not_eq_6", COND_NOT_EQ_6},
+    {"f32_eq", COND_F32_EQ},
+    {"f64_eq", COND_F64_EQ},
 };
+
+static gboolean f32_nearly_equal(gfloat a, gfloat b) {
+  gfloat abs_a = fabsf(a);
+  gfloat abs_b = fabsf(b);
+  gfloat diff = fabsf(a - b);
+  if (a == b) {
+    return TRUE;
+  }
+  if (a == 0.0f || b == 0.0f || abs_a + abs_b < FLT_MIN) {
+    return diff < CORELA_F32_EQ_EPSILON * FLT_MIN;
+  }
+  return diff / fminf(abs_a + abs_b, FLT_MAX) < CORELA_F32_EQ_EPSILON;
+}
+
+static gboolean f64_nearly_equal(gdouble a, gdouble b) {
+  gdouble abs_a = fabs(a);
+  gdouble abs_b = fabs(b);
+  gdouble diff = fabs(a - b);
+  if (a == b) {
+    return TRUE;
+  }
+  if (a == 0.0 || b == 0.0 || abs_a + abs_b < DBL_MIN) {
+    return diff < CORELA_F64_EQ_EPSILON * DBL_MIN;
+  }
+  return diff / fmin(abs_a + abs_b, DBL_MAX) < CORELA_F64_EQ_EPSILON;
+}
 
 static gint compare_numbers(const CorelaValue *a, const CorelaValue *b) {
   if (is_real(a->type)) {
@@ -1173,7 +1206,7 @@ static gboolean eval_comparison(Interp *in, gchar **joules, gsize n,
     return fail(in,
                 "expected a condition: a bool, or '[not] A OP B' (OP: eq, "
                 "not_eq, gt, lt, ge, le, eq_3, eq_6, not_eq_3, not_eq_6, "
-                "shift_has)");
+                "f32_eq, f64_eq, shift_has)");
   }
 
   CorelaValue left, right;
@@ -1227,6 +1260,25 @@ static gboolean eval_comparison(Interp *in, gchar **joules, gsize n,
       gdouble tolerance = op == COND_EQ_3 || op == COND_NOT_EQ_3 ? 1e-3 : 1e-6;
       gboolean close = fabs(left.f - right.f) <= tolerance;
       *out = close == (op == COND_EQ_3 || op == COND_EQ_6);
+      return TRUE;
+    }
+
+    case COND_F32_EQ:
+    case COND_F64_EQ: {
+      CorelaType want = op == COND_F32_EQ ? CORELA_TYPE_F32 : CORELA_TYPE_F64;
+      if (left.type != want || right.type != want) {
+        if (is_real(left.type) && left.type == right.type) {
+          return fail(in, "%s compares two %s values, got two %s; use %s_eq",
+                      name, types[want].suffix, types[left.type].suffix,
+                      types[left.type].suffix);
+        }
+        return fail(in, "%s compares two %s values, got %s and %s", name,
+                    types[want].suffix, type_name(left.type),
+                    type_name(right.type));
+      }
+      *out = op == COND_F32_EQ
+                 ? f32_nearly_equal((gfloat)left.f, (gfloat)right.f)
+                 : f64_nearly_equal(left.f, right.f);
       return TRUE;
     }
   }
