@@ -11,7 +11,6 @@ di
   set_val third to math_subtract 10_u64 3_u64
     then math_mod 4_u64
   assert third expect 3_u64
-  unset third
   val fourth to math_add 0d5_f32 0d25_f32
     then math_multiply 4_f32
   assert fourth expect 3d0_f32

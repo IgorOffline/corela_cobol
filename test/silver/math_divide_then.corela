@@ -11,5 +11,4 @@ di
     then math_divide 2_i32
     then math_divide 2_i32
   assert third expect 10_i32
-  unset third
 do

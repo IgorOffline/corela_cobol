@@ -12,5 +12,4 @@ di
     then math_subtract 2_i32
     then math_multiply 10_i32
   assert third expect 100_i32
-  unset third
 do

@@ -8,7 +8,6 @@ di
   assert second expect -2_i64
   set_val third to math_max 4_u32 2_u32 9_u32
   assert third expect 9_u32
-  unset third
   val fourth to math_abs -2d5_f64
   assert fourth expect 2d5_f64
   val fifth to math_max -1d5_f32 -0d5_f32

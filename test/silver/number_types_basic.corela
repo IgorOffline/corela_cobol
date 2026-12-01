@@ -10,7 +10,6 @@ di
   assert third expect 4294967295_u32
   set_val fourth to math_subtract 18446744073709551615_u64 1_u64
   assert fourth expect 18446744073709551614_u64
-  unset fourth
   val fifth to math_divide 3d0_f32 2_f32
   assert fifth expect 1d5_f32
   val sixth to math_multiply -0d25_f64 4d0_f64

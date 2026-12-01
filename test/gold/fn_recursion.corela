@@ -1,0 +1,106 @@
+// fn_recursion.corela
+
+main
+di
+  val twenty to factorial_fn of 20_i64
+  assert twenty expect 2432902008176640000_i64
+  assert gcd_fn of 1071_u64 462_u64 expect 21_u64
+  assert even_fn of 10_u32 expect true_bool
+  assert odd_fn of 7_u32 expect true_bool
+  assert even_fn of 7_u32 expect false_bool
+  assert first_divisor_fn of 91_i32 expect 7_i32
+  assert first_divisor_fn of 13_i32 expect 13_i32
+  // This count is main's own; count_primes_fn has its own count.
+  var count to 100_i32
+  assert count_primes_fn of 50_i32 expect 15_i32
+  assert count expect 100_i32
+  assert fib_fn of 20_u32 expect 6765_u64
+do
+
+// A fn can come after main, and can call itself.
+fn factorial_fn n_i64 ret factorial_i64
+di
+  if n_i64 le 1_i64
+  di
+    return 1_i64
+  do
+  val smaller to math_subtract n_i64 1_i64
+  val rest to factorial_fn of smaller
+  val product to math_multiply n_i64 rest
+  return product
+do
+
+fn gcd_fn a_u64 b_u64 ret gcd_u64
+di
+  if b_u64 eq 0_u64
+  di
+    return a_u64
+  do
+  val rest to math_mod a_u64 b_u64
+  val gcd to gcd_fn of b_u64 rest
+  return gcd
+do
+
+// Two fns can call each other.
+fn even_fn n_u32 ret even_bool
+di
+  if n_u32 eq 0_u32
+  di
+    return true_bool
+  do
+  val smaller to math_subtract n_u32 1_u32
+  val odd to odd_fn of smaller
+  return odd
+do
+
+fn odd_fn n_u32 ret odd_bool
+di
+  if n_u32 eq 0_u32
+  di
+    return false_bool
+  do
+  val smaller to math_subtract n_u32 1_u32
+  val even to even_fn of smaller
+  return even
+do
+
+// A return inside a loop leaves both the loop and the fn.
+fn first_divisor_fn n_i32 ret divisor_i32
+di
+  for d from 2_i32 to n_i32
+  di
+    if math_mod n_i32 d eq 0_i32
+    di
+      return d
+    do
+  do
+  return n_i32
+do
+
+fn count_primes_fn below_i32 ret count_i32
+di
+  var count to 0_i32
+  for n from 2_i32 to below_i32
+  di
+    if first_divisor_fn of n eq n
+    di
+      count to math_add count 1_i32
+    do
+  do
+  return count
+do
+
+fn fib_fn n_u32 ret fib_u64
+di
+  if n_u32 lt 2_u32
+  di
+    val small to n_u32 as u64
+    return small
+  do
+  val one_less to math_subtract n_u32 1_u32
+  val two_less to math_subtract n_u32 2_u32
+  val a to fib_fn of one_less
+  val b to fib_fn of two_less
+  val sum to math_add a b
+  return sum
+do

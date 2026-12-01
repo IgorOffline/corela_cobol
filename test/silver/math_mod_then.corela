@@ -11,5 +11,4 @@ di
     then math_mod 7_i32
     then math_multiply 50_i32
   assert third expect 100_i32
-  unset third
 do
