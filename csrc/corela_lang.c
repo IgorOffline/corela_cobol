@@ -18,6 +18,7 @@ typedef enum {
   CORELA_TYPE_F32,
   CORELA_TYPE_F64,
   CORELA_TYPE_SHIFT,
+  CORELA_TYPE_BOOL,
 } CorelaType;
 
 typedef enum {
@@ -25,6 +26,7 @@ typedef enum {
   KIND_UNSIGNED,
   KIND_REAL,
   KIND_SHIFT,
+  KIND_BOOL,
 } TypeKind;
 
 static const struct {
@@ -39,6 +41,7 @@ static const struct {
     [CORELA_TYPE_F32] = {"f32", "an f32", KIND_REAL},
     [CORELA_TYPE_F64] = {"f64", "an f64", KIND_REAL},
     [CORELA_TYPE_SHIFT] = {"shift", "a shift", KIND_SHIFT},
+    [CORELA_TYPE_BOOL] = {"bool", "a bool", KIND_BOOL},
 };
 
 typedef struct {
@@ -48,6 +51,7 @@ typedef struct {
     guint64 u;
     gdouble f;
     guint32 shift;
+    gboolean b;
   };
 } CorelaValue;
 
@@ -57,19 +61,59 @@ typedef struct {
   gchar name[CORELA_NAME_MAX];
   gsize line;
   CorelaValue value;
+  gboolean mutable;
+  const gchar *declared_by;
 } CorelaVar;
 
 typedef enum {
   FRAME_MAIN,
   FRAME_IF,
+  FRAME_ELSE,
+  FRAME_WHILE,
+  FRAME_FOR,
 } FrameKind;
+
+typedef enum {
+  LEAVE_NONE,
+  LEAVE_BREAK,
+  LEAVE_CONTINUE,
+} Leave;
 
 typedef struct {
   FrameKind kind;
+  Leave leave;
   gsize line;
   gboolean live;
   guint stack_mark;
+  gsize header_index;
+  gsize body_index;
+  gboolean chain_live;
+  gboolean chain_taken;
+  gboolean counter_declared;
+  CorelaValue end;
 } Frame;
+
+typedef enum {
+  HEAD_IF,
+  HEAD_ELSE_IF,
+  HEAD_ELSE,
+  HEAD_WHILE,
+  HEAD_FOR,
+} HeadKind;
+
+typedef struct {
+  HeadKind kind;
+  gsize line;
+  gsize index;
+  gboolean live;
+  gboolean any;
+  gboolean all;
+  gboolean chain_live;
+  gboolean prior_taken;
+  gchar counter[CORELA_NAME_MAX];
+  CorelaValue start;
+  CorelaValue end;
+} Head;
 
 typedef struct {
   const gchar *path;
@@ -84,24 +128,32 @@ typedef struct {
   GHashTable *out_of_scope_at;
 
   CorelaVar *chain;
+  gboolean chain_assign;
+  CorelaType chain_type;
+  gsize chain_line;
 
   GArray *frames;
   gboolean returned;
 
-  gboolean pending_if;
-  gsize pending_if_line;
-  gboolean pending_if_live;
-  gboolean pending_if_cond;
+  gboolean pending;
+  Head head;
+
+  gboolean after_if;
+  gboolean after_if_live;
+  gboolean after_if_taken;
+  gsize after_else_line;
 } Interp;
 
 static const gchar *const keywords[] = {
-    "main",    "gfx_main", "di",     "do",           "val",
-    "set_val", "var",      "to",     "assert",       "expect",
-    "unset",   "then",     "pass",   "shift_or",     "shift_has",
-    "eq",      "not_eq",   "gt",     "lt",           "ge",
-    "le",      "eq_3",     "eq_6",   "not_eq_3",     "not_eq_6",
-    "if",      "and",      "return", "exit_success", "exit_failure",
-    "as",
+    "main",     "gfx_main", "di",        "do",           "val",
+    "set_val",  "var",      "to",        "assert",       "expect",
+    "unset",    "then",     "pass",      "shift_or",     "shift_has",
+    "eq",       "not_eq",   "gt",        "lt",           "ge",
+    "le",       "eq_3",     "eq_6",      "not_eq_3",     "not_eq_6",
+    "if",       "and",      "return",    "exit_success", "exit_failure",
+    "as",       "else",     "or",        "not",          "while",
+    "for",      "from",     "true_bool", "false_bool",   "break",
+    "continue",
 };
 
 static const gchar SHIFT_PREFIX[] = "shift_";
@@ -131,7 +183,7 @@ static gboolean fail(Interp *in, const gchar *fmt, ...) {
 static const gchar *type_name(CorelaType type) { return types[type].name; }
 
 static gboolean is_number(CorelaType type) {
-  return types[type].kind != KIND_SHIFT;
+  return types[type].kind != KIND_SHIFT && types[type].kind != KIND_BOOL;
 }
 
 static gboolean is_real(CorelaType type) {
@@ -165,6 +217,7 @@ static void int_range(CorelaType type, Wide *min, Wide *max) {
     case CORELA_TYPE_F32:
     case CORELA_TYPE_F64:
     case CORELA_TYPE_SHIFT:
+    case CORELA_TYPE_BOOL:
       break;
   }
   g_assert_not_reached();
@@ -248,6 +301,8 @@ static gchar *value_to_string(const CorelaValue *v) {
       }
       return g_string_free(g_steal_pointer(&s), FALSE);
     }
+    case KIND_BOOL:
+      return g_strdup(v->b ? "true_bool" : "false_bool");
   }
   g_assert_not_reached();
 }
@@ -265,6 +320,8 @@ static gboolean value_equal(const CorelaValue *a, const CorelaValue *b) {
       return a->f == b->f;
     case KIND_SHIFT:
       return a->shift == b->shift;
+    case KIND_BOOL:
+      return a->b == b->b;
   }
   g_assert_not_reached();
 }
@@ -451,6 +508,7 @@ static gboolean parse_literal(Interp *in, const gchar *acid, CorelaValue *out) {
       break;
     }
     case KIND_SHIFT:
+    case KIND_BOOL:
     default:
       g_assert_not_reached();
   }
@@ -476,6 +534,11 @@ static gboolean parse_shift(Interp *in, const gchar *acid, CorelaValue *out) {
 }
 
 static gboolean eval_atom(Interp *in, const gchar *acid, CorelaValue *out) {
+  if (g_str_equal(acid, "true_bool") || g_str_equal(acid, "false_bool")) {
+    *out = (CorelaValue){.type = CORELA_TYPE_BOOL,
+                         .b = g_str_equal(acid, "true_bool")};
+    return TRUE;
+  }
   if (is_literal(acid)) {
     return parse_literal(in, acid, out);
   }
@@ -945,7 +1008,8 @@ static gint compare_numbers(const CorelaValue *a, const CorelaValue *b) {
   return (x > y) - (x < y);
 }
 
-static gboolean eval_cond(Interp *in, gchar **acids, gsize n, gboolean *out) {
+static gboolean eval_comparison(Interp *in, gchar **acids, gsize n,
+                                gboolean *out) {
   gsize k = 0;
   const gchar *name = NULL;
   CondOp op = COND_EQ;
@@ -957,11 +1021,28 @@ static gboolean eval_cond(Interp *in, gchar **acids, gsize n, gboolean *out) {
       }
     }
   }
+  if (name == NULL && n > 0) {
+    CorelaValue value;
+    if (!eval_expr(in, acids, n, &value)) {
+      return FALSE;
+    }
+    if (value.type != CORELA_TYPE_BOOL) {
+      g_autofree gchar *shown = value_to_string(&value);
+      return fail(in,
+                  "a condition is a bool or 'A OP B', but %s is %s; compare "
+                  "it, as in '%s gt 0_%s'",
+                  shown, type_name(value.type), acids[0],
+                  types[value.type].suffix);
+    }
+    *out = value.b;
+    return TRUE;
+  }
   k--;
   if (name == NULL || k == 0 || k == n - 1) {
     return fail(in,
-                "expected a condition 'A OP B' (OP: eq, not_eq, gt, lt, ge, "
-                "le, eq_3, eq_6, not_eq_3, not_eq_6, shift_has)");
+                "expected a condition: a bool, or '[not] A OP B' (OP: eq, "
+                "not_eq, gt, lt, ge, le, eq_3, eq_6, not_eq_3, not_eq_6, "
+                "shift_has)");
   }
 
   CorelaValue left, right;
@@ -1019,6 +1100,19 @@ static gboolean eval_cond(Interp *in, gchar **acids, gsize n, gboolean *out) {
     }
   }
   g_assert_not_reached();
+}
+
+static gboolean eval_cond(Interp *in, gchar **acids, gsize n, gboolean *out) {
+  gboolean negate = n > 0 && g_str_equal(acids[0], "not");
+  if (negate) {
+    acids++;
+    n--;
+  }
+  if (!eval_comparison(in, acids, n, out)) {
+    return FALSE;
+  }
+  *out ^= negate;
+  return TRUE;
 }
 
 static gboolean check_new_name(Interp *in, const gchar *name) {
@@ -1084,6 +1178,8 @@ static gboolean exec_declare(Interp *in, gchar **acids, gsize n,
   g_strlcpy(var->name, acids[1], sizeof var->name);
   var->line = in->line;
   var->value = value;
+  var->mutable = g_str_equal(acids[0], "var");
+  var->declared_by = on_heap ? "set_val" : var->mutable ? "var" : "val";
   g_hash_table_remove(in->out_of_scope_at, var->name);
 
   if (in->trace) {
@@ -1100,8 +1196,8 @@ static CorelaVar *chain_var(Interp *in, const gchar *what, gchar **acids,
   CorelaVar *var = in->chain;
   if (var == NULL) {
     fail(in,
-         "'%s' must follow a val, var or set_val line (or another "
-         "continuation line)",
+         "'%s' must follow a val, var, set_val or 'NAME to' line (or "
+         "another continuation line)",
          what);
     return NULL;
   }
@@ -1268,6 +1364,68 @@ static gboolean exec_return(Interp *in, gchar **acids, gsize n,
   return TRUE;
 }
 
+static gboolean exec_assign(Interp *in, gchar **acids, gsize n) {
+  const gchar *name = acids[0];
+  CorelaVar *var = find_stack(in, name);
+  if (var == NULL) {
+    var = find_heap(in, name, NULL);
+  }
+  if (var == NULL) {
+    if (g_hash_table_contains(in->unset_at, name) ||
+        g_hash_table_contains(in->out_of_scope_at, name)) {
+      CorelaValue gone;
+      return eval_atom(in, name, &gone);
+    }
+    return fail(in, "'%s' is not declared; declare it with 'var %s to VALUE'",
+                name, name);
+  }
+  if (n < 3 || !g_str_equal(acids[1], "to")) {
+    return fail(in, "expected '%s to VALUE'", name);
+  }
+  if (!var->mutable) {
+    if (g_str_equal(var->declared_by, "for")) {
+      return fail(in,
+                  "'%s' counts the 'for' on line %" G_GSIZE_FORMAT
+                  " and can't be changed",
+                  name, var->line);
+    }
+    return fail(in,
+                "'%s' is a %s (line %" G_GSIZE_FORMAT
+                ") and can't be changed; only a var can",
+                name, var->declared_by, var->line);
+  }
+
+  CorelaValue value;
+  if (!eval_expr(in, acids + 2, n - 2, &value)) {
+    return FALSE;
+  }
+  in->chain_type = var->value.type;
+  var->value = value;
+  in->chain = var;
+  in->chain_assign = TRUE;
+  in->chain_line = in->line;
+  trace_chain(in, "to", var);
+  return TRUE;
+}
+
+static gboolean close_chain(Interp *in) {
+  CorelaVar *var = in->chain;
+  gboolean assign = in->chain_assign;
+  in->chain = NULL;
+  in->chain_assign = FALSE;
+  if (var == NULL || !assign || var->value.type == in->chain_type) {
+    return TRUE;
+  }
+  in->line = in->chain_line;
+  if (is_number(var->value.type) && is_number(in->chain_type)) {
+    return fail(in, "'%s' is %s and can't become %s; add 'then as %s'",
+                var->name, type_name(in->chain_type),
+                type_name(var->value.type), types[in->chain_type].suffix);
+  }
+  return fail(in, "'%s' is %s and can't become %s", var->name,
+              type_name(in->chain_type), type_name(var->value.type));
+}
+
 static gboolean exec_statement(Interp *in, gchar **acids, gsize n,
                                CorelaResult *result) {
   const gchar *head = acids[0];
@@ -1289,6 +1447,11 @@ static gboolean exec_statement(Interp *in, gchar **acids, gsize n,
   if (g_str_equal(head, "pass")) {
     return n == 1 || fail(in, "'pass' must be on a line of its own");
   }
+  if (!is_keyword(head) && !is_literal(head) &&
+      ((n >= 2 && g_str_equal(acids[1], "to")) || find_stack(in, head) ||
+       find_heap(in, head, NULL))) {
+    return exec_assign(in, acids, n);
+  }
   return fail(in, "unknown statement '%s'", head);
 }
 
@@ -1300,41 +1463,282 @@ static gboolean is_live(Interp *in) {
   return top_frame(in)->live && !in->returned;
 }
 
-static gboolean exec_cond_line(Interp *in, gchar **acids, gsize n) {
-  if (!in->pending_if_live) {
+static const gchar *head_word(HeadKind kind) {
+  switch (kind) {
+    case HEAD_IF:
+      return "if";
+    case HEAD_ELSE_IF:
+      return "else if";
+    case HEAD_ELSE:
+      return "else";
+    case HEAD_WHILE:
+      return "while";
+    case HEAD_FOR:
+      return "for";
+  }
+  g_assert_not_reached();
+}
+
+static const gchar *frame_word(FrameKind kind) {
+  switch (kind) {
+    case FRAME_MAIN:
+      return "main";
+    case FRAME_IF:
+      return "if";
+    case FRAME_ELSE:
+      return "else";
+    case FRAME_WHILE:
+      return "while";
+    case FRAME_FOR:
+      return "for";
+  }
+  g_assert_not_reached();
+}
+
+static gboolean head_takes_conditions(HeadKind kind) {
+  return kind == HEAD_IF || kind == HEAD_ELSE_IF || kind == HEAD_WHILE;
+}
+
+static void begin_head(Interp *in, HeadKind kind, gsize index, gboolean live) {
+  in->pending = TRUE;
+  in->head = (Head){
+      .kind = kind,
+      .line = in->line,
+      .index = index,
+      .live = live,
+      .all = TRUE,
+      .chain_live = live,
+  };
+}
+
+static gboolean exec_cond_line(Interp *in, const gchar *word, gchar **acids,
+                               gsize n) {
+  if (n == 0) {
+    return fail(in, "'%s' needs a condition, as in '%s count gt 0_i32'", word,
+                word);
+  }
+  Head *h = &in->head;
+  if (g_str_equal(word, "or")) {
+    h->any = h->any || h->all;
+    h->all = TRUE;
+  }
+  if (!h->live || h->any || !h->all) {
     return TRUE;
   }
   gboolean cond;
-  if (!eval_cond(in, acids + 1, n - 1, &cond)) {
+  if (!eval_cond(in, acids, n, &cond)) {
     return FALSE;
   }
-  in->pending_if_cond &= cond;
+  h->all = cond;
   return TRUE;
 }
 
-static void open_if(Interp *in) {
-  Frame frame = {
-      .kind = FRAME_IF,
-      .line = in->pending_if_line,
-      .live = in->pending_if_live && in->pending_if_cond,
-      .stack_mark = in->stack_len,
-  };
-  if (in->trace && in->pending_if_live) {
-    g_printerr("trace: if (line %" G_GSIZE_FORMAT ") -> %s\n", frame.line,
-               frame.live ? "true" : "false");
+static gboolean begin_else(Interp *in, gchar **acids, gsize n, gsize index,
+                           gboolean follows_if, gsize follows_else) {
+  if (follows_else != 0) {
+    return fail(in,
+                "'else' can't follow the final 'else' block (line "
+                "%" G_GSIZE_FORMAT ")",
+                follows_else);
   }
-  g_array_append_val(in->frames, frame);
-  in->pending_if = FALSE;
+  if (!follows_if) {
+    return fail(in,
+                "'else' must come right after the 'do' of an 'if' or 'else "
+                "if' block");
+  }
+  gboolean is_else_if = n >= 2 && g_str_equal(acids[1], "if");
+  if (n != 1 && !is_else_if) {
+    return fail(in, "expected 'else' or 'else if CONDITION'");
+  }
+  gboolean live = in->after_if_live && !in->after_if_taken && !in->returned;
+  begin_head(in, is_else_if ? HEAD_ELSE_IF : HEAD_ELSE, index, live);
+  in->head.chain_live = in->after_if_live;
+  in->head.prior_taken = in->after_if_taken;
+  return !is_else_if || exec_cond_line(in, "else if", acids + 2, n - 2);
 }
 
-static void close_if(Interp *in) {
-  Frame frame = *top_frame(in);
-  g_array_set_size(in->frames, in->frames->len - 1);
-  for (guint i = frame.stack_mark; i < in->stack_len; i++) {
+static gboolean begin_for(Interp *in, gchar **acids, gsize n, gsize index,
+                          gboolean live) {
+  gsize k = 3;
+  while (k < n && !g_str_equal(acids[k], "to")) {
+    k++;
+  }
+  if (n < 6 || !g_str_equal(acids[2], "from") || k == 3 || k >= n - 1) {
+    return fail(in,
+                "expected 'for NAME from START to END', as in 'for index "
+                "from 0_i32 to 4_i32'");
+  }
+  begin_head(in, HEAD_FOR, index, live);
+  if (!live) {
+    return TRUE;
+  }
+  if (!check_new_name(in, acids[1])) {
+    return FALSE;
+  }
+  g_strlcpy(in->head.counter, acids[1], sizeof in->head.counter);
+  Head *h = &in->head;
+  if (!eval_expr(in, acids + 3, k - 3, &h->start) ||
+      !eval_expr(in, acids + k + 1, n - k - 1, &h->end)) {
+    return FALSE;
+  }
+  if (h->start.type != h->end.type) {
+    return fail(in, "for counts from and to one type, got %s and %s",
+                type_name(h->start.type), type_name(h->end.type));
+  }
+  if (!is_number(h->start.type) || is_real(h->start.type)) {
+    return fail(in, "for counts with i32, i64, u32 or u64, got %s",
+                type_name(h->start.type));
+  }
+  return TRUE;
+}
+
+static gboolean open_block(Interp *in, gsize di_index) {
+  Head *h = &in->head;
+  gboolean cond = h->any || h->all;
+  Frame frame = {
+      .line = h->line,
+      .stack_mark = in->stack_len,
+      .header_index = h->index,
+      .body_index = di_index,
+      .chain_live = h->chain_live,
+  };
+  switch (h->kind) {
+    case HEAD_IF:
+    case HEAD_ELSE_IF:
+      frame.kind = FRAME_IF;
+      frame.live = h->live && cond;
+      frame.chain_taken = h->prior_taken || frame.live;
+      break;
+    case HEAD_ELSE:
+      frame.kind = FRAME_ELSE;
+      frame.live = h->live;
+      break;
+    case HEAD_WHILE:
+      frame.kind = FRAME_WHILE;
+      frame.live = h->live && cond;
+      break;
+    case HEAD_FOR:
+      frame.kind = FRAME_FOR;
+      frame.live = h->live && compare_numbers(&h->start, &h->end) < 0;
+      frame.end = h->end;
+      if (frame.live) {
+        if (in->stack_len == CORELA_STACK_SLOTS) {
+          return fail(in, "stack overflow: more than %d val/var variables",
+                      CORELA_STACK_SLOTS);
+        }
+        CorelaVar *counter = &in->stack[in->stack_len++];
+        g_strlcpy(counter->name, h->counter, sizeof counter->name);
+        counter->line = h->line;
+        counter->value = h->start;
+        counter->mutable = FALSE;
+        counter->declared_by = "for";
+        g_hash_table_remove(in->out_of_scope_at, counter->name);
+        frame.stack_mark = in->stack_len;
+        frame.counter_declared = TRUE;
+      }
+      break;
+  }
+  if (in->trace && h->live) {
+    g_printerr("trace: %s (line %" G_GSIZE_FORMAT ") -> %s\n",
+               head_word(h->kind), frame.line, frame.live ? "true" : "false");
+  }
+  g_array_append_val(in->frames, frame);
+  in->pending = FALSE;
+  return TRUE;
+}
+
+static void close_scope(Interp *in, guint mark) {
+  for (guint i = mark; i < in->stack_len; i++) {
     g_hash_table_insert(in->out_of_scope_at, g_strdup(in->stack[i].name),
                         GSIZE_TO_POINTER(in->line));
   }
-  in->stack_len = frame.stack_mark;
+  in->stack_len = mark;
+}
+
+static void pop_frame(Interp *in) {
+  g_array_set_size(in->frames, in->frames->len - 1);
+}
+
+static gboolean exec_leave(Interp *in, const gchar *word, gsize n,
+                           gboolean live) {
+  if (n != 1) {
+    return fail(in, "'%s' must be on a line of its own", word);
+  }
+  guint loop = in->frames->len - 1;
+  for (;; loop--) {
+    FrameKind kind = g_array_index(in->frames, Frame, loop).kind;
+    if (kind == FRAME_WHILE || kind == FRAME_FOR) {
+      break;
+    }
+    if (kind == FRAME_MAIN) {
+      return fail(in, "'%s' must be inside a 'while' or 'for' block", word);
+    }
+  }
+  if (!live) {
+    return TRUE;
+  }
+  for (guint f = loop; f < in->frames->len; f++) {
+    g_array_index(in->frames, Frame, f).live = FALSE;
+  }
+  Frame *target = &g_array_index(in->frames, Frame, loop);
+  target->leave = g_str_equal(word, "break") ? LEAVE_BREAK : LEAVE_CONTINUE;
+  if (in->trace) {
+    g_printerr("trace: %s (%s on line %" G_GSIZE_FORMAT ")\n", word,
+               frame_word(target->kind), target->line);
+  }
+  return TRUE;
+}
+
+static gsize close_block(Interp *in, gsize index) {
+  Frame frame = *top_frame(in);
+  gboolean again =
+      (frame.live || frame.leave == LEAVE_CONTINUE) && !in->returned;
+  switch (frame.kind) {
+    case FRAME_MAIN:
+      g_assert_not_reached();
+    case FRAME_IF:
+      close_scope(in, frame.stack_mark);
+      pop_frame(in);
+      in->after_if = TRUE;
+      in->after_if_live = frame.chain_live;
+      in->after_if_taken = frame.chain_taken;
+      return index;
+    case FRAME_ELSE:
+      close_scope(in, frame.stack_mark);
+      pop_frame(in);
+      in->after_else_line = frame.line;
+      return index;
+    case FRAME_WHILE:
+      close_scope(in, frame.stack_mark);
+      pop_frame(in);
+      return again ? frame.header_index - 1 : index;
+    case FRAME_FOR:
+      close_scope(in, frame.stack_mark);
+      if (again) {
+        CorelaVar *counter = &in->stack[frame.stack_mark - 1];
+        CorelaValue next;
+        if (!int_set(counter->value.type, int_get(&counter->value) + 1,
+                     &next)) {
+          g_assert_not_reached();
+        }
+        counter->value = next;
+        if (compare_numbers(&next, &frame.end) < 0) {
+          top_frame(in)->live = TRUE;
+          top_frame(in)->leave = LEAVE_NONE;
+          if (in->trace) {
+            g_autofree gchar *s = value_to_string(&next);
+            g_printerr("trace: for %s = %s\n", counter->name, s);
+          }
+          return frame.body_index;
+        }
+      }
+      if (frame.counter_declared) {
+        close_scope(in, frame.stack_mark - 1);
+      }
+      pop_frame(in);
+      return index;
+  }
+  g_assert_not_reached();
 }
 
 gboolean corela_run(const gchar *path, const gchar *source,
@@ -1422,30 +1826,45 @@ gboolean corela_run(const gchar *path, const gchar *source,
 
     gboolean continuation =
         g_str_equal(head, "then") || g_str_equal(head, "shift_or");
-    if (!continuation) {
-      in.chain = NULL;
+    if (!continuation && !close_chain(&in)) {
+      return FALSE;
     }
 
-    if (in.pending_if) {
-      if (g_str_equal(head, "and")) {
-        if (!exec_cond_line(&in, acids, n)) {
+    gboolean follows_if = in.after_if;
+    gsize follows_else = in.after_else_line;
+    in.after_if = FALSE;
+    in.after_else_line = 0;
+
+    gboolean cond_word = g_str_equal(head, "and") || g_str_equal(head, "or");
+
+    if (in.pending) {
+      if (cond_word && head_takes_conditions(in.head.kind)) {
+        if (!exec_cond_line(&in, head, acids + 1, n - 1)) {
           return FALSE;
         }
         continue;
       }
       if (!g_str_equal(head, "di")) {
+        if (head_takes_conditions(in.head.kind)) {
+          return fail(&in,
+                      "expected 'and', 'or' or 'di' after '%s' (line "
+                      "%" G_GSIZE_FORMAT "), got '%s'",
+                      head_word(in.head.kind), in.head.line, head);
+        }
         return fail(&in,
-                    "expected 'and' or 'di' after 'if' (line %" G_GSIZE_FORMAT
+                    "expected 'di' after '%s' (line %" G_GSIZE_FORMAT
                     "), got '%s'",
-                    in.pending_if_line, head);
+                    head_word(in.head.kind), in.head.line, head);
       }
-      open_if(&in);
+      if (!open_block(&in, i)) {
+        return FALSE;
+      }
       continue;
     }
 
     if (g_str_equal(head, "do")) {
-      if (top_frame(&in)->kind == FRAME_IF) {
-        close_if(&in);
+      if (top_frame(&in)->kind != FRAME_MAIN) {
+        i = close_block(&in, i);
         continue;
       }
       if (!in.returned && !check_heap_empty(&in, "block ends")) {
@@ -1457,23 +1876,45 @@ gboolean corela_run(const gchar *path, const gchar *source,
       continue;
     }
     if (g_str_equal(head, "di")) {
-      return fail(&in, "'di' must follow 'main', 'gfx_main' or 'if'");
+      return fail(&in,
+                  "'di' must follow 'main', 'gfx_main', 'if', 'else', "
+                  "'while' or 'for'");
     }
     if (is_block_acid(head)) {
       return fail(&in,
-                  "'%s' can't appear inside the '%s' block (only 'if' blocks "
-                  "nest)",
+                  "'%s' can't appear inside the '%s' block (only if, else, "
+                  "while and for blocks nest)",
                   head, block_name);
     }
-    if (g_str_equal(head, "and")) {
-      return fail(&in, "'and' must follow an 'if' line (or another 'and')");
+    if (cond_word) {
+      return fail(&in,
+                  "'%s' must follow an 'if', 'else if' or 'while' line (or "
+                  "another 'and' or 'or')",
+                  head);
     }
-    if (g_str_equal(head, "if")) {
-      in.pending_if = TRUE;
-      in.pending_if_line = in.line;
-      in.pending_if_live = is_live(&in);
-      in.pending_if_cond = TRUE;
-      if (!exec_cond_line(&in, acids, n)) {
+    if (g_str_equal(head, "if") || g_str_equal(head, "while")) {
+      begin_head(&in, g_str_equal(head, "if") ? HEAD_IF : HEAD_WHILE, i,
+                 is_live(&in));
+      if (!exec_cond_line(&in, head, acids + 1, n - 1)) {
+        return FALSE;
+      }
+      continue;
+    }
+    if (g_str_equal(head, "else")) {
+      if (!begin_else(&in, acids, n, i, follows_if, follows_else)) {
+        return FALSE;
+      }
+      continue;
+    }
+    if (g_str_equal(head, "for")) {
+      if (!begin_for(&in, acids, n, i, is_live(&in))) {
+        return FALSE;
+      }
+      continue;
+    }
+
+    if (g_str_equal(head, "break") || g_str_equal(head, "continue")) {
+      if (!exec_leave(&in, head, n, is_live(&in))) {
         return FALSE;
       }
       continue;
@@ -1504,13 +1945,15 @@ gboolean corela_run(const gchar *path, const gchar *source,
       in.line = block_line;
       return fail(&in, "'%s' has no 'di'", block_name);
     case BLOCK_BODY:
-      if (in.pending_if) {
-        in.line = in.pending_if_line;
-        return fail(&in, "'if' has no 'di'");
+      if (in.pending) {
+        in.line = in.head.line;
+        return fail(&in, "'%s' has no 'di'", head_word(in.head.kind));
       }
       in.line = top_frame(&in)->line;
       return fail(&in, "'%s' block has no closing 'do'",
-                  top_frame(&in)->kind == FRAME_IF ? "if" : block_name);
+                  top_frame(&in)->kind == FRAME_MAIN
+                      ? block_name
+                      : frame_word(top_frame(&in)->kind));
     case BLOCK_DONE:
       break;
   }

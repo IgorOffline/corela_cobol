@@ -53,7 +53,7 @@ fn format(source: &str) -> String {
             Line::Code(acids) => (acids.join(" "), block_acid(&acids), acids[0]),
         };
         let then = head == "then";
-        let continuation = then || head == "shift_or" || head == "and";
+        let continuation = then || matches!(head, "shift_or" | "and" | "or" | "else");
         if block == Some("do") {
             depth = depth.saturating_sub(1);
         }
