@@ -10,7 +10,7 @@ di
     var divisor to 2_i32
     var prime to shift_0
     while math_multiply divisor divisor le candidate
-    and prime shift_has shift_0
+      and prime shift_has shift_0
     di
       if math_mod candidate divisor eq 0_i32
       di

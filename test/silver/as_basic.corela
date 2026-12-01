@@ -20,7 +20,7 @@ di
   val eighth to fourth as i64 as f32
   assert eighth expect -2d0_f32
   if second as i64 eq 4294967295_i64
-  and fourth as f64 lt 0d0_f64
+    and fourth as f64 lt 0d0_f64
   di
     return exit_success
   do
