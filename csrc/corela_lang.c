@@ -19,6 +19,7 @@ typedef enum {
   CORELA_TYPE_F64,
   CORELA_TYPE_SHIFT,
   CORELA_TYPE_BOOL,
+  CORELA_TYPE_STR,
 } CorelaType;
 
 typedef enum {
@@ -27,6 +28,7 @@ typedef enum {
   KIND_REAL,
   KIND_SHIFT,
   KIND_BOOL,
+  KIND_STR,
 } TypeKind;
 
 static const struct {
@@ -42,6 +44,7 @@ static const struct {
     [CORELA_TYPE_F64] = {"f64", "an f64", KIND_REAL},
     [CORELA_TYPE_SHIFT] = {"shift", "a shift", KIND_SHIFT},
     [CORELA_TYPE_BOOL] = {"bool", "a bool", KIND_BOOL},
+    [CORELA_TYPE_STR] = {"str", "a str", KIND_STR},
 };
 
 typedef struct {
@@ -52,6 +55,7 @@ typedef struct {
     gdouble f;
     guint32 shift;
     gboolean b;
+    const gchar *s;
   };
 } CorelaValue;
 
@@ -126,6 +130,7 @@ typedef struct {
   GPtrArray *heap;
   GHashTable *unset_at;
   GHashTable *out_of_scope_at;
+  GStringChunk *strings;
 
   CorelaVar *chain;
   gboolean chain_assign;
@@ -183,7 +188,8 @@ static gboolean fail(Interp *in, const gchar *fmt, ...) {
 static const gchar *type_name(CorelaType type) { return types[type].name; }
 
 static gboolean is_number(CorelaType type) {
-  return types[type].kind != KIND_SHIFT && types[type].kind != KIND_BOOL;
+  TypeKind kind = types[type].kind;
+  return kind != KIND_SHIFT && kind != KIND_BOOL && kind != KIND_STR;
 }
 
 static gboolean is_real(CorelaType type) {
@@ -218,6 +224,7 @@ static void int_range(CorelaType type, Wide *min, Wide *max) {
     case CORELA_TYPE_F64:
     case CORELA_TYPE_SHIFT:
     case CORELA_TYPE_BOOL:
+    case CORELA_TYPE_STR:
       break;
   }
   g_assert_not_reached();
@@ -303,6 +310,8 @@ static gchar *value_to_string(const CorelaValue *v) {
     }
     case KIND_BOOL:
       return g_strdup(v->b ? "true_bool" : "false_bool");
+    case KIND_STR:
+      return g_strdup_printf("\"%s\"_str", v->s);
   }
   g_assert_not_reached();
 }
@@ -322,6 +331,8 @@ static gboolean value_equal(const CorelaValue *a, const CorelaValue *b) {
       return a->shift == b->shift;
     case KIND_BOOL:
       return a->b == b->b;
+    case KIND_STR:
+      return g_str_equal(a->s, b->s);
   }
   g_assert_not_reached();
 }
@@ -352,6 +363,10 @@ typedef enum {
   MATH_LOG1P,
   MATH_EXP,
   MATH_EXPM1,
+  MATH_STR_ADD,
+  MATH_STR_TRIM,
+  MATH_STR_TRIM_LEFT,
+  MATH_STR_TRIM_RIGHT,
 } MathOp;
 
 typedef enum {
@@ -394,6 +409,10 @@ static const MathEntry math_ops[] = {
     {"math_log1p", MATH_LOG1P, ARITY_UNARY, TRUE, {NULL, NULL}},
     {"math_exp", MATH_EXP, ARITY_UNARY, TRUE, {NULL, NULL}},
     {"math_expm1", MATH_EXPM1, ARITY_UNARY, TRUE, {NULL, NULL}},
+    {"str_add", MATH_STR_ADD, ARITY_FOLD, FALSE, {NULL, NULL}},
+    {"str_trim", MATH_STR_TRIM, ARITY_UNARY, FALSE, {NULL, NULL}},
+    {"str_trim_left", MATH_STR_TRIM_LEFT, ARITY_UNARY, FALSE, {NULL, NULL}},
+    {"str_trim_right", MATH_STR_TRIM_RIGHT, ARITY_UNARY, FALSE, {NULL, NULL}},
 };
 
 static const MathEntry *find_math(const gchar *acid) {
@@ -438,7 +457,27 @@ static CorelaVar *find_heap(Interp *in, const gchar *name, guint *index) {
 }
 
 static gboolean is_literal(const gchar *acid) {
-  return g_ascii_isdigit(acid[0]) || acid[0] == '-';
+  return g_ascii_isdigit(acid[0]) || acid[0] == '-' || acid[0] == '"';
+}
+
+static gboolean parse_str(Interp *in, const gchar *acid, CorelaValue *out) {
+  const gchar *close = strchr(acid + 1, '"');
+  if (close == NULL) {
+    return fail(in, "unterminated string %s", acid);
+  }
+  if (!g_str_equal(close + 1, "_str")) {
+    return fail(in, "a string needs the suffix _str, as in \"text\"_str");
+  }
+  g_autofree gchar *text = g_strndup(acid + 1, (gsize)(close - acid - 1));
+  if (strchr(text, '\\') != NULL) {
+    return fail(in, "escape sequences are not supported in strings");
+  }
+  if (!g_utf8_validate(text, -1, NULL)) {
+    return fail(in, "a string must be valid UTF-8");
+  }
+  *out = (CorelaValue){.type = CORELA_TYPE_STR,
+                       .s = g_string_chunk_insert_const(in->strings, text)};
+  return TRUE;
 }
 
 static gboolean parse_literal(Interp *in, const gchar *acid, CorelaValue *out) {
@@ -509,6 +548,7 @@ static gboolean parse_literal(Interp *in, const gchar *acid, CorelaValue *out) {
     }
     case KIND_SHIFT:
     case KIND_BOOL:
+    case KIND_STR:
     default:
       g_assert_not_reached();
   }
@@ -538,6 +578,9 @@ static gboolean eval_atom(Interp *in, const gchar *acid, CorelaValue *out) {
     *out = (CorelaValue){.type = CORELA_TYPE_BOOL,
                          .b = g_str_equal(acid, "true_bool")};
     return TRUE;
+  }
+  if (acid[0] == '"') {
+    return parse_str(in, acid, out);
   }
   if (is_literal(acid)) {
     return parse_literal(in, acid, out);
@@ -821,17 +864,49 @@ static gboolean real_step(Interp *in, const MathEntry *m, CorelaValue *acc,
   return TRUE;
 }
 
+static gboolean is_str_op(const MathEntry *m) { return m->op >= MATH_STR_ADD; }
+
+static gboolean is_trim_space(const gchar *p) {
+  return g_unichar_isspace(g_utf8_get_char(p));
+}
+
+static void str_step(Interp *in, const MathEntry *m, CorelaValue *acc,
+                     const CorelaValue *r) {
+  g_autofree gchar *made = NULL;
+  if (m->op == MATH_STR_ADD) {
+    made = g_strconcat(acc->s, r->s, NULL);
+  } else {
+    const gchar *start = acc->s;
+    const gchar *end = start + strlen(start);
+    while (m->op != MATH_STR_TRIM_RIGHT && start < end &&
+           is_trim_space(start)) {
+      start = g_utf8_next_char(start);
+    }
+    while (m->op != MATH_STR_TRIM_LEFT && end > start &&
+           is_trim_space(g_utf8_prev_char(end))) {
+      end = g_utf8_prev_char(end);
+    }
+    made = g_strndup(start, (gsize)(end - start));
+  }
+  acc->s = g_string_chunk_insert_const(in->strings, made);
+}
+
 static gboolean math_step(Interp *in, const MathEntry *m, CorelaValue *acc,
                           const CorelaValue *r, const gchar *acid) {
+  if (is_str_op(m)) {
+    str_step(in, m, acc, r);
+    return TRUE;
+  }
   return is_real(acc->type) ? real_step(in, m, acc, r, acid)
                             : int_step(in, m, acc, r, acid);
 }
 
 static gboolean math_apply(Interp *in, const MathEntry *m, const gchar *first,
                            CorelaValue *acc, gchar **acids, gsize n) {
-  if (!is_number(acc->type)) {
-    return fail(in, "%s needs a number, but '%s' is %s", m->name, first,
-                type_name(acc->type));
+  gboolean on_str = is_str_op(m);
+  if (on_str ? acc->type != CORELA_TYPE_STR : !is_number(acc->type)) {
+    return fail(in, "%s needs %s, but '%s' is %s", m->name,
+                on_str ? "a str" : "a number", first, type_name(acc->type));
   }
   if (m->reals_only && !is_real(acc->type)) {
     return fail(in, "%s needs an f32 or an f64, but '%s' is %s", m->name, first,
@@ -965,7 +1040,8 @@ static gboolean eval_expr(Interp *in, gchar **acids, gsize n,
 
   return fail(in,
               "expected a value, a variable, 'VALUE as TYPE', "
-              "'math_OP VALUE ...' or 'SHIFT shift_or SHIFT ...', got '%s ...'",
+              "'math_OP VALUE ...', 'str_OP VALUE ...' or 'SHIFT shift_or "
+              "SHIFT ...', got '%s ...'",
               acids[0]);
 }
 
@@ -1028,6 +1104,10 @@ static gboolean eval_comparison(Interp *in, gchar **acids, gsize n,
     }
     if (value.type != CORELA_TYPE_BOOL) {
       g_autofree gchar *shown = value_to_string(&value);
+      if (!is_number(value.type)) {
+        return fail(in, "a condition is a bool or 'A OP B', but %s is %s",
+                    shown, type_name(value.type));
+      }
       return fail(in,
                   "a condition is a bool or 'A OP B', but %s is %s; compare "
                   "it, as in '%s gt 0_%s'",
@@ -1234,8 +1314,9 @@ static gboolean exec_then(Interp *in, gchar **acids, gsize n) {
   const MathEntry *m = n >= 2 ? find_math(acids[1]) : NULL;
   if (m == NULL) {
     return fail(in,
-                "expected 'then math_OP ...' or 'then as TYPE', as in "
-                "'then math_add 1_i32', 'then math_abs' or 'then as f64'");
+                "expected 'then math_OP ...', 'then str_OP ...' or 'then as "
+                "TYPE', as in 'then math_add 1_i32', 'then str_trim' or 'then "
+                "as f64'");
   }
   if (!no_as_in_math(in, m, acids + 2, n - 2) ||
       !check_arity(in, m, TRUE, n - 1)) {
@@ -1453,6 +1534,33 @@ static gboolean exec_statement(Interp *in, gchar **acids, gsize n,
     return exec_assign(in, acids, n);
   }
   return fail(in, "unknown statement '%s'", head);
+}
+
+static gboolean is_acid_space(gchar c) {
+  return c == ' ' || c == '\t' || c == '\r';
+}
+
+static gboolean split_acids(Interp *in, gchar *p, GPtrArray *out) {
+  while (*p != '\0') {
+    if (is_acid_space(*p)) {
+      p++;
+      continue;
+    }
+    gchar *start = p;
+    gboolean quoted = FALSE;
+    while (*p != '\0' && (quoted || !is_acid_space(*p))) {
+      quoted ^= *p == '"';
+      p++;
+    }
+    if (quoted) {
+      return fail(in, "unterminated string %s", start);
+    }
+    if (*p != '\0') {
+      *p++ = '\0';
+    }
+    g_ptr_array_add(out, start);
+  }
+  return TRUE;
 }
 
 static Frame *top_frame(Interp *in) {
@@ -1750,6 +1858,7 @@ gboolean corela_run(const gchar *path, const gchar *source,
   g_autoptr(GHashTable) out_of_scope_at =
       g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
   g_autoptr(GArray) frames = g_array_new(FALSE, FALSE, sizeof(Frame));
+  g_autoptr(GStringChunk) strings = g_string_chunk_new(256);
 
   Interp in = {
       .path = path,
@@ -1759,6 +1868,7 @@ gboolean corela_run(const gchar *path, const gchar *source,
       .unset_at = unset_at,
       .out_of_scope_at = out_of_scope_at,
       .frames = frames,
+      .strings = strings,
   };
   *result = (CorelaResult){0};
 
@@ -1774,12 +1884,10 @@ gboolean corela_run(const gchar *path, const gchar *source,
       continue;
     }
 
-    g_auto(GStrv) raw = g_strsplit_set(line, " \t\r", -1);
+    g_autofree gchar *copy = g_strdup(line);
     g_autoptr(GPtrArray) acid_list = g_ptr_array_new();
-    for (gsize j = 0; raw[j] != NULL; j++) {
-      if (*raw[j] != '\0') {
-        g_ptr_array_add(acid_list, raw[j]);
-      }
+    if (!split_acids(&in, copy, acid_list)) {
+      return FALSE;
     }
     gchar **acids = (gchar **)acid_list->pdata;
     gsize n = acid_list->len;

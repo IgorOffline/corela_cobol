@@ -22,12 +22,28 @@ fn classify(raw: &str) -> Line<'_> {
     } else if line.starts_with("//") {
         Line::Comment(line)
     } else {
-        let acids = line
-            .split([' ', '\t', '\r'])
-            .filter(|t| !t.is_empty())
-            .collect();
-        Line::Code(acids)
+        Line::Code(split_acids(line))
     }
+}
+
+fn split_acids(line: &str) -> Vec<&str> {
+    let mut acids = Vec::new();
+    let mut start = None;
+    let mut quoted = false;
+    for (at, c) in line.char_indices() {
+        if !quoted && matches!(c, ' ' | '\t' | '\r') {
+            if let Some(from) = start.take() {
+                acids.push(&line[from..at]);
+            }
+            continue;
+        }
+        start.get_or_insert(at);
+        quoted ^= c == '"';
+    }
+    if let Some(from) = start {
+        acids.push(&line[from..]);
+    }
+    acids
 }
 
 fn block_acid<'a>(acids: &[&'a str]) -> Option<&'a str> {
