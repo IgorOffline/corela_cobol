@@ -22,18 +22,18 @@ fn classify(raw: &str) -> Line<'_> {
     } else if line.starts_with("//") {
         Line::Comment(line)
     } else {
-        Line::Code(split_acids(line))
+        Line::Code(split_joules(line))
     }
 }
 
-fn split_acids(line: &str) -> Vec<&str> {
-    let mut acids = Vec::new();
+fn split_joules(line: &str) -> Vec<&str> {
+    let mut joules = Vec::new();
     let mut start = None;
     let mut quoted = false;
     for (at, c) in line.char_indices() {
         if !quoted && matches!(c, ' ' | '\t' | '\r') {
             if let Some(from) = start.take() {
-                acids.push(&line[from..at]);
+                joules.push(&line[from..at]);
             }
             continue;
         }
@@ -41,14 +41,14 @@ fn split_acids(line: &str) -> Vec<&str> {
         quoted ^= c == '"';
     }
     if let Some(from) = start {
-        acids.push(&line[from..]);
+        joules.push(&line[from..]);
     }
-    acids
+    joules
 }
 
-fn block_acid<'a>(acids: &[&'a str]) -> Option<&'a str> {
-    match acids {
-        [acid @ ("main" | "gfx_main" | "di" | "do")] => Some(*acid),
+fn block_joule<'a>(joules: &[&'a str]) -> Option<&'a str> {
+    match joules {
+        [joule @ ("main" | "gfx_main" | "di" | "do")] => Some(*joule),
         _ => None,
     }
 }
@@ -66,7 +66,7 @@ fn format(source: &str) -> String {
                 continue;
             }
             Line::Comment(text) => (text.to_string(), None, ""),
-            Line::Code(acids) => (acids.join(" "), block_acid(&acids), acids[0]),
+            Line::Code(joules) => (joules.join(" "), block_joule(&joules), joules[0]),
         };
         let nested = matches!(head, "then" | "and" | "or");
         let continuation = nested || matches!(head, "shift_or" | "else");
@@ -98,7 +98,7 @@ fn same_program(a: &str, b: &str) -> bool {
             .filter_map(|raw| match classify(raw) {
                 Line::Blank => None,
                 Line::Comment(text) => Some(text.to_string()),
-                Line::Code(acids) => Some(acids.join(" ")),
+                Line::Code(joules) => Some(joules.join(" ")),
             })
             .collect()
     };

@@ -71,7 +71,7 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn first_acids(source: &str) -> impl Iterator<Item = &str> {
+fn first_joules(source: &str) -> impl Iterator<Item = &str> {
     source
         .lines()
         .filter_map(|line| line.split_whitespace().next())
@@ -84,8 +84,8 @@ fn load_case(root: &Path, path: PathBuf) -> Result<Case, String> {
         .display()
         .to_string();
     let source = fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))?;
-    let asserts = first_acids(&source).filter(|&a| a == "assert").count();
-    let expect_window = first_acids(&source).any(|a| a == "gfx_main");
+    let asserts = first_joules(&source).filter(|&a| a == "assert").count();
+    let expect_window = first_joules(&source).any(|a| a == "gfx_main");
     Ok(Case {
         path,
         name,
