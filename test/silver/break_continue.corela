@@ -1,0 +1,74 @@
+// break_continue.corela
+
+main
+di
+  // while true_bool runs until a break.
+  var count to 0_i32
+  while true_bool
+  di
+    count to math_add count 1_i32
+    if count eq 5_i32
+    di
+      break
+    do
+  do
+  assert count expect 5_i32
+  // continue skips the rest of the body; here, the even numbers.
+  var odd_sum to 0_i32
+  for n from 0_i32 to 10_i32
+  di
+    if math_mod n 2_i32 eq 0_i32
+    di
+      continue
+    do
+    odd_sum to math_add odd_sum n
+  do
+  assert odd_sum expect 25_i32
+  // A while moves its counter before the continue.
+  var index to 0_u32
+  var kept to 0_u32
+  while index lt 6_u32
+  di
+    index to math_add index 1_u32
+    if index eq 2_u32
+    or index eq 4_u32
+    di
+      continue
+    do
+    kept to math_add kept index
+  do
+  assert kept expect 15_u32
+  // A break leaves only the innermost loop.
+  var pairs to 0_i32
+  for row from 0_i32 to 4_i32
+  di
+    for column from 0_i32 to 4_i32
+    di
+      if column gt row
+      di
+        break
+      do
+      pairs to math_add pairs 1_i32
+    do
+  do
+  assert pairs expect 10_i32
+  // After a break, neither the rest of the body nor an else runs.
+  var after to 0_i32
+  for step from 0_i32 to 3_i32
+  di
+    if step eq 1_i32
+    di
+      if true_bool
+      di
+        break
+      do
+      after to 100_i32
+    do
+    else
+    di
+      after to math_add after 1_i32
+    do
+    after to math_add after 10_i32
+  do
+  assert after expect 11_i32
+do

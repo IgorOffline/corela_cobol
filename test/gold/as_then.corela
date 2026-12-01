@@ -1,0 +1,25 @@
+// as_then.corela
+
+main
+di
+  val first to math_divide 7_i32 2_i32
+    then as f64
+    then math_multiply 1d5_f64
+    then math_round
+    then as i64
+  assert first expect 5_i64
+  val second to 10_u32 as f32
+    then math_sqrt
+    then math_multiply 1000_f32
+    then as u32
+  assert second expect 3162_u32
+  set_val third to math_subtract 3_i32 10_i32
+    then math_abs
+    then as u64
+    then math_pow 20_u64
+  assert third expect 79792266297612001_u64
+  unset third
+  val fourth to math_add 1_i32 2_i32
+    then as i64 as f64
+  assert fourth expect 3d0_f64
+do

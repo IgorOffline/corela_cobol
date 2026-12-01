@@ -1,0 +1,28 @@
+// bool.corela
+
+main
+di
+  val yes to true_bool
+  var done to false_bool
+  assert yes expect true_bool
+  assert done expect false_bool
+  done to true_bool
+  assert done expect true_bool
+  if yes
+  and done
+  and not false_bool
+  di
+    if not yes
+    or yes not_eq done
+    or false_bool
+    di
+      return exit_failure
+    do
+    if done eq true_bool
+    and false_bool not_eq true_bool
+    di
+      return exit_success
+    do
+  do
+  return exit_failure
+do

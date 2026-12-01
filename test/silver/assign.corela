@@ -1,0 +1,31 @@
+// assign.corela
+
+main
+di
+  var count to 1_i32
+  count to 5_i32
+  assert count expect 5_i32
+  count to math_add count 2_i32
+  assert count expect 7_i32
+  // An assignment chains like a declaration does.
+  count to count
+    then math_multiply 3_i32
+    then math_subtract 1_i32
+  assert count expect 20_i32
+  // On the way it can change type, as long as it ends with the type of count.
+  count to 7_i32 as f64
+    then math_divide 2d0_f64
+    then math_round
+    then as i32
+  assert count expect 4_i32
+  var flags to shift_0
+  flags to flags shift_or shift_3
+  shift_or shift_5
+  assert flags expect shift_0 shift_or shift_3 shift_or shift_5
+  var total to 0_u64
+  if count gt 0_i32
+  di
+    total to 9_u64
+  do
+  assert total expect 9_u64
+do

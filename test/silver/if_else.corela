@@ -1,0 +1,55 @@
+// if_else.corela
+
+main
+di
+  var size to 0_i32
+  var label to 0_i32
+  if size gt 0_i32
+  di
+    label to 1_i32
+  do
+  else if size lt 0_i32
+  di
+    label to 2_i32
+  do
+  else
+  di
+    label to 3_i32
+  do
+  assert label expect 3_i32
+  size to -4_i32
+  if size gt 0_i32
+  di
+    label to 1_i32
+  do
+  else if size lt 0_i32
+  di
+    label to 2_i32
+  do
+  else if size lt 10_i32
+  di
+    label to 4_i32
+  do
+  else
+  di
+    label to 3_i32
+  do
+  assert label expect 2_i32
+  if size lt 0_i32
+  di
+    label to 5_i32
+  do
+  else
+  di
+    return exit_failure
+  do
+  assert label expect 5_i32
+  if size gt 0_i32
+  di
+    return exit_failure
+  do
+  else
+  di
+    pass
+  do
+do
