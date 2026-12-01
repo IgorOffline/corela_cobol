@@ -12,7 +12,6 @@ const EXTENSION: &str = "corela";
 struct Case {
     path: PathBuf,
     name: String,
-    expected_stdout: String,
     expect_window: bool,
 }
 
@@ -24,12 +23,18 @@ struct Run {
     exited_ok: bool,
 }
 
+fn all_asserts_passed(stdout: &str) -> Option<&str> {
+    let (counts, rest) = stdout.split_once("\n\n")?;
+    let (total, passed) = counts.split_once('/')?;
+    let total: u64 = total.parse().ok()?;
+    let passed: u64 = passed.parse().ok()?;
+    (total == passed).then_some(rest)
+}
+
 fn check(case: &Case, run: &Run) -> Result<(), String> {
+    let rest = all_asserts_passed(&run.stdout);
     if case.expect_window {
-        let report = run
-            .stdout
-            .strip_prefix(case.expected_stdout.as_str())
-            .is_some_and(|rest| rest.starts_with(REPORT_START));
+        let report = rest.is_some_and(|rest| rest.starts_with(REPORT_START));
         if !run.still_running {
             Err(format!(
                 "expected the window to stay open, but corela exited; stdout {:?}",
@@ -37,8 +42,8 @@ fn check(case: &Case, run: &Run) -> Result<(), String> {
             ))
         } else if !report {
             Err(format!(
-                "expected stdout {:?} followed by the startup report, got {:?}",
-                case.expected_stdout, run.stdout
+                "expected every assert to pass, followed by the startup report, got {:?}",
+                run.stdout
             ))
         } else {
             Ok(())
@@ -48,10 +53,9 @@ fn check(case: &Case, run: &Run) -> Result<(), String> {
             "did not exit within {TIMEOUT:?} (window opened?); stdout {:?}",
             run.stdout
         ))
-    } else if !run.exited_ok || run.stdout != case.expected_stdout {
+    } else if !run.exited_ok || rest != Some("") {
         Err(format!(
-            "expected exit 0 and stdout {:?}, got {} and {:?}",
-            case.expected_stdout,
+            "expected exit 0 and every assert to pass, got {} and stdout {:?}",
             if run.exited_ok {
                 "exit 0"
             } else {
@@ -84,12 +88,10 @@ fn load_case(root: &Path, path: PathBuf) -> Result<Case, String> {
         .display()
         .to_string();
     let source = fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))?;
-    let asserts = first_joules(&source).filter(|&a| a == "assert").count();
     let expect_window = first_joules(&source).any(|a| a == "gfx_main");
     Ok(Case {
         path,
         name,
-        expected_stdout: format!("{asserts}/{asserts}\n\n"),
         expect_window,
     })
 }

@@ -13,5 +13,4 @@ di
     then math_max 0d0_f64
     then math_min 1d0_f64
   assert third expect 0d0_f64
-  unset third
 do

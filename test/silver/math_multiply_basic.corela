@@ -8,5 +8,4 @@ di
   assert second expect 120_i32
   set_val third to math_multiply -1_i32 2_i32 5_i32 10_i32
   assert third expect -100_i32
-  unset third
 do

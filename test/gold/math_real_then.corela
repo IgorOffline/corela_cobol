@@ -16,9 +16,7 @@ di
     then math_multiply 6d0_f64
   if third eq_6 3d141593_f64
   di
-    unset third
     return exit_success
   do
-  unset third
   return exit_failure
 do

@@ -18,7 +18,6 @@ di
     then as u64
     then math_pow 20_u64
   assert third expect 79792266297612001_u64
-  unset third
   val fourth to math_add 1_i32 2_i32
     then as i64 as f64
   assert fourth expect 3d0_f64

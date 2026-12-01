@@ -11,5 +11,4 @@ di
     then math_subtract 2_i32 3_i32
     then math_subtract 4_i32 90_i32
   assert third expect -100_i32
-  unset third
 do
