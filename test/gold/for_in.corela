@@ -1,0 +1,90 @@
+// for_in.corela
+
+// 'for NAME in ARA' visits every element of an ara from index 0, and NAME is
+// the element itself, so 'NAME to VALUE' changes the ara. 'for NAME with INDEX
+// in ARA' also names the u32 index, which can't be changed
+
+fn fill_fn set_var values_i32_ara value_i32
+di
+  for value in values_i32_ara
+  di
+    value to value_i32
+  do
+do
+
+main
+di
+  set_var flags to bool_ara max_len 4_u32
+  1_flags to true_bool
+  3_flags to false_bool
+  var visits to 0_i32
+  var present to 0_i32
+  for flag in flags
+  di
+    visits to math_add visits 1_i32
+    if some flag to raised
+    di
+      present to math_add present 1_i32
+    do
+  do
+  assert visits expect 4_i32
+  assert present expect 2_i32
+  // An element is emptied again with none_bool
+  for flag in flags
+  di
+    flag to none_bool
+  do
+  assert 1_flags expect none_bool
+  set_var squares to u32_ara max_len 5_u32
+  for square with i in squares
+  di
+    square to math_multiply i i
+  do
+  assert 4_squares expect 16_u32
+  // An element set ahead of the loop is seen when the loop reaches it
+  set_var steps to i32_ara max_len 3_u32
+  var seen to 0_i32
+  for step with i in steps
+  di
+    if i lt 2_u32
+    di
+      val next to math_add i 1_u32
+      next_steps to 5_i32
+    do
+    if some step to value
+    di
+      seen to math_add seen value
+    do
+  do
+  assert seen expect 10_i32
+  var sum to 0_u32
+  for square with i in squares
+  di
+    if i eq 1_u32
+    di
+      continue
+    do
+    if i eq 4_u32
+    di
+      break
+    do
+    if some square to value
+    di
+      sum to math_add sum value
+    do
+  do
+  // 0, 4 and 9, as 1 is skipped and the loop ends before 16
+  assert sum expect 13_u32
+  set_var counts to i32_ara max_len 2_u32
+  call fill_fn of counts 7_i32
+  assert 1_counts expect 7_i32
+  var pairs to 0_i32
+  for outer in flags
+  di
+    for inner in flags
+    di
+      pairs to math_add pairs 1_i32
+    do
+  do
+  assert pairs expect 16_i32
+do

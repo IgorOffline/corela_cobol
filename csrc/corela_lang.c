@@ -148,6 +148,7 @@ struct CorelaVar {
   const Aka *aka;
   GArray *ara;
   guint32 max_len;
+  CorelaValue *element;
 };
 
 typedef enum {
@@ -178,6 +179,7 @@ typedef struct {
   gboolean chain_taken;
   gboolean counter_declared;
   CorelaValue end;
+  CorelaVar *each;
 } Frame;
 
 typedef enum {
@@ -198,6 +200,8 @@ typedef struct {
   gboolean chain_live;
   gboolean prior_taken;
   gchar counter[CORELA_NAME_MAX];
+  gchar element[CORELA_NAME_MAX];
+  CorelaVar *each;
   CorelaValue start;
   CorelaValue end;
   gchar binding[CORELA_NAME_MAX];
@@ -323,6 +327,7 @@ static const gchar *const keywords[] = {
     "none_bool",
     "true_optional_bool",
     "false_optional_bool",
+    "in",
     "none_i32",
     "none_i64",
     "none_u32",
@@ -366,6 +371,9 @@ static gboolean fail(Interp *in, const gchar *fmt, ...) {
 static const gchar *type_name(CorelaType type) { return types[type].name; }
 
 static CorelaValue *value_of(CorelaVar *var) {
+  if (var->element != NULL) {
+    return var->element;
+  }
   return var->target != NULL ? &var->target->value : &var->value;
 }
 
@@ -1983,6 +1991,7 @@ static CorelaVar *push_var(Interp *in, const gchar *name, gsize line,
   var->aka = NULL;
   var->ara = NULL;
   var->max_len = 0;
+  var->element = NULL;
   g_hash_table_remove(in->body.out_of_scope_at, var->name);
   return var;
 }
@@ -2714,6 +2723,13 @@ static gboolean close_chain(Interp *in) {
               type_name(in->body.chain_type), type_name(value_of(var)->type));
 }
 
+static void ara_grow(CorelaVar *ara, guint len) {
+  for (guint i = ara->ara->len; i < len; i++) {
+    CorelaValue none = {.type = element_type(ara)};
+    g_array_append_val(ara->ara, none);
+  }
+}
+
 static gboolean exec_element_assign(Interp *in, gchar **joules, gsize n,
                                     CorelaVar *ara, guint index) {
   if (n < 3) {
@@ -2731,13 +2747,7 @@ static gboolean exec_element_assign(Interp *in, gchar **joules, gsize n,
                 type_name(want), type_name(inner), type_name(want), NONE_PREFIX,
                 types[inner].suffix, type_name(value.type));
   }
-  if (index >= ara->ara->len) {
-    guint from = ara->ara->len;
-    g_array_set_size(ara->ara, index + 1);
-    for (guint i = from; i < index; i++) {
-      g_array_index(ara->ara, CorelaValue, i).type = want;
-    }
-  }
+  ara_grow(ara, index + 1);
   g_array_index(ara->ara, CorelaValue, index) = value;
   if (in->trace) {
     g_autofree gchar *shown = value_to_string(&value);
@@ -2948,8 +2958,42 @@ static gboolean begin_else(Interp *in, gchar **joules, gsize n, gsize index,
   return !is_else_if || exec_cond_line(in, "else if", joules + 2, n - 2);
 }
 
+static gboolean begin_each(Interp *in, gchar **joules, gsize n, gsize index,
+                           gboolean live) {
+  gboolean with =
+      n == 6 && g_str_equal(joules[2], "with") && g_str_equal(joules[4], "in");
+  if (!with && (n != 4 || !g_str_equal(joules[2], "in"))) {
+    return fail(in,
+                "expected 'for NAME in ARA' or 'for NAME with INDEX in ARA', "
+                "as in 'for flag with i in flags'");
+  }
+  begin_head(in, HEAD_FOR, index, live);
+  if (!live) {
+    return TRUE;
+  }
+  Head *h = &in->body.head;
+  h->each = find_ara(in, joules[n - 1]);
+  if (h->each == NULL || !check_new_name(in, joules[1]) ||
+      (with && !check_new_name(in, joules[3]))) {
+    return FALSE;
+  }
+  if (with && g_str_equal(joules[1], joules[3])) {
+    return fail(in, "'%s' can't name both the element and its index",
+                joules[1]);
+  }
+  g_strlcpy(h->element, joules[1], sizeof h->element);
+  g_strlcpy(h->counter, with ? joules[3] : "", sizeof h->counter);
+  h->start = (CorelaValue){.type = CORELA_TYPE_U32};
+  h->end = (CorelaValue){.type = CORELA_TYPE_U32, .u = h->each->max_len};
+  return TRUE;
+}
+
 static gboolean begin_for(Interp *in, gchar **joules, gsize n, gsize index,
                           gboolean live) {
+  if (n >= 3 &&
+      (g_str_equal(joules[2], "in") || g_str_equal(joules[2], "with"))) {
+    return begin_each(in, joules, n, index, live);
+  }
   gsize k = 3;
   while (k < n && !g_str_equal(joules[k], "to")) {
     k++;
@@ -2957,7 +3001,7 @@ static gboolean begin_for(Interp *in, gchar **joules, gsize n, gsize index,
   if (n < 6 || !g_str_equal(joules[2], "from") || k == 3 || k >= n - 1) {
     return fail(in,
                 "expected 'for NAME from START to END', as in 'for index "
-                "from 0_i32 to 4_i32'");
+                "from 0_i32 to 4_i32', or 'for NAME in ARA'");
   }
   begin_head(in, HEAD_FOR, index, live);
   if (!live) {
@@ -3023,6 +3067,16 @@ static gboolean open_block(Interp *in, gsize di_index) {
         if (push_var(in, h->counter, h->line, &h->start, FALSE, "for") ==
             NULL) {
           return FALSE;
+        }
+        if (h->each != NULL) {
+          ara_grow(h->each, h->each->max_len);
+          CorelaVar *element =
+              push_var(in, h->element, h->line, &h->start, TRUE, "for");
+          if (element == NULL) {
+            return FALSE;
+          }
+          element->element = &g_array_index(h->each->ara, CorelaValue, 0);
+          frame.each = h->each;
         }
         frame.stack_mark = in->stack_len;
         frame.counter_declared = TRUE;
@@ -3107,8 +3161,9 @@ static gsize close_block(Interp *in, gsize index) {
       return again ? frame.header_index - 1 : index;
     case FRAME_FOR:
       close_scope(in, frame.stack_mark, frame.heap_mark);
+      guint loop_vars = frame.each != NULL ? 2 : 1;
       if (again) {
-        CorelaVar *counter = &in->stack[frame.stack_mark - 1];
+        CorelaVar *counter = &in->stack[frame.stack_mark - loop_vars];
         CorelaValue next;
         if (!int_set(counter->value.type, int_get(&counter->value) + 1,
                      &next)) {
@@ -3116,6 +3171,10 @@ static gsize close_block(Interp *in, gsize index) {
         }
         counter->value = next;
         if (compare_numbers(&next, &frame.end) < 0) {
+          if (frame.each != NULL) {
+            in->stack[frame.stack_mark - 1].element =
+                &g_array_index(frame.each->ara, CorelaValue, next.u);
+          }
           top_frame(in)->live = TRUE;
           top_frame(in)->leave = LEAVE_NONE;
           if (in->trace) {
@@ -3126,7 +3185,7 @@ static gsize close_block(Interp *in, gsize index) {
         }
       }
       if (frame.counter_declared) {
-        close_scope(in, frame.stack_mark - 1, frame.heap_mark);
+        close_scope(in, frame.stack_mark - loop_vars, frame.heap_mark);
       }
       pop_frame(in);
       return index;
