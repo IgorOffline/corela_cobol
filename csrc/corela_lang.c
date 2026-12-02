@@ -26,6 +26,7 @@ typedef enum {
   CORELA_TYPE_SHIFT,
   CORELA_TYPE_BOOL,
   CORELA_TYPE_STR,
+  CORELA_TYPE_OPTIONAL_BOOL,
 } CorelaType;
 
 typedef enum {
@@ -35,6 +36,7 @@ typedef enum {
   KIND_SHIFT,
   KIND_BOOL,
   KIND_STR,
+  KIND_OPTIONAL,
 } TypeKind;
 
 static const struct {
@@ -51,6 +53,8 @@ static const struct {
     [CORELA_TYPE_SHIFT] = {"shift", "a shift", KIND_SHIFT},
     [CORELA_TYPE_BOOL] = {"bool", "a bool", KIND_BOOL},
     [CORELA_TYPE_STR] = {"str", "a str", KIND_STR},
+    [CORELA_TYPE_OPTIONAL_BOOL] = {"optional_bool", "an optional_bool",
+                                   KIND_OPTIONAL},
 };
 
 typedef struct {
@@ -63,6 +67,7 @@ typedef struct {
     gboolean b;
     const gchar *s;
   };
+  gboolean some;
 } CorelaValue;
 
 __extension__ typedef __int128 Wide;
@@ -87,6 +92,8 @@ struct CorelaVar {
   const gchar *declared_by;
   CorelaVar *target;
   const Aka *aka;
+  GArray *ara;
+  guint32 max_len;
 };
 
 typedef enum {
@@ -139,6 +146,8 @@ typedef struct {
   gchar counter[CORELA_NAME_MAX];
   CorelaValue start;
   CorelaValue end;
+  gchar binding[CORELA_NAME_MAX];
+  CorelaValue bound;
 } Head;
 
 typedef struct {
@@ -146,6 +155,7 @@ typedef struct {
   CorelaType type;
   const gchar *by;
   const Aka *aka;
+  gboolean ara;
 } Slot;
 
 typedef struct {
@@ -202,16 +212,63 @@ typedef struct {
 } Interp;
 
 static const gchar *const keywords[] = {
-    "main",     "gfx_main", "di",        "do",           "val",
-    "set_val",  "var",      "to",        "assert",       "expect",
-    "set_var",  "then",     "pass",      "shift_or",     "shift_has",
-    "eq",       "not_eq",   "gt",        "lt",           "ge",
-    "le",       "eq_3",     "eq_6",      "not_eq_3",     "not_eq_6",
-    "if",       "and",      "return",    "exit_success", "exit_failure",
-    "as",       "else",     "or",        "not",          "while",
-    "for",      "from",     "true_bool", "false_bool",   "break",
-    "continue", "fn",       "call",      "of",           "with",
-    "ret",      "f32_eq",   "f64_eq",    "aka_i32",      "except",
+    "main",
+    "gfx_main",
+    "di",
+    "do",
+    "val",
+    "set_val",
+    "var",
+    "to",
+    "assert",
+    "expect",
+    "set_var",
+    "then",
+    "pass",
+    "shift_or",
+    "shift_has",
+    "eq",
+    "not_eq",
+    "gt",
+    "lt",
+    "ge",
+    "le",
+    "eq_3",
+    "eq_6",
+    "not_eq_3",
+    "not_eq_6",
+    "if",
+    "and",
+    "return",
+    "exit_success",
+    "exit_failure",
+    "as",
+    "else",
+    "or",
+    "not",
+    "while",
+    "for",
+    "from",
+    "true_bool",
+    "false_bool",
+    "break",
+    "continue",
+    "fn",
+    "call",
+    "of",
+    "with",
+    "ret",
+    "f32_eq",
+    "f64_eq",
+    "aka_i32",
+    "except",
+    "bool_ara",
+    "max_len",
+    "ara_len",
+    "some",
+    "none_bool",
+    "true_optional_bool",
+    "false_optional_bool",
 };
 
 static const gchar AKA_SUFFIX[] = "_aka_i32";
@@ -219,6 +276,11 @@ static const gchar LEGA_FILE[] = "lega.corela";
 static const gchar LEGA_LANGUAGE_PATH[] = "corela_lega/lega.corela";
 
 static const gchar SHIFT_PREFIX[] = "shift_";
+static const gchar ARA_PREFIX[] = "ara_";
+static const gchar ARA_SUFFIX[] = "_ara";
+static const gchar OPTIONAL_SUFFIX[] = "_optional_bool";
+static const gchar NONE_PREFIX[] = "none_";
+static const gchar ARA_EXAMPLE[] = "set_var flags to bool_ara max_len 8_u32";
 
 static gboolean is_block_joule(const gchar *s) {
   return g_str_equal(s, "main") || g_str_equal(s, "gfx_main") ||
@@ -243,7 +305,8 @@ static CorelaValue *value_of(CorelaVar *var) {
 
 static gboolean is_number(CorelaType type) {
   TypeKind kind = types[type].kind;
-  return kind != KIND_SHIFT && kind != KIND_BOOL && kind != KIND_STR;
+  return kind != KIND_SHIFT && kind != KIND_BOOL && kind != KIND_STR &&
+         kind != KIND_OPTIONAL;
 }
 
 static gboolean is_real(CorelaType type) {
@@ -279,6 +342,7 @@ static void int_range(CorelaType type, Wide *min, Wide *max) {
     case CORELA_TYPE_SHIFT:
     case CORELA_TYPE_BOOL:
     case CORELA_TYPE_STR:
+    case CORELA_TYPE_OPTIONAL_BOOL:
       break;
   }
   g_assert_not_reached();
@@ -366,6 +430,11 @@ static gchar *value_to_string(const CorelaValue *v) {
       return g_strdup(v->b ? "true_bool" : "false_bool");
     case KIND_STR:
       return g_strdup_printf("\"%s\"_str", v->s);
+    case KIND_OPTIONAL:
+      if (!v->some) {
+        return g_strdup("none_bool");
+      }
+      return g_strdup(v->b ? "true_optional_bool" : "false_optional_bool");
   }
   g_assert_not_reached();
 }
@@ -387,6 +456,8 @@ static gboolean value_equal(const CorelaValue *a, const CorelaValue *b) {
       return a->b == b->b;
     case KIND_STR:
       return g_str_equal(a->s, b->s);
+    case KIND_OPTIONAL:
+      return a->some == b->some && (!a->some || a->b == b->b);
   }
   g_assert_not_reached();
 }
@@ -611,6 +682,153 @@ static gboolean aka_unconverted(Interp *in, const CorelaVar *var) {
               var->name);
 }
 
+static CorelaVar *owner_of(CorelaVar *var) {
+  return var->target != NULL ? var->target : var;
+}
+
+static gboolean is_ara_type(const gchar *joule) {
+  if (!g_str_has_suffix(joule, ARA_SUFFIX)) {
+    return FALSE;
+  }
+  gsize len = strlen(joule) - strlen(ARA_SUFFIX);
+  for (gsize t = 0; t < G_N_ELEMENTS(types); t++) {
+    if (strlen(types[t].suffix) == len &&
+        g_str_has_prefix(joule, types[t].suffix)) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
+static gboolean is_ara(CorelaVar *var) { return owner_of(var)->ara != NULL; }
+
+static gboolean ara_as_value(Interp *in, const gchar *name) {
+  return fail(in,
+              "'%s' is a bool_ara; take an element with INDEX_%s, as in "
+              "0_%s, or its length with 'ara_len %s'",
+              name, name, name, name);
+}
+
+static gboolean looks_like_type(const gchar *s) {
+  gsize letters = strspn(s, "abcdefghijklmnopqrstuvwxyz");
+  gsize digits = strspn(s + letters, "0123456789");
+  return letters > 0 && digits > 0 && s[letters + digits] == '\0';
+}
+
+static gboolean all_digits(const gchar *s) {
+  return s[0] != '\0' && s[strspn(s, "0123456789")] == '\0';
+}
+
+static void fit_optional(CorelaType want, CorelaValue *v) {
+  if (want == CORELA_TYPE_OPTIONAL_BOOL && v->type == CORELA_TYPE_BOOL) {
+    v->type = CORELA_TYPE_OPTIONAL_BOOL;
+    v->some = TRUE;
+  }
+}
+
+static CorelaVar *longer_ara_ending(CorelaVar *var, const gchar *joule,
+                                    CorelaVar *best) {
+  gsize len = strlen(joule), name_len = strlen(var->name);
+  if (is_ara(var) && len > name_len + 1 && joule[len - name_len - 1] == '_' &&
+      g_str_has_suffix(joule, var->name) &&
+      (best == NULL || name_len > strlen(best->name))) {
+    return var;
+  }
+  return best;
+}
+
+static CorelaVar *ara_ending(Interp *in, const gchar *joule) {
+  CorelaVar *best = NULL;
+  for (guint i = in->body.stack_base; i < in->stack_len; i++) {
+    best = longer_ara_ending(&in->stack[i], joule, best);
+  }
+  for (guint i = in->body.heap_mark; i < in->heap->len; i++) {
+    best = longer_ara_ending(g_ptr_array_index(in->heap, i), joule, best);
+  }
+  return best;
+}
+
+static gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out);
+
+static gint element_of(Interp *in, const gchar *joule, CorelaVar **out,
+                       guint *index) {
+  if (find_var(in, joule) != NULL) {
+    return 0;
+  }
+  CorelaVar *named = ara_ending(in, joule);
+  if (named == NULL) {
+    return 0;
+  }
+  CorelaVar *ara = owner_of(named);
+  g_autofree gchar *prefix =
+      g_strndup(joule, strlen(joule) - strlen(named->name) - 1);
+  guint64 at;
+  if (all_digits(prefix)) {
+    if (!g_ascii_string_to_unsigned(prefix, 10, 0, G_MAXUINT32, &at, NULL)) {
+      fail(in, "index %s of '%s' is outside the u32 range", prefix,
+           named->name);
+      return -1;
+    }
+  } else {
+    if (find_var(in, prefix) == NULL) {
+      fail(in,
+           "'%s' reads as an element of %s, but '%s' is not declared; the "
+           "index is a u32 or a number, as in 0_%s",
+           joule, named->name, prefix, named->name);
+      return -1;
+    }
+    CorelaValue index_value;
+    if (!eval_atom(in, prefix, &index_value)) {
+      return -1;
+    }
+    if (index_value.type != CORELA_TYPE_U32) {
+      fail(in, "an index is a u32, but '%s' is %s", prefix,
+           type_name(index_value.type));
+      return -1;
+    }
+    at = index_value.u;
+  }
+  if (at >= ara->max_len) {
+    fail(in,
+         "index %" G_GUINT64_FORMAT
+         "_u32 is out of bounds for '%s', whose "
+         "max_len is %u_u32",
+         at, named->name, ara->max_len);
+    return -1;
+  }
+  *out = ara;
+  *index = (guint)at;
+  return 1;
+}
+
+static CorelaValue element_value(CorelaVar *ara, guint index) {
+  if (index < ara->ara->len) {
+    return g_array_index(ara->ara, CorelaValue, index);
+  }
+  return (CorelaValue){.type = CORELA_TYPE_OPTIONAL_BOOL};
+}
+
+static gboolean optional_atom(Interp *in, const gchar *joule,
+                              CorelaValue *out) {
+  if (g_str_equal(joule, "none_bool")) {
+    *out = (CorelaValue){.type = CORELA_TYPE_OPTIONAL_BOOL};
+    return TRUE;
+  }
+  if (g_str_equal(joule, "true_optional_bool") ||
+      g_str_equal(joule, "false_optional_bool")) {
+    *out = (CorelaValue){.type = CORELA_TYPE_OPTIONAL_BOOL,
+                         .some = TRUE,
+                         .b = g_str_equal(joule, "true_optional_bool")};
+    return TRUE;
+  }
+  return fail(in, "'%s': optional_bool is the only optional for now", joule);
+}
+
+static gboolean is_optional_joule(const gchar *joule) {
+  return g_str_has_prefix(joule, NONE_PREFIX) ||
+         strstr(joule, "_optional_") != NULL;
+}
+
 static gboolean is_literal(const gchar *joule) {
   return g_ascii_isdigit(joule[0]) || joule[0] == '-' || joule[0] == '"';
 }
@@ -705,6 +923,7 @@ static gboolean parse_literal(Interp *in, const gchar *joule,
     case KIND_SHIFT:
     case KIND_BOOL:
     case KIND_STR:
+    case KIND_OPTIONAL:
     default:
       g_assert_not_reached();
   }
@@ -738,6 +957,18 @@ static gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
   if (joule[0] == '"') {
     return parse_str(in, joule, out);
   }
+  CorelaVar *ara;
+  guint index;
+  gint element = element_of(in, joule, &ara, &index);
+  if (element != 0) {
+    if (element > 0) {
+      *out = element_value(ara, index);
+    }
+    return element > 0;
+  }
+  if (is_optional_joule(joule) && find_var(in, joule) == NULL) {
+    return optional_atom(in, joule, out);
+  }
   if (is_literal(joule)) {
     return parse_literal(in, joule, out);
   }
@@ -752,6 +983,9 @@ static gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
   if (var != NULL) {
     if (var->aka != NULL) {
       return aka_unconverted(in, var);
+    }
+    if (is_ara(var)) {
+      return ara_as_value(in, joule);
     }
     *out = *value_of(var);
     return TRUE;
@@ -1123,6 +1357,20 @@ static gboolean shift_or_tail(Interp *in, gchar **joules, gsize n,
 }
 
 static gboolean as_step(Interp *in, const gchar *type_joule, CorelaValue *acc) {
+  if (g_str_equal(type_joule, "optional_bool")) {
+    if (acc->type != CORELA_TYPE_BOOL) {
+      return fail(in, "'as optional_bool' takes a bool, but the value is %s",
+                  type_name(acc->type));
+    }
+    fit_optional(CORELA_TYPE_OPTIONAL_BOOL, acc);
+    return TRUE;
+  }
+  if (acc->type == CORELA_TYPE_OPTIONAL_BOOL) {
+    return fail(in,
+                "'as %s': an optional_bool is opened with 'if some VALUE to "
+                "NAME', not converted",
+                type_joule);
+  }
   CorelaType to;
   if (!number_type(type_joule, &to)) {
     return fail(in,
@@ -1185,10 +1433,47 @@ static gboolean no_as_in_math(Interp *in, const MathEntry *m, gchar **joules,
 static gboolean eval_call(Interp *in, gchar **joules, gsize n,
                           CorelaValue *out);
 
+static CorelaVar *find_ara(Interp *in, const gchar *name) {
+  CorelaVar *var = find_var(in, name);
+  if (var == NULL) {
+    CorelaValue value;
+    if (eval_atom(in, name, &value)) {
+      fail(in, "'%s' is a value, not a bool_ara", name);
+    }
+    return NULL;
+  }
+  if (!is_ara(var)) {
+    fail(in, "'%s' is %s, not a bool_ara", name,
+         type_name(value_of(var)->type));
+    return NULL;
+  }
+  return owner_of(var);
+}
+
+static gboolean eval_ara(Interp *in, gchar **joules, gsize n,
+                         CorelaValue *out) {
+  if (is_ara_type(joules[0])) {
+    return fail(in, "a %s is declared on a line of its own, as in '%s'",
+                joules[0], ARA_EXAMPLE);
+  }
+  if (n != 2) {
+    return fail(in, "expected 'ara_len NAME', as in 'ara_len flags'");
+  }
+  CorelaVar *ara = find_ara(in, joules[1]);
+  if (ara == NULL) {
+    return FALSE;
+  }
+  *out = (CorelaValue){.type = CORELA_TYPE_U32, .u = ara->max_len};
+  return TRUE;
+}
+
 static gboolean eval_expr(Interp *in, gchar **joules, gsize n,
                           CorelaValue *out) {
   if (n == 0) {
     return fail(in, "missing value");
+  }
+  if (is_ara_type(joules[0]) || g_str_equal(joules[0], "ara_len")) {
+    return eval_ara(in, joules, n, out);
   }
   if (g_str_has_suffix(joules[0], "_fn")) {
     return eval_call(in, joules, n, out);
@@ -1296,8 +1581,38 @@ static gint compare_numbers(const CorelaValue *a, const CorelaValue *b) {
   return (x > y) - (x < y);
 }
 
+static gboolean eval_some(Interp *in, gchar **joules, gsize n,
+                          CorelaValue *inner, gboolean *out) {
+  if (n == 0) {
+    return fail(in, "'some' needs a value, as in 'some 0_flags'");
+  }
+  for (gsize i = 0; i < n; i++) {
+    if (g_str_equal(joules[i], "to")) {
+      return fail(in,
+                  "'some VALUE to NAME' stands alone on an 'if' or 'else if' "
+                  "line");
+    }
+  }
+  CorelaValue value;
+  if (!eval_expr(in, joules, n, &value)) {
+    return FALSE;
+  }
+  if (value.type != CORELA_TYPE_OPTIONAL_BOOL) {
+    return fail(in, "'some' asks an optional_bool, but '%s' is %s", joules[0],
+                type_name(value.type));
+  }
+  *out = value.some;
+  if (inner != NULL) {
+    *inner = (CorelaValue){.type = CORELA_TYPE_BOOL, .b = value.b};
+  }
+  return TRUE;
+}
+
 static gboolean eval_comparison(Interp *in, gchar **joules, gsize n,
                                 gboolean *out) {
+  if (n > 0 && g_str_equal(joules[0], "some")) {
+    return eval_some(in, joules + 1, n - 1, NULL, out);
+  }
   gsize k = 0;
   const gchar *name = NULL;
   CondOp op = COND_EQ;
@@ -1316,6 +1631,12 @@ static gboolean eval_comparison(Interp *in, gchar **joules, gsize n,
     }
     if (value.type != CORELA_TYPE_BOOL) {
       g_autofree gchar *shown = value_to_string(&value);
+      if (value.type == CORELA_TYPE_OPTIONAL_BOOL) {
+        return fail(in,
+                    "a condition is a bool, but '%s' is an optional_bool; ask "
+                    "'some %s to NAME'",
+                    joules[0], joules[0]);
+      }
       if (!is_number(value.type)) {
         return fail(in, "a condition is a bool or 'A OP B', but %s is %s",
                     shown, type_name(value.type));
@@ -1354,6 +1675,8 @@ static gboolean eval_comparison(Interp *in, gchar **joules, gsize n,
 
     case COND_EQ:
     case COND_NOT_EQ:
+      fit_optional(left.type, &right);
+      fit_optional(right.type, &left);
       if (left.type != right.type) {
         return fail(in, "%s compares two values of one type, got %s and %s",
                     name, type_name(left.type), type_name(right.type));
@@ -1446,6 +1769,23 @@ static gboolean check_identifier(Interp *in, const gchar *name,
     return fail(in, "'%s': names starting with '%s' are reserved for shifts",
                 name, SHIFT_PREFIX);
   }
+  if (g_str_has_prefix(name, NONE_PREFIX)) {
+    return fail(in,
+                "'%s': names starting with '%s' are reserved, as in "
+                "none_bool",
+                name, NONE_PREFIX);
+  }
+  if (g_str_has_prefix(name, ARA_PREFIX)) {
+    return fail(in,
+                "'%s': names starting with '%s' are reserved, as in ara_len",
+                name, ARA_PREFIX);
+  }
+  if (g_str_has_suffix(name, ARA_SUFFIX) && !g_str_equal(what, "parameter")) {
+    return fail(in,
+                "'%s': names ending in '%s' are reserved for bool_ara "
+                "parameters, as in 'set_var flags_bool_ara'",
+                name, ARA_SUFFIX);
+  }
   gsize len = strlen(name);
   const gchar *tail = aka_tail(name);
   if (g_str_equal(what, "parameter") && tail != NULL) {
@@ -1469,6 +1809,10 @@ static gboolean check_new_name(Interp *in, const gchar *name) {
   }
   if (find_aka(in, name) != NULL) {
     return fail(in, "'%s' is already an aka_i32", name);
+  }
+  CorelaVar *ara = ara_ending(in, name);
+  if (ara != NULL) {
+    return fail(in, "'%s' would read as an element of %s", name, ara->name);
   }
 
   CorelaVar *existing = find_stack(in, name);
@@ -1498,8 +1842,71 @@ static CorelaVar *push_var(Interp *in, const gchar *name, gsize line,
   var->declared_by = declared_by;
   var->target = NULL;
   var->aka = NULL;
+  var->ara = NULL;
+  var->max_len = 0;
   g_hash_table_remove(in->body.out_of_scope_at, var->name);
   return var;
+}
+
+static gboolean declare_ara(Interp *in, gchar **joules, gsize n) {
+  if (!g_str_equal(joules[0], "set_var")) {
+    return fail(in, "a bool_ara is declared with set_var, as in '%s'",
+                ARA_EXAMPLE);
+  }
+  const gchar *type = joules[3];
+  if (!g_str_equal(type, "bool_ara")) {
+    return fail(in, "'%s': bool_ara is the only array type for now", type);
+  }
+  if (n != 6 || !g_str_equal(joules[4], "max_len")) {
+    return fail(in,
+                "expected 'set_var NAME to bool_ara max_len LENGTH', as "
+                "in '%s'; its elements are set on the lines after it",
+                ARA_EXAMPLE);
+  }
+  if (looks_like_type(joules[1])) {
+    return fail(in,
+                "'%s' can't be the name of a bool_ara, as 0_%s would read as "
+                "a number",
+                joules[1], joules[1]);
+  }
+  for (guint i = in->body.stack_base; i < in->stack_len; i++) {
+    const gchar *other = in->stack[i].name;
+    gsize len = strlen(other), name_len = strlen(joules[1]);
+    if (len > name_len + 1 && other[len - name_len - 1] == '_' &&
+        g_str_has_suffix(other, joules[1])) {
+      return fail(in,
+                  "'%s' (line %" G_GSIZE_FORMAT
+                  ") would read as an element "
+                  "of %s, so the bool_ara needs another name",
+                  other, in->stack[i].line, joules[1]);
+    }
+  }
+  CorelaValue max_len;
+  if (!eval_atom(in, joules[5], &max_len)) {
+    return FALSE;
+  }
+  if (max_len.type != CORELA_TYPE_U32) {
+    return fail(in, "max_len is a u32, as a length is, but '%s' is %s",
+                joules[5], type_name(max_len.type));
+  }
+  if (max_len.u < 1) {
+    return fail(in, "max_len is at least 1_u32, but is 0_u32");
+  }
+  CorelaVar *var = g_new0(CorelaVar, 1);
+  g_ptr_array_add(in->heap, var);
+  g_strlcpy(var->name, joules[1], sizeof var->name);
+  var->line = in->line;
+  var->value = (CorelaValue){.type = CORELA_TYPE_BOOL};
+  var->mutable = TRUE;
+  var->declared_by = "set_var";
+  var->ara = g_array_new(FALSE, TRUE, sizeof(CorelaValue));
+  var->max_len = (guint32)max_len.u;
+  g_hash_table_remove(in->body.out_of_scope_at, var->name);
+  if (in->trace) {
+    g_printerr("trace: set_var %s = bool_ara max_len %u -> heap @ %p\n",
+               var->name, var->max_len, (void *)var);
+  }
+  return TRUE;
 }
 
 static gboolean exec_declare(Interp *in, gchar **joules, gsize n,
@@ -1509,6 +1916,9 @@ static gboolean exec_declare(Interp *in, gchar **joules, gsize n,
   }
   if (!check_new_name(in, joules[1])) {
     return FALSE;
+  }
+  if (is_ara_type(joules[3])) {
+    return declare_ara(in, joules, n);
   }
 
   CorelaValue value;
@@ -1641,6 +2051,8 @@ static gboolean exec_assert(Interp *in, gchar **joules, gsize n,
     return FALSE;
   }
 
+  fit_optional(actual.type, &expected);
+  fit_optional(expected.type, &actual);
   result->asserts_total++;
   if (value_equal(&actual, &expected)) {
     result->asserts_passed++;
@@ -1730,6 +2142,14 @@ static void body_close(Interp *in) {
 
 static gboolean walk_body(Interp *in, gsize di_index, gsize *end);
 
+static void heap_var_free(gpointer p) {
+  CorelaVar *var = p;
+  if (var->ara != NULL) {
+    g_array_unref(var->ara);
+  }
+  g_free(var);
+}
+
 static void free_heap(Interp *in, guint mark) {
   while (in->heap->len > mark) {
     guint last = in->heap->len - 1;
@@ -1775,12 +2195,20 @@ static gboolean take_ref(Interp *in, const Fn *fn, const Slot *slot,
                 "changed",
                 fn->name, slot->name, joule, var->declared_by);
   }
+  if (slot->ara && !is_ara(var)) {
+    return fail(in, "'%s' needs a bool_ara for %s, but '%s' is %s", fn->name,
+                slot->name, joule, type_name(value_of(var)->type));
+  }
+  if (!slot->ara && is_ara(var)) {
+    return fail(in, "'%s' needs %s for %s, but '%s' is a bool_ara", fn->name,
+                type_name(slot->type), slot->name, joule);
+  }
   if (value_of(var)->type != slot->type) {
     return fail(in, "'%s' needs %s for %s, but '%s' is %s", fn->name,
                 type_name(slot->type), slot->name, joule,
                 type_name(value_of(var)->type));
   }
-  *out = var->target != NULL ? var->target : var;
+  *out = owner_of(var);
   return TRUE;
 }
 
@@ -1864,6 +2292,7 @@ static gboolean call_fn(Interp *in, const Call *c, CorelaValue *results) {
     if (!eval_atom(in, c->args[p], &values[p])) {
       return FALSE;
     }
+    fit_optional(slot->type, &values[p]);
     if (values[p].type != slot->type) {
       return fail(in, "'%s' needs %s for %s, but '%s' is %s", fn->name,
                   type_name(slot->type), slot->name, c->args[p],
@@ -2044,6 +2473,7 @@ static gboolean exec_fn_return(Interp *in, gchar **joules, gsize n) {
     if (!eval_atom(in, joules[r + 1], &v)) {
       return FALSE;
     }
+    fit_optional(slot->type, &v);
     if (v.type != slot->type) {
       return fail(in, "'%s' is %s, but %s is %s", joules[r + 1],
                   type_name(v.type), slot->name, type_name(slot->type));
@@ -2071,6 +2501,12 @@ static gboolean exec_assign(Interp *in, gchar **joules, gsize n) {
     return fail(in, "'%s' is not declared; declare it with 'var %s to VALUE'",
                 name, name);
   }
+  if (is_ara(var)) {
+    return fail(in,
+                "'%s' is a bool_ara and can't be replaced; change an element, "
+                "as in '0_%s to true_bool'",
+                name, name);
+  }
   if (n < 3 || !g_str_equal(joules[1], "to")) {
     return fail(in, "expected '%s to VALUE'", name);
   }
@@ -2087,6 +2523,12 @@ static gboolean exec_assign(Interp *in, gchar **joules, gsize n) {
                   " and can't be changed",
                   name, var->line);
     }
+    if (g_str_equal(var->declared_by, "some")) {
+      return fail(in,
+                  "'%s' names the value of the 'some' on line %" G_GSIZE_FORMAT
+                  " and can't be changed",
+                  name, var->line);
+    }
     return fail(in,
                 "'%s' is a %s (line %" G_GSIZE_FORMAT
                 ") and can't be changed; only a var or set_var can",
@@ -2098,6 +2540,7 @@ static gboolean exec_assign(Interp *in, gchar **joules, gsize n) {
     return FALSE;
   }
   in->body.chain_type = value_of(var)->type;
+  fit_optional(value_of(var)->type, &value);
   *value_of(var) = value;
   in->body.chain = var;
   in->body.chain_assign = TRUE;
@@ -2125,9 +2568,48 @@ static gboolean close_chain(Interp *in) {
               type_name(in->body.chain_type), type_name(value_of(var)->type));
 }
 
+static gboolean exec_element_assign(Interp *in, gchar **joules, gsize n,
+                                    CorelaVar *ara, guint index) {
+  if (n < 3) {
+    return fail(in, "expected '%s to VALUE'", joules[0]);
+  }
+  CorelaValue value;
+  if (!eval_expr(in, joules + 2, n - 2, &value)) {
+    return FALSE;
+  }
+  fit_optional(CORELA_TYPE_OPTIONAL_BOOL, &value);
+  if (value.type != CORELA_TYPE_OPTIONAL_BOOL) {
+    return fail(in,
+                "'%s' is an optional_bool, so it takes a bool, an "
+                "optional_bool or none_bool, not %s",
+                joules[0], type_name(value.type));
+  }
+  if (index >= ara->ara->len) {
+    guint from = ara->ara->len;
+    g_array_set_size(ara->ara, index + 1);
+    for (guint i = from; i < index; i++) {
+      g_array_index(ara->ara, CorelaValue, i).type = CORELA_TYPE_OPTIONAL_BOOL;
+    }
+  }
+  g_array_index(ara->ara, CorelaValue, index) = value;
+  if (in->trace) {
+    g_autofree gchar *shown = value_to_string(&value);
+    g_printerr("trace: %s = %s @ %p\n", joules[0], shown, (void *)ara);
+  }
+  return TRUE;
+}
+
 static gboolean exec_statement(Interp *in, gchar **joules, gsize n,
                                CorelaResult *result) {
   const gchar *head = joules[0];
+  if (n >= 2 && g_str_equal(joules[1], "to")) {
+    CorelaVar *ara;
+    guint index;
+    gint element = element_of(in, head, &ara, &index);
+    if (element != 0) {
+      return element > 0 && exec_element_assign(in, joules, n, ara, index);
+    }
+  }
   if (g_str_equal(head, "val") || g_str_equal(head, "var")) {
     return exec_declare(in, joules, n, FALSE);
   }
@@ -2253,6 +2735,32 @@ static gboolean exec_cond_line(Interp *in, const gchar *word, gchar **joules,
                 word);
   }
   Head *h = &in->body.head;
+  if (h->binding[0] != '\0') {
+    return fail(in,
+                "'some VALUE to NAME' stands alone on its '%s' line, so no "
+                "'%s' follows it",
+                head_word(h->kind), word);
+  }
+  gboolean binds = n >= 4 && g_str_equal(joules[0], "some") &&
+                   g_str_equal(joules[n - 2], "to");
+  if (binds) {
+    if (g_str_equal(word, "and") || g_str_equal(word, "or") ||
+        h->kind == HEAD_WHILE) {
+      return fail(in,
+                  "'some VALUE to NAME' stands alone on an 'if' or 'else if' "
+                  "line");
+    }
+    g_strlcpy(h->binding, joules[n - 1], sizeof h->binding);
+    if (!h->live) {
+      return TRUE;
+    }
+    gboolean present;
+    if (!eval_some(in, joules + 1, n - 3, &h->bound, &present)) {
+      return FALSE;
+    }
+    h->all = present;
+    return TRUE;
+  }
   if (g_str_equal(word, "or")) {
     h->any = h->any || h->all;
     h->all = TRUE;
@@ -2345,6 +2853,12 @@ static gboolean open_block(Interp *in, gsize di_index) {
       frame.kind = FRAME_IF;
       frame.live = h->live && cond;
       frame.chain_taken = h->prior_taken || frame.live;
+      if (frame.live && h->binding[0] != '\0' &&
+          (!check_new_name(in, h->binding) ||
+           push_var(in, h->binding, h->line, &h->bound, FALSE, "some") ==
+               NULL)) {
+        return FALSE;
+      }
       break;
     case HEAD_ELSE:
       frame.kind = FRAME_ELSE;
@@ -2674,10 +3188,46 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
            !g_str_equal(underscore + 1, types[t].suffix)) {
       t++;
     }
+    if (g_str_has_suffix(name, OPTIONAL_SUFFIX)) {
+      t = CORELA_TYPE_OPTIONAL_BOOL;
+    } else if (strstr(name, "_optional_") != NULL) {
+      return fail(in, "%s '%s': optional_bool is the only optional for now",
+                  what, name);
+    }
+    gboolean ara = FALSE;
+    if (g_str_has_suffix(name, ARA_SUFFIX)) {
+      gsize stem = strlen(name) - strlen(ARA_SUFFIX);
+      const gchar *elem = g_strrstr_len(name, (gssize)stem, "_");
+      for (guint e = 0; elem != NULL && e < G_N_ELEMENTS(types); e++) {
+        if (strlen(types[e].suffix) == (gsize)(name + stem - elem - 1) &&
+            g_str_has_prefix(elem + 1, types[e].suffix)) {
+          if (e != CORELA_TYPE_BOOL) {
+            return fail(in, "%s '%s': bool_ara is the only array type for now",
+                        what, name);
+          }
+          ara = TRUE;
+          t = CORELA_TYPE_BOOL;
+        }
+      }
+    }
+    if (ara && !params) {
+      return fail(in,
+                  "ret value '%s' is a bool_ara, and a fn can't return an "
+                  "array; the caller passes it in, as in 'set_var %s'",
+                  name, name);
+    }
+    if (ara && (by == NULL || !g_str_equal(by, "set_var"))) {
+      return fail(in,
+                  "parameter '%s' is a bool_ara, which is passed as 'set_var "
+                  "%s'",
+                  name, name);
+    }
     Aka *aka = NULL;
     const gchar *tail = aka_tail(name);
     const gchar *base_end = underscore;
-    if (tail != NULL) {
+    if (ara) {
+      tail = NULL;
+    } else if (tail != NULL) {
       g_autofree gchar *aka_name = aka_tail_name(tail);
       aka = find_aka(in, aka_name);
       if (aka == NULL) {
@@ -2730,7 +3280,7 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
     if (find_slot(slots, name, &index)) {
       return fail(in, "%s '%s' is listed twice", what, name);
     }
-    Slot slot = {.type = (CorelaType)t, .by = by, .aka = aka};
+    Slot slot = {.type = (CorelaType)t, .by = by, .aka = aka, .ara = ara};
     g_strlcpy(slot.name, name, sizeof slot.name);
     g_array_append_val(slots, slot);
   }
@@ -3011,8 +3561,16 @@ static gsize lega_needed(GHashTable *language, const gchar *joule, gchar *buf,
     return needed[0][0] != '\0';
   }
   if (joule[0] == '-' || g_ascii_isdigit(joule[0])) {
-    needed[0] = strchr(joule, '_');
-    return needed[0] != NULL;
+    const gchar *rest = strchr(joule, '_');
+    g_autofree gchar *index =
+        rest == NULL ? NULL : g_strndup(joule, rest - joule);
+    if (rest == NULL || g_hash_table_contains(language, rest) ||
+        !all_digits(index) || !g_ascii_isalpha(rest[1]) ||
+        looks_like_type(rest + 1)) {
+      needed[0] = rest;
+      return rest != NULL;
+    }
+    joule = rest + 1;
   }
   if (g_hash_table_contains(language, joule)) {
     needed[0] = joule;
@@ -3250,7 +3808,7 @@ static gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
 gboolean corela_run(const gchar *path, const gchar *source,
                     CorelaResult *result) {
   g_autofree CorelaVar *stack = g_new0(CorelaVar, CORELA_STACK_SLOTS);
-  g_autoptr(GPtrArray) heap = g_ptr_array_new_with_free_func(g_free);
+  g_autoptr(GPtrArray) heap = g_ptr_array_new_with_free_func(heap_var_free);
   g_autoptr(GPtrArray) fns = g_ptr_array_new_with_free_func(fn_free);
   g_autoptr(GPtrArray) akas = g_ptr_array_new_with_free_func(aka_free);
   g_autoptr(GStringChunk) strings = g_string_chunk_new(256);

@@ -10,6 +10,8 @@ lega _u64
 lega _f32
 lega _f64
 lega _bool
+lega _str
+lega _optional_bool
 
 // suffix of fns
 lega _fn
@@ -21,7 +23,10 @@ lega shift_
 lega exit_failure
 lega exit_success
 lega false_bool
+lega false_optional_bool
+lega none_bool
 lega true_bool
+lega true_optional_bool
 
 // sections
 lega main
@@ -38,6 +43,7 @@ lega ret
 
 // statements
 lega assert
+lega call
 lega else
 lega expect
 lega for
@@ -46,6 +52,7 @@ lega if
 lega of
 lega return
 lega set_val
+lega set_var
 lega then
 lega to
 lega val
@@ -59,9 +66,11 @@ lega eq_6
 lega gt
 lega le
 lega lt
+lega not
 lega not_eq
 lega or
 lega shift_has
+lega some
 
 // operations
 lega as
@@ -93,3 +102,9 @@ lega math_sin
 lega math_sqrt
 lega math_subtract
 lega math_tan
+
+// arrays, as set_var flags to bool_ara max_len 8_u32
+lega _bool_ara
+lega ara_len
+lega bool_ara
+lega max_len
