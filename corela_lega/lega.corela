@@ -15,6 +15,12 @@ lega _shift
 lega _bool
 lega _str
 lega _optional_bool
+lega _optional_i32
+lega _optional_i64
+lega _optional_u32
+lega _optional_u64
+lega _optional_f32
+lega _optional_f64
 
 // suffix of fns
 lega _fn
@@ -28,6 +34,12 @@ lega exit_success
 lega false_bool
 lega false_optional_bool
 lega none_bool
+lega none_f32
+lega none_f64
+lega none_i32
+lega none_i64
+lega none_u32
+lega none_u64
 lega true_bool
 lega true_optional_bool
 
@@ -125,9 +137,21 @@ lega str_trim_right
 
 // arrays, as set_var flags to bool_ara max_len 8_u32
 lega _bool_ara
+lega _f32_ara
+lega _f64_ara
+lega _i32_ara
+lega _i64_ara
+lega _u32_ara
+lega _u64_ara
 lega ara_len
 lega bool_ara
+lega f32_ara
+lega f64_ara
+lega i32_ara
+lega i64_ara
 lega max_len
+lega u32_ara
+lega u64_ara
 
 // reserved, so not lega yet
 // lega aka
