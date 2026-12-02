@@ -18,7 +18,7 @@ if [ "${SANITIZE:-0}" = 1 ]; then
   echo "build.sh: SANITIZE=1 (ASan + UBSan)"
 fi
 
-clang-format -i "$C"/*.c "$C"/*.h
+clang-format -i "$C"/*.c "$C"/*.h "$C"/lang/*.c "$C"/lang/*.h
 (cd rtest && cargo fmt)
 (cd rformat && cargo fmt && cargo run -q)  # rformat: formats src/**/*.corela
 
@@ -59,9 +59,11 @@ clang $CFLAGS \
 python3 -I -c 'import json, sys; open(sys.argv[2], "w").write("static const char CORELA_LEGA_LANGUAGE[] = " + json.dumps(open(sys.argv[1]).read()) + ";\n")' \
   corela_lega/lega.corela "$B/corela_lega.h"
 
-clang $CFLAGS \
-  -I"$B" -I"$B/glib" -I"$G" -I"$G/glib" \
-  -c "$C/corela_lang.c" -o "$B/corela_lang.o"
+for f in corela_eval corela_lang corela_scan; do
+  clang $CFLAGS \
+    -I"$C" -I"$B" -I"$B/glib" -I"$G" -I"$G/glib" \
+    -c "$C/lang/$f.c" -o "$B/$f.o"
+done
 
 
 clang $CFLAGS \
@@ -72,5 +74,5 @@ clang $CFLAGS \
 clang $CFLAGS -pthread -I"$S" \
   -c "$C/corela_window.c" -o "$B/corela_window.o"
 
-clang $LDFLAGS -pthread "$B/corela.o" "$B/corela_lang.o" "$B/corela_report.o" "$B/corela_window.o" "$B/libglib-2.0.a" \
+clang $LDFLAGS -pthread "$B/corela.o" "$B/corela_eval.o" "$B/corela_lang.o" "$B/corela_scan.o" "$B/corela_report.o" "$B/corela_window.o" "$B/libglib-2.0.a" \
   -lX11 -lXi -lXcursor -lGL -ldl -lm -o corela

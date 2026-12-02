@@ -1,0 +1,453 @@
+#ifndef CORELA_INTERP_H
+#define CORELA_INTERP_H
+
+#include <float.h>
+#include <math.h>
+#include <string.h>
+
+#include "corela_lang.h"
+
+enum {
+  CORELA_STACK_SLOTS = 4096,
+  CORELA_CALL_DEPTH = 200,
+  CORELA_NAME_MAX = 64,
+  CORELA_SHIFT_BITS = 32,
+};
+
+static const gfloat CORELA_F32_EQ_EPSILON = 1e-5f;
+static const gdouble CORELA_F64_EQ_EPSILON = 1e-12;
+
+typedef enum {
+  CORELA_TYPE_I32,
+  CORELA_TYPE_I64,
+  CORELA_TYPE_U32,
+  CORELA_TYPE_U64,
+  CORELA_TYPE_F32,
+  CORELA_TYPE_F64,
+  CORELA_TYPE_SHIFT,
+  CORELA_TYPE_BOOL,
+  CORELA_TYPE_STR,
+  CORELA_TYPE_OPTIONAL_BOOL,
+  CORELA_TYPE_OPTIONAL_I32,
+  CORELA_TYPE_OPTIONAL_I64,
+  CORELA_TYPE_OPTIONAL_U32,
+  CORELA_TYPE_OPTIONAL_U64,
+  CORELA_TYPE_OPTIONAL_F32,
+  CORELA_TYPE_OPTIONAL_F64,
+} CorelaType;
+
+typedef enum {
+  KIND_SIGNED,
+  KIND_UNSIGNED,
+  KIND_REAL,
+  KIND_SHIFT,
+  KIND_BOOL,
+  KIND_STR,
+  KIND_OPTIONAL,
+} TypeKind;
+
+static const struct {
+  const gchar *suffix;
+  const gchar *name;
+  TypeKind kind;
+} types[] = {
+    [CORELA_TYPE_I32] = {"i32", "an i32", KIND_SIGNED},
+    [CORELA_TYPE_I64] = {"i64", "an i64", KIND_SIGNED},
+    [CORELA_TYPE_U32] = {"u32", "a u32", KIND_UNSIGNED},
+    [CORELA_TYPE_U64] = {"u64", "a u64", KIND_UNSIGNED},
+    [CORELA_TYPE_F32] = {"f32", "an f32", KIND_REAL},
+    [CORELA_TYPE_F64] = {"f64", "an f64", KIND_REAL},
+    [CORELA_TYPE_SHIFT] = {"shift", "a shift", KIND_SHIFT},
+    [CORELA_TYPE_BOOL] = {"bool", "a bool", KIND_BOOL},
+    [CORELA_TYPE_STR] = {"str", "a str", KIND_STR},
+    [CORELA_TYPE_OPTIONAL_BOOL] = {"optional_bool", "an optional_bool",
+                                   KIND_OPTIONAL},
+    [CORELA_TYPE_OPTIONAL_I32] = {"optional_i32", "an optional_i32",
+                                  KIND_OPTIONAL},
+    [CORELA_TYPE_OPTIONAL_I64] = {"optional_i64", "an optional_i64",
+                                  KIND_OPTIONAL},
+    [CORELA_TYPE_OPTIONAL_U32] = {"optional_u32", "an optional_u32",
+                                  KIND_OPTIONAL},
+    [CORELA_TYPE_OPTIONAL_U64] = {"optional_u64", "an optional_u64",
+                                  KIND_OPTIONAL},
+    [CORELA_TYPE_OPTIONAL_F32] = {"optional_f32", "an optional_f32",
+                                  KIND_OPTIONAL},
+    [CORELA_TYPE_OPTIONAL_F64] = {"optional_f64", "an optional_f64",
+                                  KIND_OPTIONAL},
+};
+
+static const struct {
+  CorelaType optional;
+  CorelaType inner;
+} optionals[] = {
+    {CORELA_TYPE_OPTIONAL_BOOL, CORELA_TYPE_BOOL},
+    {CORELA_TYPE_OPTIONAL_I32, CORELA_TYPE_I32},
+    {CORELA_TYPE_OPTIONAL_I64, CORELA_TYPE_I64},
+    {CORELA_TYPE_OPTIONAL_U32, CORELA_TYPE_U32},
+    {CORELA_TYPE_OPTIONAL_U64, CORELA_TYPE_U64},
+    {CORELA_TYPE_OPTIONAL_F32, CORELA_TYPE_F32},
+    {CORELA_TYPE_OPTIONAL_F64, CORELA_TYPE_F64},
+};
+
+static const gchar OPTIONAL_TYPES[] = "bool, i32, i64, u32, u64, f32 or f64";
+
+typedef struct {
+  CorelaType type;
+  union {
+    gint64 i;
+    guint64 u;
+    gdouble f;
+    guint32 shift;
+    gboolean b;
+    const gchar *s;
+  };
+  gboolean some;
+} CorelaValue;
+
+__extension__ typedef __int128 Wide;
+
+typedef struct {
+  gchar name[CORELA_NAME_MAX];
+  gsize line;
+  gboolean ranged;
+  gint32 from;
+  gint32 to;
+  GArray *except;
+  gboolean used;
+} Aka;
+
+typedef struct CorelaVar CorelaVar;
+
+struct CorelaVar {
+  gchar name[CORELA_NAME_MAX];
+  gsize line;
+  CorelaValue value;
+  gboolean mutable;
+  const gchar *declared_by;
+  CorelaVar *target;
+  const Aka *aka;
+  GArray *ara;
+  guint32 max_len;
+  CorelaValue *element;
+};
+
+typedef enum {
+  FRAME_MAIN,
+  FRAME_FN,
+  FRAME_IF,
+  FRAME_ELSE,
+  FRAME_WHILE,
+  FRAME_FOR,
+} FrameKind;
+
+typedef enum {
+  LEAVE_NONE,
+  LEAVE_BREAK,
+  LEAVE_CONTINUE,
+} Leave;
+
+typedef struct {
+  FrameKind kind;
+  Leave leave;
+  gsize line;
+  gboolean live;
+  guint stack_mark;
+  guint heap_mark;
+  gsize header_index;
+  gsize body_index;
+  gboolean chain_live;
+  gboolean chain_taken;
+  gboolean counter_declared;
+  CorelaValue end;
+  CorelaVar *each;
+} Frame;
+
+typedef enum {
+  HEAD_IF,
+  HEAD_ELSE_IF,
+  HEAD_ELSE,
+  HEAD_WHILE,
+  HEAD_FOR,
+} HeadKind;
+
+typedef struct {
+  HeadKind kind;
+  gsize line;
+  gsize index;
+  gboolean live;
+  gboolean any;
+  gboolean all;
+  gboolean chain_live;
+  gboolean prior_taken;
+  gchar counter[CORELA_NAME_MAX];
+  gchar element[CORELA_NAME_MAX];
+  CorelaVar *each;
+  CorelaValue start;
+  CorelaValue end;
+  gchar binding[CORELA_NAME_MAX];
+  CorelaValue bound;
+} Head;
+
+typedef struct {
+  gchar name[CORELA_NAME_MAX];
+  CorelaType type;
+  const gchar *by;
+  const Aka *aka;
+  gboolean ara;
+} Slot;
+
+typedef struct {
+  gchar name[CORELA_NAME_MAX];
+  gsize line;
+  gsize di_index;
+  GArray *params;
+  GArray *rets;
+} Fn;
+
+typedef struct {
+  const gchar *name;
+  const Fn *fn;
+  CorelaValue *results;
+  guint stack_base;
+  guint heap_mark;
+  GHashTable *out_of_scope_at;
+
+  CorelaVar *chain;
+  gboolean chain_assign;
+  CorelaType chain_type;
+  gsize chain_line;
+
+  GArray *frames;
+  gboolean returned;
+
+  gboolean pending;
+  Head head;
+
+  gboolean after_if;
+  gboolean after_if_live;
+  gboolean after_if_taken;
+  gsize after_else_line;
+} Body;
+
+typedef struct {
+  const gchar *path;
+  gsize line;
+  gboolean trace;
+  gchar **lines;
+  CorelaResult *result;
+
+  CorelaVar *stack;
+  guint stack_len;
+
+  GPtrArray *heap;
+  GStringChunk *strings;
+  GPtrArray *fns;
+  GPtrArray *akas;
+  guint depth;
+  gboolean assert_stopped;
+
+  Body body;
+} Interp;
+
+static const gchar *const keywords[] = {
+    "main",
+    "gfx_main",
+    "di",
+    "do",
+    "val",
+    "set_val",
+    "var",
+    "to",
+    "assert",
+    "expect",
+    "set_var",
+    "then",
+    "pass",
+    "shift_or",
+    "shift_has",
+    "eq",
+    "not_eq",
+    "gt",
+    "lt",
+    "ge",
+    "le",
+    "eq_3",
+    "eq_6",
+    "not_eq_3",
+    "not_eq_6",
+    "if",
+    "and",
+    "return",
+    "exit_success",
+    "exit_failure",
+    "as",
+    "else",
+    "or",
+    "not",
+    "while",
+    "for",
+    "from",
+    "true_bool",
+    "false_bool",
+    "break",
+    "continue",
+    "fn",
+    "call",
+    "of",
+    "with",
+    "ret",
+    "f32_eq",
+    "f64_eq",
+    "aka_i32",
+    "except",
+    "bool_ara",
+    "max_len",
+    "ara_len",
+    "some",
+    "none_bool",
+    "true_optional_bool",
+    "false_optional_bool",
+    "in",
+    "none_i32",
+    "none_i64",
+    "none_u32",
+    "none_u64",
+    "none_f32",
+    "none_f64",
+    "i32_ara",
+    "i64_ara",
+    "u32_ara",
+    "u64_ara",
+    "f32_ara",
+    "f64_ara",
+};
+
+static const gchar AKA_SUFFIX[] = "_aka_i32";
+static const gchar LEGA_FILE[] = "lega.corela";
+static const gchar LEGA_LANGUAGE_PATH[] = "corela_lega/lega.corela";
+
+static const gchar SHIFT_PREFIX[] = "shift_";
+static const gchar ARA_PREFIX[] = "ara_";
+static const gchar ARA_SUFFIX[] = "_ara";
+static const gchar OPTIONAL_MARK[] = "_optional_";
+static const gchar NONE_PREFIX[] = "none_";
+static const gchar ARA_EXAMPLE[] = "set_var flags to bool_ara max_len 8_u32";
+
+typedef enum {
+  MATH_ADD,
+  MATH_SUBTRACT,
+  MATH_MULTIPLY,
+  MATH_DIVIDE,
+  MATH_MOD,
+  MATH_MIN,
+  MATH_MAX,
+  MATH_HYPOT,
+  MATH_POW,
+  MATH_ATAN2,
+  MATH_ABS,
+  MATH_SQRT,
+  MATH_FLOOR,
+  MATH_CEIL,
+  MATH_ROUND,
+  MATH_SIN,
+  MATH_COS,
+  MATH_TAN,
+  MATH_ASIN,
+  MATH_ACOS,
+  MATH_LOG,
+  MATH_LOG10,
+  MATH_LOG1P,
+  MATH_EXP,
+  MATH_EXPM1,
+  MATH_STR_ADD,
+  MATH_STR_TRIM,
+  MATH_STR_TRIM_LEFT,
+  MATH_STR_TRIM_RIGHT,
+} MathOp;
+
+typedef enum {
+  ARITY_FOLD,
+  ARITY_BINARY,
+  ARITY_UNARY,
+} Arity;
+
+typedef struct {
+  const gchar *name;
+  MathOp op;
+  Arity arity;
+  gboolean reals_only;
+  const gchar *roles[2];
+} MathEntry;
+
+gboolean optional_of(CorelaType inner, CorelaType *out);
+CorelaType inner_of(CorelaType optional);
+gboolean is_block_joule(const gchar *s);
+G_GNUC_PRINTF(2, 3)
+gboolean fail(Interp *in, const gchar *fmt, ...);
+const gchar *type_name(CorelaType type);
+CorelaValue *value_of(CorelaVar *var);
+gboolean is_number(CorelaType type);
+gboolean is_real(CorelaType type);
+Wide int_get(const CorelaValue *v);
+gboolean int_set(CorelaType type, Wide w, CorelaValue *out);
+gchar *value_to_string(const CorelaValue *v);
+gboolean value_equal(const CorelaValue *a, const CorelaValue *b);
+const MathEntry *find_math(const gchar *joule);
+gboolean is_keyword(const gchar *s);
+CorelaVar *find_stack(Interp *in, const gchar *name);
+CorelaVar *find_heap(Interp *in, const gchar *name, guint *index);
+const Fn *find_fn(Interp *in, const gchar *name);
+CorelaVar *find_var(Interp *in, const gchar *name);
+Aka *find_aka(Interp *in, const gchar *name);
+gboolean aka_has(const Aka *aka, gint64 value);
+gboolean aka_refusal(Interp *in, const gchar *fn_name, const Aka *aka,
+                     gint64 value);
+gboolean has_aka_word(const gchar *name, gsize len);
+const gchar *aka_tail(const gchar *name);
+gchar *aka_tail_name(const gchar *tail);
+gboolean aka_reserved(Interp *in, const gchar *name);
+int aka_base_len(const CorelaVar *var);
+CorelaVar *owner_of(CorelaVar *var);
+gboolean is_ara_type(const gchar *joule);
+gboolean ara_base(const gchar *joule, CorelaType *out);
+gboolean is_ara(CorelaVar *var);
+gboolean looks_like_type(const gchar *s);
+gboolean all_digits(const gchar *s);
+void fit_optional(CorelaType want, CorelaValue *v);
+CorelaType element_type(CorelaVar *ara);
+CorelaVar *ara_ending(Interp *in, const gchar *joule);
+gint element_of(Interp *in, const gchar *joule, CorelaVar **out, guint *index);
+gboolean is_literal(const gchar *joule);
+gboolean parse_literal(Interp *in, const gchar *joule, CorelaValue *out);
+gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out);
+gboolean check_arity(Interp *in, const MathEntry *m, gboolean then,
+                     gsize total);
+gboolean math_apply(Interp *in, const MathEntry *m, const gchar *first,
+                    CorelaValue *acc, gchar **joules, gsize n);
+gboolean shift_or_tail(Interp *in, gchar **joules, gsize n, CorelaValue *acc);
+gboolean as_tail(Interp *in, gchar **joules, gsize n, CorelaValue *acc);
+gboolean no_as_in_math(Interp *in, const MathEntry *m, gchar **joules, gsize n);
+CorelaVar *find_ara(Interp *in, const gchar *name);
+gboolean eval_expr(Interp *in, gchar **joules, gsize n, CorelaValue *out);
+gint compare_numbers(const CorelaValue *a, const CorelaValue *b);
+gboolean eval_some(Interp *in, gchar **joules, gsize n, CorelaValue *inner,
+                   gboolean *out);
+gboolean eval_cond(Interp *in, gchar **joules, gsize n, gboolean *out);
+gboolean check_identifier(Interp *in, const gchar *name, const gchar *what);
+gboolean find_slot(const GArray *slots, const gchar *name, guint *index);
+void body_open(Interp *in, const gchar *name, const Fn *fn, FrameKind kind,
+               gsize line, gboolean live);
+void body_close(Interp *in);
+gboolean eval_call(Interp *in, gchar **joules, gsize n, CorelaValue *out);
+gboolean split_joules(Interp *in, gchar *p, GPtrArray *out);
+gboolean is_code(const gchar *line);
+gboolean walk_body(Interp *in, gsize di_index, gsize *end);
+void fn_free(gpointer p);
+void aka_free(gpointer p);
+gboolean scan_akas(Interp *in);
+gboolean check_aka_literals(Interp *in);
+gboolean check_akas_used(Interp *in);
+gboolean lega_step(Interp *in);
+gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line);
+
+#endif
