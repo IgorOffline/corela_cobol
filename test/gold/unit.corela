@@ -1,0 +1,18 @@
+// unit.corela
+
+// Read by mod.corela with io_raw_import, so its fns are as if written there
+
+fn double_fn n_i32 ret double_i32
+di
+  val double to math_add n_i32 n_i32
+  return double
+do
+
+// area_fn is pub in shape.corela, which mod.corela reads with mod, so it is
+// seen here too
+fn tiles_fn side_i32 ret tiles_i32
+di
+  val area to area_fn of side_i32
+  val tiles to double_fn of area
+  return tiles
+do

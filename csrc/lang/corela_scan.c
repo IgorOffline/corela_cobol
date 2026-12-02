@@ -82,6 +82,9 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
         return fail(in, "%s '%s' ends in _%s%s, but there is no aka_i32 %s",
                     what, name, aka_name, AKA_SUFFIX, aka_name);
       }
+      if (!check_visible(in, aka->name, aka->scope, aka->pub)) {
+        return FALSE;
+      }
       base_end = tail;
     } else if (underscore != NULL && underscore != name &&
                t == G_N_ELEMENTS(types)) {
@@ -190,8 +193,8 @@ static gboolean aka_name_check(Interp *in, const gchar *name) {
   }
   const Aka *other = find_aka(in, name);
   if (other != NULL) {
-    return fail(in, "aka_i32 '%s' already exists at line %" G_GSIZE_FORMAT,
-                name, other->line);
+    g_autofree gchar *where = line_name(in, other->line);
+    return fail(in, "aka_i32 '%s' already exists at %s", name, where);
   }
   return TRUE;
 }
@@ -221,7 +224,20 @@ static gboolean aka_check_edges(Interp *in, const Aka *aka) {
   return TRUE;
 }
 
-static gboolean parse_aka(Interp *in, gchar **joules, gsize n) {
+static gboolean pub_check(Interp *in, gchar **joules, gsize n) {
+  if (n == 1 ||
+      (!g_str_equal(joules[1], "fn") && !g_str_equal(joules[1], "aka_i32"))) {
+    return fail(in,
+                "pub goes before fn or aka_i32, as in 'pub fn area_fn "
+                "side_i32 ret area_i32'");
+  }
+  if (scope_at(in, in->line) == 0) {
+    return fail(in, "pub is only in a module, a file read with mod");
+  }
+  return TRUE;
+}
+
+static gboolean parse_aka(Interp *in, gchar **joules, gsize n, gboolean pub) {
   static const gchar usage[] =
       "expected 'aka_i32 NAME from FIRST to END [except VALUE ...]' or "
       "'aka_i32 NAME except VALUE ...', as in 'aka_i32 fov from 1_i32 to "
@@ -235,6 +251,8 @@ static gboolean parse_aka(Interp *in, gchar **joules, gsize n) {
   Aka *aka = g_new0(Aka, 1);
   g_strlcpy(aka->name, joules[1], sizeof aka->name);
   aka->line = in->line;
+  aka->scope = scope_at(in, in->line);
+  aka->pub = pub;
   aka->except = g_array_new(FALSE, FALSE, sizeof(gint32));
   g_ptr_array_add(in->akas, aka);
   gsize k = 2;
@@ -289,7 +307,8 @@ static gboolean parse_aka(Interp *in, gchar **joules, gsize n) {
 gboolean scan_akas(Interp *in) {
   for (gsize i = 0; in->lines[i] != NULL; i++) {
     in->line = i + 1;
-    if (!g_str_has_prefix(in->lines[i], "aka_i32")) {
+    if (!g_str_has_prefix(in->lines[i], "aka_i32") &&
+        !g_str_has_prefix(in->lines[i], "pub")) {
       continue;
     }
     g_autofree gchar *copy = g_strdup(in->lines[i]);
@@ -298,8 +317,16 @@ gboolean scan_akas(Interp *in) {
       return FALSE;
     }
     gchar **joules = (gchar **)joule_list->pdata;
-    if (g_str_equal(joules[0], "aka_i32") &&
-        !parse_aka(in, joules, joule_list->len)) {
+    gsize n = joule_list->len;
+    gboolean pub = g_str_equal(joules[0], "pub");
+    if (pub && !pub_check(in, joules, n)) {
+      return FALSE;
+    }
+    if (pub) {
+      joules++;
+      n--;
+    }
+    if (g_str_equal(joules[0], "aka_i32") && !parse_aka(in, joules, n, pub)) {
       return FALSE;
     }
   }
@@ -319,7 +346,7 @@ gboolean check_aka_literals(Interp *in) {
     }
     gchar **joules = (gchar **)joule_list->pdata;
     gsize n = joule_list->len;
-    if (g_str_equal(joules[0], "fn")) {
+    if (g_str_equal(joules[0], "fn") || g_str_equal(joules[0], "pub")) {
       continue;
     }
     for (gsize k = 0; k + 1 < n; k++) {
@@ -366,8 +393,7 @@ static gboolean lega_unknown(Interp *in, const gchar *joule,
 
 static gboolean lega_read(Interp *in, const gchar *shown, const gchar *text,
                           GHashTable *language, GHashTable *words) {
-  const gchar *saved_path = in->path;
-  in->path = shown;
+  in->raw_path = shown;
   g_auto(GStrv) lines = g_strsplit(text, "\n", -1);
   gboolean ok = TRUE;
   for (gsize i = 0; ok && lines[i] != NULL; i++) {
@@ -398,7 +424,7 @@ static gboolean lega_read(Interp *in, const gchar *shown, const gchar *text,
       g_hash_table_add(words, g_strdup(joules[1]));
     }
   }
-  in->path = saved_path;
+  in->raw_path = NULL;
   return ok;
 }
 
@@ -520,7 +546,7 @@ gboolean lega_step(Interp *in) {
          lega_check(in, language, words);
 }
 
-static Fn *parse_fn_header(Interp *in, gchar **joules, gsize n) {
+static Fn *parse_fn_header(Interp *in, gchar **joules, gsize n, gboolean pub) {
   if (n < 2) {
     fail(in,
          "expected 'fn NAME_fn [PARAM ...] [ret NAME ...]', as in 'fn "
@@ -537,8 +563,8 @@ static Fn *parse_fn_header(Interp *in, gchar **joules, gsize n) {
   }
   const Fn *other = find_fn(in, name);
   if (other != NULL) {
-    fail(in, "'%s' is already defined at line %" G_GSIZE_FORMAT, name,
-         other->line);
+    g_autofree gchar *where = line_name(in, other->line);
+    fail(in, "'%s' is already defined at %s", name, where);
     return NULL;
   }
   gsize k = 2;
@@ -554,6 +580,8 @@ static Fn *parse_fn_header(Interp *in, gchar **joules, gsize n) {
   Fn *fn = g_new0(Fn, 1);
   g_strlcpy(fn->name, name, sizeof fn->name);
   fn->line = in->line;
+  fn->scope = scope_at(in, in->line);
+  fn->pub = pub;
   fn->params = g_array_new(FALSE, FALSE, sizeof(Slot));
   fn->rets = g_array_new(FALSE, FALSE, sizeof(Slot));
   if (!parse_slots(in, joules + 2, k - 2, "parameter", fn->params) ||
@@ -579,16 +607,31 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
     }
     gchar **joules = (gchar **)joule_list->pdata;
     gsize n = joule_list->len;
+    gboolean pub = g_str_equal(joules[0], "pub");
+    if (pub) {
+      joules++;
+      n--;
+    }
     const gchar *head = joules[0];
     gboolean is_main =
         g_str_equal(head, "main") || g_str_equal(head, "gfx_main");
-    if (g_str_equal(head, "aka_i32")) {
+    if (g_str_equal(head, "aka_i32") || is_reader(head)) {
       continue;
     }
     if (!is_main && !g_str_equal(head, "fn")) {
       return fail(in,
-                  "expected 'aka_i32', 'fn', 'main' or 'gfx_main' at the top "
-                  "level, got '%s'",
+                  "expected 'aka_i32', 'fn', 'main', 'gfx_main', 'pub', 'mod' "
+                  "or 'io_raw_import' at the top level, got '%s'",
+                  head);
+    }
+    if (is_main && scope_at(in, in->line) != 0) {
+      return fail(in, "'%s' is in the program, not in a file read with mod",
+                  head);
+    }
+    if (is_main && source_at(in, in->line)->first != 0) {
+      return fail(in,
+                  "'%s' is in the program, not in a file read with "
+                  "io_raw_import",
                   head);
     }
     if (is_main && n != 1) {
@@ -598,12 +641,12 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
       return fail(in,
                   "only one 'main' or 'gfx_main' block is allowed; the first "
                   "is at line %" G_GSIZE_FORMAT,
-                  *main_line);
+                  local_line(in, *main_line));
     }
 
     Fn *fn = NULL;
     if (!is_main) {
-      fn = parse_fn_header(in, joules, n);
+      fn = parse_fn_header(in, joules, n, pub);
       if (fn == NULL) {
         return FALSE;
       }
@@ -618,10 +661,10 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
     gsize header_line = in->line;
 
     gsize d = i + 1;
-    while (in->lines[d] != NULL && !is_code(in->lines[d])) {
+    while (same_source(in, d, i) && !is_code(in->lines[d])) {
       d++;
     }
-    if (in->lines[d] == NULL) {
+    if (!same_source(in, d, i)) {
       return fail(in, "'%s' has no 'di'", name);
     }
     if (!g_str_equal(in->lines[d], "di")) {
@@ -630,7 +673,7 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
           g_strndup(in->lines[d], strcspn(in->lines[d], " \t\r"));
       return fail(
           in, "expected 'di' after '%s' (line %" G_GSIZE_FORMAT "), got '%s'",
-          name, header_line, got);
+          name, local_line(in, header_line), got);
     }
     if (fn != NULL) {
       fn->di_index = d;

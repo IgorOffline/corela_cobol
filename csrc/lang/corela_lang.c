@@ -71,7 +71,7 @@ static gboolean check_new_name(Interp *in, const gchar *name) {
   }
   if (existing != NULL) {
     return fail(in, "'%s' is already declared at line %" G_GSIZE_FORMAT, name,
-                existing->line);
+                local_line(in, existing->line));
   }
   return TRUE;
 }
@@ -129,7 +129,7 @@ static gboolean declare_ara(Interp *in, gchar **joules, gsize n) {
                   "'%s' (line %" G_GSIZE_FORMAT
                   ") would read as an element "
                   "of %s, so the ara needs another name",
-                  other, in->stack[i].line, joules[1]);
+                  other, local_line(in, in->stack[i].line), joules[1]);
     }
   }
   CorelaValue max_len;
@@ -272,10 +272,10 @@ static gboolean exec_shift_or(Interp *in, gchar **joules, gsize n) {
     return FALSE;
   }
   if (value_of(var)->type != CORELA_TYPE_SHIFT) {
-    return fail(in,
-                "'shift_or' needs a shift, but '%s' (line %" G_GSIZE_FORMAT
-                ") is %s",
-                var->name, var->line, type_name(value_of(var)->type));
+    return fail(
+        in,
+        "'shift_or' needs a shift, but '%s' (line %" G_GSIZE_FORMAT ") is %s",
+        var->name, local_line(in, var->line), type_name(value_of(var)->type));
   }
   CorelaValue acc = *value_of(var);
   if (!shift_or_tail(in, joules, n, &acc)) {
@@ -310,9 +310,12 @@ static gboolean exec_assert(Interp *in, gchar **joules, gsize n,
   } else {
     g_autofree gchar *a = value_to_string(&actual);
     g_autofree gchar *e = value_to_string(&expected);
+    const gchar *path;
+    gsize line;
+    place_now(in, &path, &line);
     g_printerr("corela: %s:%" G_GSIZE_FORMAT
                ": assert failed: got %s, expected %s\n",
-               in->path, in->line, a, e);
+               path, line, a, e);
     if (in->body.fn != NULL) {
       in->assert_stopped = TRUE;
       return FALSE;
@@ -483,6 +486,9 @@ static gboolean parse_call(Interp *in, gchar **joules, gsize n, Call *out) {
                 "'%s' is not a fn; a fn is defined at the top level, as in "
                 "'fn %s a_i32 ret b_i32'",
                 name, name);
+  }
+  if (!check_visible(in, fn->name, fn->scope, fn->pub)) {
+    return FALSE;
   }
   gsize k = 1;
   while (k < n && !g_str_equal(joules[k], "with")) {
@@ -775,18 +781,18 @@ static gboolean exec_assign(Interp *in, gchar **joules, gsize n) {
       return fail(in,
                   "'%s' counts the 'for' on line %" G_GSIZE_FORMAT
                   " and can't be changed",
-                  name, var->line);
+                  name, local_line(in, var->line));
     }
     if (g_str_equal(var->declared_by, "some")) {
       return fail(in,
                   "'%s' names the value of the 'some' on line %" G_GSIZE_FORMAT
                   " and can't be changed",
-                  name, var->line);
+                  name, local_line(in, var->line));
     }
     return fail(in,
                 "'%s' is a %s (line %" G_GSIZE_FORMAT
                 ") and can't be changed; only a var or set_var can",
-                name, var->declared_by, var->line);
+                name, var->declared_by, local_line(in, var->line));
   }
 
   CorelaValue value;
@@ -1038,7 +1044,7 @@ static gboolean begin_else(Interp *in, gchar **joules, gsize n, gsize index,
     return fail(in,
                 "'else' can't follow the final 'else' block (line "
                 "%" G_GSIZE_FORMAT ")",
-                follows_else);
+                local_line(in, follows_else));
   }
   if (!follows_if) {
     return fail(in,
@@ -1184,7 +1190,8 @@ static gboolean open_block(Interp *in, gsize di_index) {
   }
   if (in->trace && h->live) {
     g_printerr("trace: %s (line %" G_GSIZE_FORMAT ") -> %s\n",
-               head_word(h->kind), frame.line, frame.live ? "true" : "false");
+               head_word(h->kind), local_line(in, frame.line),
+               frame.live ? "true" : "false");
   }
   g_array_append_val(in->body.frames, frame);
   in->body.pending = FALSE;
@@ -1229,7 +1236,7 @@ static gboolean exec_leave(Interp *in, const gchar *word, gsize n,
   target->leave = g_str_equal(word, "break") ? LEAVE_BREAK : LEAVE_CONTINUE;
   if (in->trace) {
     g_printerr("trace: %s (%s on line %" G_GSIZE_FORMAT ")\n", word,
-               frame_word(target->kind), target->line);
+               frame_word(target->kind), local_line(in, target->line));
   }
   return TRUE;
 }
@@ -1310,6 +1317,18 @@ static gboolean fn_only_check(Interp *in, const gchar *head, gchar **joules,
                 "the top level",
                 in->body.name);
   }
+  if (g_str_equal(head, "pub")) {
+    return fail(in,
+                "'pub' can't appear inside the '%s' block; it goes before a "
+                "fn or aka_i32 at the top level",
+                in->body.name);
+  }
+  if (is_reader(head)) {
+    return fail(in,
+                "'%s' can't appear inside the '%s' block; it reads a file at "
+                "the top level",
+                head, in->body.name);
+  }
   if (in->body.fn == NULL) {
     return TRUE;
   }
@@ -1326,7 +1345,7 @@ static gboolean fn_only_check(Interp *in, const gchar *head, gchar **joules,
 }
 
 gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
-  for (gsize i = di_index + 1; in->lines[i] != NULL; i++) {
+  for (gsize i = di_index + 1; same_source(in, i, di_index); i++) {
     in->line = i + 1;
     if (!is_code(in->lines[i])) {
       continue;
@@ -1370,11 +1389,13 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
           return fail(in,
                       "expected 'and', 'or' or 'di' after '%s' (line "
                       "%" G_GSIZE_FORMAT "), got '%s'",
-                      head_word(in->body.head.kind), in->body.head.line, head);
+                      head_word(in->body.head.kind),
+                      local_line(in, in->body.head.line), head);
         }
         return fail(
             in, "expected 'di' after '%s' (line %" G_GSIZE_FORMAT "), got '%s'",
-            head_word(in->body.head.kind), in->body.head.line, head);
+            head_word(in->body.head.kind), local_line(in, in->body.head.line),
+            head);
       }
       if (!open_block(in, i)) {
         return FALSE;
@@ -1473,16 +1494,12 @@ gboolean corela_run(const gchar *path, const gchar *source,
   g_autoptr(GPtrArray) fns = g_ptr_array_new_with_free_func(fn_free);
   g_autoptr(GPtrArray) akas = g_ptr_array_new_with_free_func(aka_free);
   g_autoptr(GStringChunk) strings = g_string_chunk_new(256);
-  g_auto(GStrv) lines = g_strsplit(source, "\n", -1);
-  for (gsize i = 0; lines[i] != NULL; i++) {
-    g_strstrip(lines[i]);
-  }
+  g_autoptr(GPtrArray) lines = g_ptr_array_new_with_free_func(g_free);
 
   *result = (CorelaResult){0};
   Interp in = {
       .path = path,
       .trace = g_getenv("CORELA_TRACE") != NULL,
-      .lines = lines,
       .result = result,
       .stack = stack,
       .heap = heap,
@@ -1492,9 +1509,10 @@ gboolean corela_run(const gchar *path, const gchar *source,
   };
 
   gsize main_di = 0, main_line = 0, end = 0;
-  if (!lega_step(&in) || !scan_akas(&in) ||
+  if (!read_sources(&in, source, lines) || !lega_step(&in) || !scan_akas(&in) ||
       !scan_program(&in, &main_di, &main_line) || !check_akas_used(&in) ||
-      !check_aka_literals(&in)) {
+      !check_fns_visible(&in) || !check_aka_literals(&in)) {
+    sources_free(&in);
     return FALSE;
   }
   body_open(&in, result->gfx_main ? "gfx_main" : "main", NULL, FRAME_MAIN,
@@ -1502,5 +1520,6 @@ gboolean corela_run(const gchar *path, const gchar *source,
   gboolean ok = walk_body(&in, main_di, &end);
   free_heap(&in, 0);
   body_close(&in);
+  sources_free(&in);
   return ok || in.assert_stopped;
 }

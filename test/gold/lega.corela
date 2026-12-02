@@ -51,6 +51,11 @@ lega except
 lega fn
 lega ret
 
+// files
+lega io_raw_import
+lega mod
+lega pub
+
 // statements
 lega assert
 lega break

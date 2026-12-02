@@ -1,0 +1,22 @@
+// shape.corela
+
+// Read by mod.corela with mod
+
+// square.corela is a part of this file, so its fns are as if written here,
+// private ones too
+io_raw_import "square.corela"_str
+
+// The degrees of a field of view, above 0 and below 180
+pub aka_i32 fov from 1_i32 to 180_i32
+
+pub fn area_fn side_i32 ret area_i32
+di
+  val area to square_fn of side_i32
+  return area
+do
+
+pub fn degrees_fn view_fov_aka_i32 ret degrees_f32
+di
+  val degrees to view_fov_aka_i32 as i32 as f32
+  return degrees
+do

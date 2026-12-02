@@ -114,6 +114,8 @@ typedef struct {
   gint32 to;
   GArray *except;
   gboolean used;
+  guint scope;
+  gboolean pub;
 } Aka;
 
 typedef struct CorelaVar CorelaVar;
@@ -202,7 +204,21 @@ typedef struct {
   gsize di_index;
   GArray *params;
   GArray *rets;
+  guint scope;
+  gboolean pub;
 } Fn;
+
+typedef struct {
+  gchar *path;
+  gsize first;
+  gsize count;
+  guint scope;
+} Source;
+
+typedef struct {
+  guint parent;
+  guint source;
+} Scope;
 
 typedef struct {
   const gchar *name;
@@ -231,6 +247,7 @@ typedef struct {
 
 typedef struct {
   const gchar *path;
+  const gchar *raw_path;
   gsize line;
   gboolean trace;
   gchar **lines;
@@ -243,6 +260,9 @@ typedef struct {
   GStringChunk *strings;
   GPtrArray *fns;
   GPtrArray *akas;
+  GArray *sources;
+  GArray *scopes;
+  GArray *line_source;
   guint depth;
   gboolean assert_stopped;
 
@@ -320,10 +340,14 @@ static const gchar *const keywords[] = {
     "u64_ara",
     "f32_ara",
     "f64_ara",
+    "mod",
+    "pub",
+    "io_raw_import",
 };
 
 static const gchar AKA_SUFFIX[] = "_aka_i32";
 static const gchar LEGA_FILE[] = "lega.corela";
+static const gchar CORELA_SUFFIX[] = ".corela";
 static const gchar LEGA_LANGUAGE_PATH[] = "corela_lega/lega.corela";
 
 static const gchar SHIFT_PREFIX[] = "shift_";
@@ -449,5 +473,17 @@ gboolean check_aka_literals(Interp *in);
 gboolean check_akas_used(Interp *in);
 gboolean lega_step(Interp *in);
 gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line);
+gboolean read_sources(Interp *in, const gchar *source, GPtrArray *all);
+void sources_free(Interp *in);
+const Source *source_at(Interp *in, gsize line);
+gsize local_line(Interp *in, gsize line);
+gchar *line_name(Interp *in, gsize line);
+guint scope_at(Interp *in, gsize line);
+gboolean same_source(Interp *in, gsize index, gsize home);
+gboolean check_visible(Interp *in, const gchar *name, guint scope,
+                       gboolean pub);
+gboolean check_fns_visible(Interp *in);
+gboolean is_reader(const gchar *joule);
+void place_now(Interp *in, const gchar **path, gsize *line);
 
 #endif
