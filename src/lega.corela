@@ -12,6 +12,7 @@ lega _f64
 lega _shift
 lega _bool
 lega _str
+lega _optional_bool
 
 // suffix of fns
 lega _fn
@@ -23,7 +24,10 @@ lega shift_
 lega exit_failure
 lega exit_success
 lega false_bool
+lega false_optional_bool
+lega none_bool
 lega true_bool
+lega true_optional_bool
 
 // sections
 lega main
@@ -78,6 +82,7 @@ lega not_eq_3
 lega not_eq_6
 lega or
 lega shift_has
+lega some
 
 // operations
 lega as
@@ -115,3 +120,9 @@ lega str_add
 lega str_trim
 lega str_trim_left
 lega str_trim_right
+
+// arrays, as set_var flags to bool_ara max_len 8_u32
+lega _bool_ara
+lega ara_len
+lega bool_ara
+lega max_len
