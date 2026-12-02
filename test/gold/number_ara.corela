@@ -1,0 +1,81 @@
+// number_ara.corela
+
+// An ara holds i32, i64, u32, u64, f32 or f64 elements as it holds bool ones:
+// each element is an optional that starts as none, as none_i32 in an i32_ara
+
+// Adds the elements that are there and skips the none_i32 ones
+fn sum_fn set_var values_i32_ara ret sum_i32
+di
+  var sum to 0_i32
+  for i from 0_u32 to ara_len values_i32_ara
+  di
+    if some i_values_i32_ara to value
+    di
+      sum to math_add sum value
+    do
+  do
+  return sum
+do
+
+fn mean_fn set_var values_f64_ara ret mean_f64
+di
+  var sum to 0d0_f64
+  for i from 0_u32 to ara_len values_f64_ara
+  di
+    if some i_values_f64_ara to value
+    di
+      sum to math_add sum value
+    do
+  do
+  val len to ara_len values_f64_ara
+    then as f64
+  val mean to math_divide sum len
+  return mean
+do
+
+// Each element is the square of its index
+fn squares_fn set_var squares_u64_ara
+di
+  for i from 0_u32 to ara_len squares_u64_ara
+  di
+    val n to i as u64
+    i_squares_u64_ara to math_multiply n n
+  do
+do
+
+main
+di
+  set_var counts to i32_ara max_len 5_u32
+  0_counts to 3_i32
+  1_counts to -8_i32
+  3_counts to 20_i32
+  assert 2_counts expect none_i32
+  assert 1_counts expect -8_i32
+  assert sum_fn of counts expect 15_i32
+  // none_i32 empties an element again
+  1_counts to none_i32
+  assert sum_fn of counts expect 23_i32
+  set_var readings to f64_ara max_len 4_u32
+  0_readings to 1d5_f64
+  1_readings to 2d5_f64
+  2_readings to -1d0_f64
+  3_readings to 1d0_f64
+  assert mean_fn of readings expect 1d0_f64
+  set_var squares to u64_ara max_len 6_u32
+  call squares_fn of squares
+  assert 5_squares expect 25_optional_u64
+  set_var deltas to i64_ara max_len 2_u32
+  1_deltas to -9000000000_i64
+  assert 1_deltas expect -9000000000_i64
+  set_var sizes to u32_ara max_len 1_u32
+  0_sizes to ara_len squares
+  assert 0_sizes expect 6_u32
+  set_var ratios to f32_ara max_len 2_u32
+  val index to 1_u32
+  index_ratios to 0d25_f32
+  if some index_ratios to ratio
+  di
+    assert ratio expect 0d25_f32
+  do
+  assert 0_ratios expect none_f32
+do
