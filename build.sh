@@ -59,7 +59,7 @@ clang $CFLAGS \
 python3 -I -c 'import json, sys; open(sys.argv[2], "w").write("static const char CORELA_LEGA_LANGUAGE[] = " + json.dumps(open(sys.argv[1]).read()) + ";\n")' \
   corela_lega/lega.corela "$B/corela_lega.h"
 
-for f in corela_eval corela_lang corela_scan; do
+for f in corela_eval corela_lang corela_mod corela_scan; do
   clang $CFLAGS \
     -I"$C" -I"$B" -I"$B/glib" -I"$G" -I"$G/glib" \
     -c "$C/lang/$f.c" -o "$B/$f.o"
@@ -74,5 +74,5 @@ clang $CFLAGS \
 clang $CFLAGS -pthread -I"$S" \
   -c "$C/corela_window.c" -o "$B/corela_window.o"
 
-clang $LDFLAGS -pthread "$B/corela.o" "$B/corela_eval.o" "$B/corela_lang.o" "$B/corela_scan.o" "$B/corela_report.o" "$B/corela_window.o" "$B/libglib-2.0.a" \
+clang $LDFLAGS -pthread "$B/corela.o" "$B/corela_eval.o" "$B/corela_lang.o" "$B/corela_mod.o" "$B/corela_scan.o" "$B/corela_report.o" "$B/corela_window.o" "$B/libglib-2.0.a" \
   -lX11 -lXi -lXcursor -lGL -ldl -lm -o corela

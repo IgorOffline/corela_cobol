@@ -32,7 +32,10 @@ gboolean fail(Interp *in, const gchar *fmt, ...) {
   va_start(args, fmt);
   g_autofree gchar *msg = g_strdup_vprintf(fmt, args);
   va_end(args);
-  g_printerr("corela: %s:%" G_GSIZE_FORMAT ": %s\n", in->path, in->line, msg);
+  const gchar *path;
+  gsize line;
+  place_now(in, &path, &line);
+  g_printerr("corela: %s:%" G_GSIZE_FORMAT ": %s\n", path, line, msg);
   return FALSE;
 }
 
@@ -756,7 +759,7 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
                                    &line)) {
     return fail(in,
                 "'%s' went out of scope at the 'do' on line %" G_GSIZE_FORMAT,
-                joule, GPOINTER_TO_SIZE(line));
+                joule, local_line(in, GPOINTER_TO_SIZE(line)));
   }
   if (find_aka(in, joule) != NULL) {
     return fail(in,

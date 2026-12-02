@@ -97,6 +97,25 @@ fn load_case(root: &Path, path: PathBuf) -> Result<Case, String> {
     })
 }
 
+fn read_names(text: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    for line in text.lines() {
+        let mut joules = line.split_whitespace();
+        let word = joules.next();
+        if word != Some("mod") && word != Some("io_raw_import") {
+            continue;
+        }
+        if let Some(name) = joules
+            .next()
+            .and_then(|literal| literal.strip_prefix('"'))
+            .and_then(|literal| literal.strip_suffix("\"_str"))
+        {
+            names.push(name.to_owned());
+        }
+    }
+    names
+}
+
 fn find_cases(root: &Path, suite: &str) -> Result<Vec<PathBuf>, String> {
     let dir = root.join(suite);
     let entries = fs::read_dir(&dir).map_err(|e| format!("{suite}: {e}"))?;
@@ -108,6 +127,15 @@ fn find_cases(root: &Path, suite: &str) -> Result<Vec<PathBuf>, String> {
             paths.push(path);
         }
     }
+    let mut read = Vec::new();
+    for path in &paths {
+        let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        read.extend(read_names(&text));
+    }
+    paths.retain(|path| {
+        path.file_name()
+            .is_none_or(|name| !read.iter().any(|read| name == read.as_str()))
+    });
     paths.sort();
     Ok(paths)
 }
