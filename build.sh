@@ -56,6 +56,9 @@ clang $CFLAGS \
   -I"$B" -I"$B/glib" -I"$G" -I"$G/glib" \
   -c "$C/corela.c" -o "$B/corela.o"
 
+python3 -I -c 'import json, sys; open(sys.argv[2], "w").write("static const char CORELA_LEGA_LANGUAGE[] = " + json.dumps(open(sys.argv[1]).read()) + ";\n")' \
+  corela_lega/lega.corela "$B/corela_lega.h"
+
 clang $CFLAGS \
   -I"$B" -I"$B/glib" -I"$G" -I"$G/glib" \
   -c "$C/corela_lang.c" -o "$B/corela_lang.o"

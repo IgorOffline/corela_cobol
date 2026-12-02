@@ -4,6 +4,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "corela_lega.h"
+
 enum {
   CORELA_STACK_SLOTS = 4096,
   CORELA_CALL_DEPTH = 200,
@@ -65,6 +67,16 @@ typedef struct {
 
 __extension__ typedef __int128 Wide;
 
+typedef struct {
+  gchar name[CORELA_NAME_MAX];
+  gsize line;
+  gboolean ranged;
+  gint32 from;
+  gint32 to;
+  GArray *except;
+  gboolean used;
+} Aka;
+
 typedef struct CorelaVar CorelaVar;
 
 struct CorelaVar {
@@ -74,6 +86,7 @@ struct CorelaVar {
   gboolean mutable;
   const gchar *declared_by;
   CorelaVar *target;
+  const Aka *aka;
 };
 
 typedef enum {
@@ -132,6 +145,7 @@ typedef struct {
   gchar name[CORELA_NAME_MAX];
   CorelaType type;
   const gchar *by;
+  const Aka *aka;
 } Slot;
 
 typedef struct {
@@ -180,6 +194,7 @@ typedef struct {
   GPtrArray *heap;
   GStringChunk *strings;
   GPtrArray *fns;
+  GPtrArray *akas;
   guint depth;
   gboolean assert_stopped;
 
@@ -196,8 +211,12 @@ static const gchar *const keywords[] = {
     "as",       "else",     "or",        "not",          "while",
     "for",      "from",     "true_bool", "false_bool",   "break",
     "continue", "fn",       "call",      "of",           "with",
-    "ret",      "f32_eq",   "f64_eq",
+    "ret",      "f32_eq",   "f64_eq",    "aka_i32",      "except",
 };
+
+static const gchar AKA_SUFFIX[] = "_aka_i32";
+static const gchar LEGA_FILE[] = "lega.corela";
+static const gchar LEGA_LANGUAGE_PATH[] = "corela_lega/lega.corela";
 
 static const gchar SHIFT_PREFIX[] = "shift_";
 
@@ -501,6 +520,97 @@ static const Fn *find_fn(Interp *in, const gchar *name) {
   return NULL;
 }
 
+static CorelaVar *find_var(Interp *in, const gchar *name) {
+  CorelaVar *var = find_stack(in, name);
+  return var != NULL ? var : find_heap(in, name, NULL);
+}
+
+static Aka *find_aka(Interp *in, const gchar *name) {
+  for (guint i = 0; i < in->akas->len; i++) {
+    Aka *aka = g_ptr_array_index(in->akas, i);
+    if (g_str_equal(aka->name, name)) {
+      return aka;
+    }
+  }
+  return NULL;
+}
+
+static gboolean aka_has(const Aka *aka, gint64 value) {
+  if (aka->ranged && (value < aka->from || value >= aka->to)) {
+    return FALSE;
+  }
+  for (guint i = 0; i < aka->except->len; i++) {
+    if (g_array_index(aka->except, gint32, i) == value) {
+      return FALSE;
+    }
+  }
+  return TRUE;
+}
+
+static gchar *aka_describe(const Aka *aka) {
+  GString *s = g_string_new(NULL);
+  if (aka->ranged) {
+    g_string_append_printf(s, " from %d_i32 to %d_i32", aka->from, aka->to);
+  }
+  if (aka->except->len > 0) {
+    g_string_append(s, " except");
+  }
+  for (guint i = 0; i < aka->except->len; i++) {
+    g_string_append_printf(s, " %d_i32", g_array_index(aka->except, gint32, i));
+  }
+  return g_string_free(s, FALSE);
+}
+
+static gboolean aka_refusal(Interp *in, const gchar *fn_name, const Aka *aka,
+                            gint64 value) {
+  g_autofree gchar *values = aka_describe(aka);
+  return fail(in,
+              "'%s' needs %s, an i32%s, but is given %" G_GINT64_FORMAT "_i32",
+              fn_name, aka->name, values, value);
+}
+
+static gboolean has_aka_word(const gchar *name, gsize len) {
+  g_autofree gchar *part = g_strndup(name, len);
+  return g_str_equal(part, "aka") || g_str_has_prefix(part, "aka_") ||
+         g_str_has_suffix(part, "_aka") || strstr(part, "_aka_") != NULL;
+}
+
+static const gchar *aka_tail(const gchar *name) {
+  if (!g_str_has_suffix(name, AKA_SUFFIX)) {
+    return NULL;
+  }
+  for (gsize i = strlen(name) - strlen(AKA_SUFFIX); i-- > 1;) {
+    if (name[i] == '_') {
+      return name + i;
+    }
+  }
+  return NULL;
+}
+
+static gchar *aka_tail_name(const gchar *tail) {
+  return g_strndup(tail + 1, strlen(tail + 1) - strlen(AKA_SUFFIX));
+}
+
+static gboolean aka_reserved(Interp *in, const gchar *name) {
+  return fail(in,
+              "'%s': the word 'aka' is reserved for parameters of an aka_i32, "
+              "as in view_fov_aka_i32",
+              name);
+}
+
+static int aka_base_len(const CorelaVar *var) {
+  return (int)(strlen(var->name) - strlen(var->aka->name) - 1 -
+               strlen(AKA_SUFFIX));
+}
+
+static gboolean aka_unconverted(Interp *in, const CorelaVar *var) {
+  return fail(in,
+              "'%s' is %s, an aka_i32, which is converted before its other "
+              "uses, as in 'val %.*s to %s as i32'",
+              var->name, var->aka->name, aka_base_len(var), var->name,
+              var->name);
+}
+
 static gboolean is_literal(const gchar *joule) {
   return g_ascii_isdigit(joule[0]) || joule[0] == '-' || joule[0] == '"';
 }
@@ -640,6 +750,9 @@ static gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
     var = find_heap(in, joule, NULL);
   }
   if (var != NULL) {
+    if (var->aka != NULL) {
+      return aka_unconverted(in, var);
+    }
     *out = *value_of(var);
     return TRUE;
   }
@@ -651,6 +764,12 @@ static gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
                 "'%s' went out of scope at the 'do' on line %" G_GSIZE_FORMAT,
                 joule, GPOINTER_TO_SIZE(line));
   }
+  if (find_aka(in, joule) != NULL) {
+    return fail(in,
+                "'%s' is an aka_i32, which is only the type of a parameter, "
+                "as in value_%s_aka_i32",
+                joule, joule);
+  }
   if (is_keyword(joule)) {
     return fail(in, "expected a value, got the keyword '%s'", joule);
   }
@@ -659,6 +778,9 @@ static gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
                 "'%s' is a fn; take its value on a line of its own, as in "
                 "'val NAME to %s ...'",
                 joule, joule);
+  }
+  if (has_aka_word(joule, strlen(joule))) {
+    return aka_reserved(in, joule);
   }
   return fail(in, "'%s' is not declared", joule);
 }
@@ -1084,6 +1206,12 @@ static gboolean eval_expr(Interp *in, gchar **joules, gsize n,
   }
 
   if (g_str_equal(joules[1], "as")) {
+    CorelaVar *var = find_var(in, joules[0]);
+    if (var != NULL && var->aka != NULL && n >= 3 &&
+        g_str_equal(joules[2], "i32")) {
+      *out = *value_of(var);
+      return as_tail(in, joules + 3, n - 3, out);
+    }
     return eval_atom(in, joules[0], out) && as_tail(in, joules + 1, n - 1, out);
   }
 
@@ -1318,6 +1446,17 @@ static gboolean check_identifier(Interp *in, const gchar *name,
     return fail(in, "'%s': names starting with '%s' are reserved for shifts",
                 name, SHIFT_PREFIX);
   }
+  gsize len = strlen(name);
+  const gchar *tail = aka_tail(name);
+  if (g_str_equal(what, "parameter") && tail != NULL) {
+    g_autofree gchar *aka_name = aka_tail_name(tail);
+    if (find_aka(in, aka_name) != NULL) {
+      len = (gsize)(tail - name);
+    }
+  }
+  if (has_aka_word(name, len)) {
+    return aka_reserved(in, name);
+  }
   return TRUE;
 }
 
@@ -1327,6 +1466,9 @@ static gboolean check_new_name(Interp *in, const gchar *name) {
   }
   if (g_str_has_suffix(name, "_fn")) {
     return fail(in, "'%s': names ending in '_fn' are reserved for fns", name);
+  }
+  if (find_aka(in, name) != NULL) {
+    return fail(in, "'%s' is already an aka_i32", name);
   }
 
   CorelaVar *existing = find_stack(in, name);
@@ -1355,6 +1497,7 @@ static CorelaVar *push_var(Interp *in, const gchar *name, gsize line,
   var->mutable = mutable;
   var->declared_by = declared_by;
   var->target = NULL;
+  var->aka = NULL;
   g_hash_table_remove(in->body.out_of_scope_at, var->name);
   return var;
 }
@@ -1713,6 +1856,11 @@ static gboolean call_fn(Interp *in, const Call *c, CorelaValue *results) {
       values[p] = targets[p]->value;
       continue;
     }
+    CorelaVar *given = slot->aka != NULL ? find_var(in, c->args[p]) : NULL;
+    if (given != NULL && given->aka == slot->aka) {
+      values[p] = *value_of(given);
+      continue;
+    }
     if (!eval_atom(in, c->args[p], &values[p])) {
       return FALSE;
     }
@@ -1720,6 +1868,9 @@ static gboolean call_fn(Interp *in, const Call *c, CorelaValue *results) {
       return fail(in, "'%s' needs %s for %s, but '%s' is %s", fn->name,
                   type_name(slot->type), slot->name, c->args[p],
                   type_name(values[p].type));
+    }
+    if (slot->aka != NULL && !aka_has(slot->aka, values[p].i)) {
+      return aka_refusal(in, fn->name, slot->aka, values[p].i);
     }
   }
   if (in->trace) {
@@ -1744,6 +1895,7 @@ static gboolean call_fn(Interp *in, const Call *c, CorelaValue *results) {
     ok = param != NULL;
     if (ok) {
       param->target = targets[p];
+      param->aka = slot->aka;
     }
   }
   gsize end = 0;
@@ -1913,11 +2065,20 @@ static gboolean exec_assign(Interp *in, gchar **joules, gsize n) {
       CorelaValue gone;
       return eval_atom(in, name, &gone);
     }
+    if (has_aka_word(name, strlen(name))) {
+      return aka_reserved(in, name);
+    }
     return fail(in, "'%s' is not declared; declare it with 'var %s to VALUE'",
                 name, name);
   }
   if (n < 3 || !g_str_equal(joules[1], "to")) {
     return fail(in, "expected '%s to VALUE'", name);
+  }
+  if (var->aka != NULL) {
+    return fail(in,
+                "'%s' is a parameter and can't be changed, but a copy can, as "
+                "in 'var %.*s to %s as i32'",
+                name, aka_base_len(var), name, name);
   }
   if (!var->mutable) {
     if (g_str_equal(var->declared_by, "for")) {
@@ -2318,6 +2479,12 @@ static gboolean is_code(const gchar *line) {
 
 static gboolean fn_only_check(Interp *in, const gchar *head, gchar **joules,
                               gsize n) {
+  if (g_str_equal(head, "aka_i32")) {
+    return fail(in,
+                "'aka_i32' can't appear inside the '%s' block; an aka_i32 is "
+                "declared at the top level",
+                in->body.name);
+  }
   if (g_str_equal(head, "fn")) {
     return fail(in,
                 "'fn' can't appear inside the '%s' block; a fn is defined at "
@@ -2507,11 +2674,54 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
            !g_str_equal(underscore + 1, types[t].suffix)) {
       t++;
     }
-    if (underscore == NULL || underscore == name || t == G_N_ELEMENTS(types)) {
+    Aka *aka = NULL;
+    const gchar *tail = aka_tail(name);
+    const gchar *base_end = underscore;
+    if (tail != NULL) {
+      g_autofree gchar *aka_name = aka_tail_name(tail);
+      aka = find_aka(in, aka_name);
+      if (aka == NULL) {
+        return fail(in, "%s '%s' ends in _%s%s, but there is no aka_i32 %s",
+                    what, name, aka_name, AKA_SUFFIX, aka_name);
+      }
+      base_end = tail;
+    } else if (underscore != NULL && underscore != name &&
+               t == G_N_ELEMENTS(types)) {
+      aka = find_aka(in, underscore + 1);
+      if (aka != NULL && params) {
+        g_autofree gchar *base = g_strndup(name, (gsize)(underscore - name));
+        if (g_str_has_suffix(base, "_aka")) {
+          base[strlen(base) - strlen("_aka")] = '\0';
+        }
+        return fail(in,
+                    "%s '%s' ends in %s, an aka_i32, so it is written as "
+                    "'%s_%s%s'",
+                    what, name, aka->name, base, aka->name, AKA_SUFFIX);
+      }
+    }
+    if ((underscore == NULL || underscore == name ||
+         t == G_N_ELEMENTS(types)) &&
+        aka == NULL) {
       return fail(in,
                   "%s '%s' needs its type at the end, as in count_i32 (i32, "
                   "i64, u32, u64, f32, f64, bool, str or shift)",
                   what, name);
+    }
+    if (aka != NULL && !params) {
+      return fail(in,
+                  "ret value '%s' ends in %s, an aka_i32, which is only the "
+                  "type of a parameter; return an i32, as in '%.*s_i32'",
+                  name, aka->name, (int)(base_end - name), name);
+    }
+    if (aka != NULL && by != NULL) {
+      return fail(in,
+                  "parameter '%s' is %s, an aka_i32, which is passed as a "
+                  "copy, so it can't be %s",
+                  name, aka->name, by);
+    }
+    if (aka != NULL) {
+      aka->used = TRUE;
+      t = CORELA_TYPE_I32;
     }
     if (!check_identifier(in, name, what)) {
       return FALSE;
@@ -2520,7 +2730,7 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
     if (find_slot(slots, name, &index)) {
       return fail(in, "%s '%s' is listed twice", what, name);
     }
-    Slot slot = {.type = (CorelaType)t, .by = by};
+    Slot slot = {.type = (CorelaType)t, .by = by, .aka = aka};
     g_strlcpy(slot.name, name, sizeof slot.name);
     g_array_append_val(slots, slot);
   }
@@ -2532,6 +2742,376 @@ static void fn_free(gpointer p) {
   g_array_unref(fn->params);
   g_array_unref(fn->rets);
   g_free(fn);
+}
+
+static void aka_free(gpointer p) {
+  Aka *aka = p;
+  g_array_unref(aka->except);
+  g_free(aka);
+}
+
+static gboolean aka_value(Interp *in, const gchar *joule, gint32 *out) {
+  CorelaValue value;
+  if (!is_literal(joule) || joule[0] == '"') {
+    return fail(in,
+                "the values of an aka_i32 are i32 literals, so '%s' can't be "
+                "one",
+                joule);
+  }
+  if (!parse_literal(in, joule, &value)) {
+    return FALSE;
+  }
+  if (value.type != CORELA_TYPE_I32) {
+    return fail(in,
+                "the values of an aka_i32 are i32 literals, so '%s' can't be "
+                "one",
+                joule);
+  }
+  *out = (gint32)value.i;
+  return TRUE;
+}
+
+static gboolean aka_name_check(Interp *in, const gchar *name) {
+  for (gsize t = 0; t < G_N_ELEMENTS(types); t++) {
+    if (g_str_equal(name, types[t].suffix)) {
+      return fail(in, "'%s' is already a type", name);
+    }
+  }
+  if (strchr(name, '_') != NULL || g_str_equal(name, "fn")) {
+    return fail(in,
+                "the name of an aka_i32 is one word, as parameters end with "
+                "it, like view_fov_aka_i32 of fov, so it can't be '%s'",
+                name);
+  }
+  if (is_keyword(name)) {
+    return fail(in, "'%s' is a keyword and can't be the name of an aka_i32",
+                name);
+  }
+  if (!check_identifier(in, name, "aka_i32")) {
+    return FALSE;
+  }
+  const Aka *other = find_aka(in, name);
+  if (other != NULL) {
+    return fail(in, "aka_i32 '%s' already exists at line %" G_GSIZE_FORMAT,
+                name, other->line);
+  }
+  return TRUE;
+}
+
+static gboolean aka_check_edges(Interp *in, const Aka *aka) {
+  if (!aka->ranged || aka->except->len == 0) {
+    return TRUE;
+  }
+  gint64 first = aka->from;
+  while (first < aka->to && !aka_has(aka, first)) {
+    first++;
+  }
+  gint64 end = aka->to;
+  while (end > first && !aka_has(aka, end - 1)) {
+    end--;
+  }
+  if (first == aka->to) {
+    return fail(in, "%s has no values, as except has them all", aka->name);
+  }
+  if (first != aka->from || end != aka->to) {
+    return fail(in,
+                "except is for values inside the range, and this one is at "
+                "its edge, so write from %" G_GINT64_FORMAT
+                "_i32 to %" G_GINT64_FORMAT "_i32",
+                first, end);
+  }
+  return TRUE;
+}
+
+static gboolean parse_aka(Interp *in, gchar **joules, gsize n) {
+  static const gchar usage[] =
+      "expected 'aka_i32 NAME from FIRST to END [except VALUE ...]' or "
+      "'aka_i32 NAME except VALUE ...', as in 'aka_i32 fov from 1_i32 to "
+      "180_i32'";
+  if (n < 3) {
+    return fail(in, "%s", usage);
+  }
+  if (!aka_name_check(in, joules[1])) {
+    return FALSE;
+  }
+  Aka *aka = g_new0(Aka, 1);
+  g_strlcpy(aka->name, joules[1], sizeof aka->name);
+  aka->line = in->line;
+  aka->except = g_array_new(FALSE, FALSE, sizeof(gint32));
+  g_ptr_array_add(in->akas, aka);
+  gsize k = 2;
+  if (g_str_equal(joules[k], "from")) {
+    if (n < 6 || !g_str_equal(joules[4], "to")) {
+      return fail(in, "%s", usage);
+    }
+    if (!aka_value(in, joules[3], &aka->from) ||
+        !aka_value(in, joules[5], &aka->to)) {
+      return FALSE;
+    }
+    if (aka->from >= aka->to) {
+      return fail(in,
+                  "from %d_i32 to %d_i32 has no values, as from is inclusive "
+                  "and to is exclusive",
+                  aka->from, aka->to);
+    }
+    aka->ranged = TRUE;
+    k = 6;
+  }
+  if (k == n) {
+    return aka->ranged || fail(in, "%s", usage);
+  }
+  if (!g_str_equal(joules[k], "except") || k + 1 == n) {
+    return fail(in, "%s", usage);
+  }
+  for (gsize j = k + 1; j < n; j++) {
+    gint32 value;
+    if (!aka_value(in, joules[j], &value)) {
+      return FALSE;
+    }
+    if (aka->ranged && (value < aka->from || value >= aka->to)) {
+      return fail(in,
+                  "%d_i32 is not in from %d_i32 to %d_i32, so it needs no "
+                  "except",
+                  value, aka->from, aka->to);
+    }
+    if (aka->except->len > 0) {
+      gint32 before = g_array_index(aka->except, gint32, aka->except->len - 1);
+      if (value <= before) {
+        return fail(in,
+                    "the values of except are once each and increase, so "
+                    "%d_i32 can't follow %d_i32",
+                    value, before);
+      }
+    }
+    g_array_append_val(aka->except, value);
+  }
+  return aka_check_edges(in, aka);
+}
+
+static gboolean scan_akas(Interp *in) {
+  for (gsize i = 0; in->lines[i] != NULL; i++) {
+    in->line = i + 1;
+    if (!g_str_has_prefix(in->lines[i], "aka_i32")) {
+      continue;
+    }
+    g_autofree gchar *copy = g_strdup(in->lines[i]);
+    g_autoptr(GPtrArray) joule_list = g_ptr_array_new();
+    if (!split_joules(in, copy, joule_list)) {
+      return FALSE;
+    }
+    gchar **joules = (gchar **)joule_list->pdata;
+    if (g_str_equal(joules[0], "aka_i32") &&
+        !parse_aka(in, joules, joule_list->len)) {
+      return FALSE;
+    }
+  }
+  return TRUE;
+}
+
+static gboolean check_aka_literals(Interp *in) {
+  for (gsize i = 0; in->lines[i] != NULL; i++) {
+    in->line = i + 1;
+    if (!is_code(in->lines[i])) {
+      continue;
+    }
+    g_autofree gchar *copy = g_strdup(in->lines[i]);
+    g_autoptr(GPtrArray) joule_list = g_ptr_array_new();
+    if (!split_joules(in, copy, joule_list)) {
+      return FALSE;
+    }
+    gchar **joules = (gchar **)joule_list->pdata;
+    gsize n = joule_list->len;
+    if (g_str_equal(joules[0], "fn")) {
+      continue;
+    }
+    for (gsize k = 0; k + 1 < n; k++) {
+      const Fn *fn = find_fn(in, joules[k]);
+      if (fn == NULL || !g_str_equal(joules[k + 1], "of")) {
+        continue;
+      }
+      for (gsize j = k + 2, p = 0;
+           j < n && p < fn->params->len && !g_str_equal(joules[j], "with");
+           j++, p++) {
+        const Slot *slot = &g_array_index(fn->params, Slot, p);
+        CorelaValue value;
+        if (slot->aka == NULL || !is_literal(joules[j]) ||
+            joules[j][0] == '"') {
+          continue;
+        }
+        if (!parse_literal(in, joules[j], &value)) {
+          return FALSE;
+        }
+        if (value.type == CORELA_TYPE_I32 && !aka_has(slot->aka, value.i)) {
+          return aka_refusal(in, fn->name, slot->aka, value.i);
+        }
+      }
+    }
+  }
+  return TRUE;
+}
+
+static gboolean check_akas_used(Interp *in) {
+  for (guint i = 0; i < in->akas->len; i++) {
+    const Aka *aka = g_ptr_array_index(in->akas, i);
+    if (!aka->used) {
+      in->line = aka->line;
+      return fail(in, "'%s' is never the type of a parameter", aka->name);
+    }
+  }
+  return TRUE;
+}
+
+static gboolean lega_unknown(Interp *in, const gchar *joule,
+                             const gchar *word) {
+  return fail(in, "'%s' cannot be lega, as corela has no %s", joule, word);
+}
+
+static gboolean lega_read(Interp *in, const gchar *shown, const gchar *text,
+                          GHashTable *language, GHashTable *words) {
+  const gchar *saved_path = in->path;
+  in->path = shown;
+  g_auto(GStrv) lines = g_strsplit(text, "\n", -1);
+  gboolean ok = TRUE;
+  for (gsize i = 0; ok && lines[i] != NULL; i++) {
+    in->line = i + 1;
+    g_strstrip(lines[i]);
+    if (!is_code(lines[i])) {
+      continue;
+    }
+    g_autoptr(GPtrArray) joule_list = g_ptr_array_new();
+    if (!split_joules(in, lines[i], joule_list)) {
+      ok = FALSE;
+      break;
+    }
+    gchar **joules = (gchar **)joule_list->pdata;
+    if (!g_str_equal(joules[0], "lega")) {
+      ok = fail(in, "expected lega, as in 'lega di', got '%s'", joules[0]);
+    } else if (joule_list->len == 1) {
+      ok = fail(in, "expected a word after lega");
+    } else if (joule_list->len > 2) {
+      ok = fail(in, "lega takes one word per line, as in 'lega di'; got '%s'",
+                joules[2]);
+    } else if (language != NULL &&
+               !g_hash_table_contains(language, joules[1])) {
+      ok = lega_unknown(in, joules[1], joules[1]);
+    } else if (g_hash_table_contains(words, joules[1])) {
+      ok = fail(in, "'%s' is already lega", joules[1]);
+    } else {
+      g_hash_table_add(words, g_strdup(joules[1]));
+    }
+  }
+  in->path = saved_path;
+  return ok;
+}
+
+static gsize lega_needed(GHashTable *language, const gchar *joule, gchar *buf,
+                         gsize buf_size, const gchar **needed) {
+  if (joule[0] == '"') {
+    needed[0] = strrchr(joule, '"') + 1;
+    return needed[0][0] != '\0';
+  }
+  if (joule[0] == '-' || g_ascii_isdigit(joule[0])) {
+    needed[0] = strchr(joule, '_');
+    return needed[0] != NULL;
+  }
+  if (g_hash_table_contains(language, joule)) {
+    needed[0] = joule;
+    return 1;
+  }
+  for (gsize t = 0; t < G_N_ELEMENTS(types); t++) {
+    if (g_str_equal(joule, types[t].suffix)) {
+      g_snprintf(buf, buf_size, "_%s", joule);
+      needed[0] = buf;
+      return 1;
+    }
+  }
+  const gchar *prefix = NULL;
+  const gchar *suffix = NULL;
+  gsize len = strlen(joule);
+  GHashTableIter iter;
+  gpointer key;
+  g_hash_table_iter_init(&iter, language);
+  while (g_hash_table_iter_next(&iter, &key, NULL)) {
+    const gchar *word = key;
+    gsize word_len = strlen(word);
+    if (word_len >= len) {
+      continue;
+    }
+    if (word[word_len - 1] == '_' && g_str_has_prefix(joule, word)) {
+      prefix = word;
+    }
+    if (word[0] == '_' && g_str_has_suffix(joule, word) &&
+        (suffix == NULL || word_len > strlen(suffix))) {
+      suffix = word;
+    }
+  }
+  gsize count = 0;
+  if (prefix != NULL) {
+    needed[count++] = prefix;
+  }
+  if (suffix != NULL) {
+    needed[count++] = suffix;
+  }
+  return count;
+}
+
+static gboolean lega_check(Interp *in, GHashTable *language,
+                           GHashTable *words) {
+  for (gsize i = 0; in->lines[i] != NULL; i++) {
+    in->line = i + 1;
+    if (!is_code(in->lines[i])) {
+      continue;
+    }
+    g_autofree gchar *copy = g_strdup(in->lines[i]);
+    g_autoptr(GPtrArray) joule_list = g_ptr_array_new();
+    if (!split_joules(in, copy, joule_list)) {
+      return FALSE;
+    }
+    for (guint j = 0; j < joule_list->len; j++) {
+      const gchar *joule = g_ptr_array_index(joule_list, j);
+      gchar buf[CORELA_NAME_MAX];
+      const gchar *needed[2];
+      gsize count = lega_needed(language, joule, buf, sizeof buf, needed);
+      for (gsize k = 0; k < count; k++) {
+        if (g_hash_table_contains(words, needed[k])) {
+          continue;
+        }
+        if (!g_hash_table_contains(language, needed[k])) {
+          return lega_unknown(in, joule, needed[k]);
+        }
+        return fail(in, "'%s' is not lega, as %s has no 'lega %s'", joule,
+                    LEGA_FILE, needed[k]);
+      }
+    }
+  }
+  return TRUE;
+}
+
+static gboolean lega_step(Interp *in) {
+  g_autoptr(GHashTable) language =
+      g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+  g_autoptr(GHashTable) words =
+      g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+  if (!lega_read(in, LEGA_LANGUAGE_PATH, CORELA_LEGA_LANGUAGE, NULL,
+                 language)) {
+    return FALSE;
+  }
+  g_autofree gchar *dir = g_path_get_dirname(in->path);
+  g_autofree gchar *path = g_build_filename(dir, LEGA_FILE, NULL);
+  g_autofree gchar *text = NULL;
+  g_autoptr(GError) error = NULL;
+  if (!g_file_get_contents(path, &text, NULL, &error)) {
+    g_printerr(
+        "corela: %s: %s, and every corela application has a %s in its "
+        "directory\n",
+        path,
+        error->code == G_FILE_ERROR_NOENT ? "No such file or directory"
+                                          : error->message,
+        LEGA_FILE);
+    return FALSE;
+  }
+  return lega_read(in, path, text, language, words) &&
+         lega_check(in, language, words);
 }
 
 static Fn *parse_fn_header(Interp *in, gchar **joules, gsize n) {
@@ -2596,10 +3176,13 @@ static gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
     const gchar *head = joules[0];
     gboolean is_main =
         g_str_equal(head, "main") || g_str_equal(head, "gfx_main");
+    if (g_str_equal(head, "aka_i32")) {
+      continue;
+    }
     if (!is_main && !g_str_equal(head, "fn")) {
       return fail(in,
-                  "expected 'fn', 'main' or 'gfx_main' at the top level, got "
-                  "'%s'",
+                  "expected 'aka_i32', 'fn', 'main' or 'gfx_main' at the top "
+                  "level, got '%s'",
                   head);
     }
     if (is_main && n != 1) {
@@ -2669,6 +3252,7 @@ gboolean corela_run(const gchar *path, const gchar *source,
   g_autofree CorelaVar *stack = g_new0(CorelaVar, CORELA_STACK_SLOTS);
   g_autoptr(GPtrArray) heap = g_ptr_array_new_with_free_func(g_free);
   g_autoptr(GPtrArray) fns = g_ptr_array_new_with_free_func(fn_free);
+  g_autoptr(GPtrArray) akas = g_ptr_array_new_with_free_func(aka_free);
   g_autoptr(GStringChunk) strings = g_string_chunk_new(256);
   g_auto(GStrv) lines = g_strsplit(source, "\n", -1);
   for (gsize i = 0; lines[i] != NULL; i++) {
@@ -2685,10 +3269,13 @@ gboolean corela_run(const gchar *path, const gchar *source,
       .heap = heap,
       .strings = strings,
       .fns = fns,
+      .akas = akas,
   };
 
   gsize main_di = 0, main_line = 0, end = 0;
-  if (!scan_program(&in, &main_di, &main_line)) {
+  if (!lega_step(&in) || !scan_akas(&in) ||
+      !scan_program(&in, &main_di, &main_line) || !check_akas_used(&in) ||
+      !check_aka_literals(&in)) {
     return FALSE;
   }
   body_open(&in, result->gfx_main ? "gfx_main" : "main", NULL, FRAME_MAIN,

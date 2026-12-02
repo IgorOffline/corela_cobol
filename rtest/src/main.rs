@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 const TIMEOUT: Duration = Duration::from_secs(5);
 const SUITES: [&str; 3] = ["test/silver", "test/gold", "test/platinum"];
 const EXTENSION: &str = "corela";
+const LEGA_FILE: &str = "lega.corela";
 
 struct Case {
     path: PathBuf,
@@ -102,7 +103,8 @@ fn find_cases(root: &Path, suite: &str) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
     for entry in entries {
         let path = entry.map_err(|e| format!("{suite}: {e}"))?.path();
-        if path.extension().is_some_and(|ext| ext == EXTENSION) {
+        let is_lega = path.file_name().is_some_and(|name| name == LEGA_FILE);
+        if path.extension().is_some_and(|ext| ext == EXTENSION) && !is_lega {
             paths.push(path);
         }
     }
