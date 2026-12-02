@@ -36,10 +36,10 @@ do
 // Each element is the square of its index
 fn squares_fn set_var squares_u64_ara
 di
-  for i from 0_u32 to ara_len squares_u64_ara
+  for square with i in squares_u64_ara
   di
     val n to i as u64
-    i_squares_u64_ara to math_multiply n n
+    square to math_multiply n n
   do
 do
 

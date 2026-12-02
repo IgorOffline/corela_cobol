@@ -53,12 +53,15 @@ lega ret
 
 // statements
 lega assert
+lega break
 lega call
+lega continue
 lega else
 lega expect
 lega for
 lega from
 lega if
+lega in
 lega of
 lega return
 lega set_val
@@ -68,6 +71,7 @@ lega to
 lega val
 lega var
 lega while
+lega with
 
 // conditions
 lega and

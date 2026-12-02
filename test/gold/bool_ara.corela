@@ -8,9 +8,9 @@
 // A fn changes a bool_ara that the caller passes as a set_var parameter
 fn fill_fn set_var flags_bool_ara value_bool
 di
-  for i from 0_u32 to ara_len flags_bool_ara
+  for flag in flags_bool_ara
   di
-    i_flags_bool_ara to value_bool
+    flag to value_bool
   do
 do
 
