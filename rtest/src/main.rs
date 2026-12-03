@@ -9,6 +9,8 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 const SUITES: [&str; 3] = ["test/silver", "test/gold", "test/platinum"];
 const EXTENSION: &str = "corela";
 const LEGA_FILE: &str = "lega.corela";
+// How many folders deep a suite's programs can be
+const MAX_DEPTH: usize = 4;
 
 struct Case {
     path: PathBuf,
@@ -89,7 +91,9 @@ fn load_case(root: &Path, path: PathBuf) -> Result<Case, String> {
         .display()
         .to_string();
     let source = fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))?;
-    let expect_window = first_joules(&source).any(|a| a == "gfx_main");
+    // A program with an expect_fail ends at its failure, before any window
+    let expect_window = first_joules(&source).any(|a| a == "gfx_main")
+        && !first_joules(&source).any(|a| a == "expect_fail");
     Ok(Case {
         path,
         name,
@@ -116,26 +120,53 @@ fn read_names(text: &str) -> Vec<String> {
     names
 }
 
-fn find_cases(root: &Path, suite: &str) -> Result<Vec<PathBuf>, String> {
-    let dir = root.join(suite);
-    let entries = fs::read_dir(&dir).map_err(|e| format!("{suite}: {e}"))?;
-    let mut paths = Vec::new();
+// The programs of dir and of its folders, down to MAX_DEPTH folders below
+// the suite; each folder has its own lega.corela
+fn find_programs(
+    root: &Path,
+    dir: &Path,
+    depth: usize,
+    paths: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    let shown = |path: &Path| {
+        path.strip_prefix(root)
+            .unwrap_or(path)
+            .display()
+            .to_string()
+    };
+    let entries = fs::read_dir(dir).map_err(|e| format!("{}: {e}", shown(dir)))?;
     for entry in entries {
-        let path = entry.map_err(|e| format!("{suite}: {e}"))?.path();
+        let path = entry.map_err(|e| format!("{}: {e}", shown(dir)))?.path();
+        if path.is_dir() {
+            if depth == MAX_DEPTH {
+                return Err(format!(
+                    "{}: a suite's folders go {MAX_DEPTH} deep at most",
+                    shown(&path)
+                ));
+            }
+            find_programs(root, &path, depth + 1, paths)?;
+            continue;
+        }
         let is_lega = path.file_name().is_some_and(|name| name == LEGA_FILE);
         if path.extension().is_some_and(|ext| ext == EXTENSION) && !is_lega {
             paths.push(path);
         }
     }
+    Ok(())
+}
+
+fn find_cases(root: &Path, suite: &str) -> Result<Vec<PathBuf>, String> {
+    let mut paths = Vec::new();
+    find_programs(root, &root.join(suite), 0, &mut paths)?;
+    // A file another program reads is part of that program, not a program;
+    // corela reads it from the folder of the program
     let mut read = Vec::new();
     for path in &paths {
         let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        read.extend(read_names(&text));
+        let dir = path.parent().unwrap_or(root);
+        read.extend(read_names(&text).iter().map(|name| dir.join(name)));
     }
-    paths.retain(|path| {
-        path.file_name()
-            .is_none_or(|name| !read.iter().any(|read| name == read.as_str()))
-    });
+    paths.retain(|path| !read.contains(path));
     paths.sort();
     Ok(paths)
 }

@@ -173,16 +173,21 @@ static gboolean aka_value(Interp *in, const gchar *joule, gint32 *out) {
 }
 
 static gboolean aka_name_check(Interp *in, const gchar *name) {
+  gboolean une = g_str_has_prefix(name, UNE_PREFIX);
+  const gchar *word = une ? name + strlen(UNE_PREFIX) : name;
   for (gsize t = 0; t < G_N_ELEMENTS(types); t++) {
-    if (g_str_equal(name, types[t].suffix)) {
-      return fail(in, "'%s' is already a type", name);
+    if (g_str_equal(word, types[t].suffix)) {
+      return une ? fail(in, "'%s' ends in %s, which is already a type", name,
+                        word)
+                 : fail(in, "'%s' is already a type", name);
     }
   }
-  if (strchr(name, '_') != NULL || g_str_equal(name, "fn")) {
+  if (*word == '\0' || strchr(word, '_') != NULL || g_str_equal(word, "fn")) {
     return fail(in,
-                "the name of an aka_i32 is one word, as parameters end with "
-                "it, like view_fov_aka_i32 of fov, so it can't be '%s'",
-                name);
+                "the name of an aka_i32 is one word, or one word after %s, as "
+                "parameters end with it, like view_fov_aka_i32 of fov, so it "
+                "can't be '%s'",
+                UNE_PREFIX, name);
   }
   if (is_keyword(name)) {
     return fail(in, "'%s' is a keyword and can't be the name of an aka_i32",
@@ -378,9 +383,12 @@ gboolean check_aka_literals(Interp *in) {
 gboolean check_akas_used(Interp *in) {
   for (guint i = 0; i < in->akas->len; i++) {
     const Aka *aka = g_ptr_array_index(in->akas, i);
-    if (!aka->used) {
+    if (!aka->used && !g_str_has_prefix(aka->name, UNE_PREFIX)) {
       in->line = aka->line;
-      return fail(in, "'%s' is never the type of a parameter", aka->name);
+      return fail(in,
+                  "'%s' is never the type of a parameter; a name that starts "
+                  "with %s can go unused, as in %s%s",
+                  aka->name, UNE_PREFIX, UNE_PREFIX, aka->name);
     }
   }
   return TRUE;
@@ -519,6 +527,92 @@ static gboolean lega_check(Interp *in, GHashTable *language,
   return TRUE;
 }
 
+// An expect_fail is the first line of code of a program, so it is read
+// before anything else, and every failure after it is compared to it
+gboolean read_expect(Interp *in, const gchar *source) {
+  static const gchar usage[] =
+      "expected 'expect_fail LINE_u32 TEXT_str', as in 'expect_fail 7_u32 "
+      "\"is never read\"_str'";
+  g_auto(GStrv) lines = g_strsplit(source, "\n", -1);
+  gsize i = 0;
+  while (lines[i] != NULL && !is_code(g_strstrip(lines[i]))) {
+    i++;
+  }
+  if (lines[i] == NULL) {
+    return TRUE;
+  }
+  in->line = i + 1;
+  g_autoptr(GPtrArray) joule_list = g_ptr_array_new();
+  if (!split_joules(in, lines[i], joule_list)) {
+    return FALSE;
+  }
+  gchar **joules = (gchar **)joule_list->pdata;
+  gsize n = joule_list->len;
+  if (!g_str_equal(joules[0], "expect_fail")) {
+    return TRUE;
+  }
+  // Only literals: no variable exists yet to look up
+  if (n != 3 || !g_ascii_isdigit(joules[1][0]) || joules[2][0] != '"') {
+    return fail(in, "%s", usage);
+  }
+  CorelaValue line, text;
+  if (!eval_atom(in, joules[1], &line) || !eval_atom(in, joules[2], &text)) {
+    return FALSE;
+  }
+  if (line.type != CORELA_TYPE_U32 || text.type != CORELA_TYPE_STR) {
+    return fail(in, "%s", usage);
+  }
+  if (line.u == 0 || *text.s == '\0') {
+    return fail(in,
+                "expect_fail needs a line from 1_u32 and some of the text of "
+                "the failure");
+  }
+  in->expect_at = in->line;
+  in->expect_line = line.u;
+  in->expect_text = g_strdup(text.s);
+  return TRUE;
+}
+
+// With an expect_fail, the program passes when its first failure is on the
+// line it names, with its text in the message: the expect_fail counts as an
+// assert that passed, and a failed assert it expects doesn't count
+gboolean expect_end(Interp *in, gboolean ok) {
+  if (in->expect_text == NULL) {
+    return ok;
+  }
+  g_autofree gchar *text = g_steal_pointer(&in->expect_text);
+  g_autofree gchar *path = g_steal_pointer(&in->failure_path);
+  g_autofree gchar *msg = g_steal_pointer(&in->failure_msg);
+  CorelaResult *result = in->result;
+  if (msg == NULL) {
+    if (ok) {
+      g_printerr("corela: %s:%" G_GSIZE_FORMAT
+                 ": expect_fail wants a failure on line %" G_GSIZE_FORMAT
+                 " with \"%s\", but the program ran to its end\n",
+                 in->path, in->expect_at, in->expect_line, text);
+    }
+    return FALSE;
+  }
+  if (!g_str_equal(path, in->path) || in->failure_line != in->expect_line ||
+      strstr(msg, text) == NULL) {
+    g_printerr("corela: %s:%" G_GSIZE_FORMAT
+               ": expect_fail wants a failure on line %" G_GSIZE_FORMAT
+               " with \"%s\", got %s:%" G_GSIZE_FORMAT ": %s\n",
+               in->path, in->expect_at, in->expect_line, text, path,
+               in->failure_line, msg);
+    return FALSE;
+  }
+  if (in->trace) {
+    g_printerr("trace: expect_fail %s:%" G_GSIZE_FORMAT ": %s\n", path,
+               in->failure_line, msg);
+  }
+  result->asserts_total++;
+  result->asserts_passed++;
+  result->gfx_main = FALSE;
+  result->exit_failure = FALSE;
+  return TRUE;
+}
+
 gboolean lega_step(Interp *in) {
   g_autoptr(GHashTable) language =
       g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
@@ -617,6 +711,19 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
         g_str_equal(head, "main") || g_str_equal(head, "gfx_main");
     if (g_str_equal(head, "aka_i32") || is_reader(head)) {
       continue;
+    }
+    if (g_str_equal(head, "expect_fail")) {
+      if (in->line == in->expect_at && !pub) {
+        continue;
+      }
+      if (scope_at(in, in->line) != 0 || source_at(in, in->line)->first != 0) {
+        return fail(in,
+                    "expect_fail is in the program, not in a file it reads");
+      }
+      return fail(in,
+                  "expect_fail is the first line of code of a program, and "
+                  "there is only one, as in 'expect_fail 7_u32 \"is never "
+                  "read\"_str'");
     }
     if (!is_main && !g_str_equal(head, "fn")) {
       return fail(in,

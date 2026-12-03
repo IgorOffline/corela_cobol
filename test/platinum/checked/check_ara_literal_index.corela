@@ -1,0 +1,15 @@
+// check_ara_literal_index.corela
+
+expect_fail 12_u32 "index 4_u32 is out of bounds for 'flags', whose max_len is 4_u32"_str
+
+// A literal index past a literal max_len is found before the program runs,
+// even in a block that never runs
+main
+di
+  set_var flags to bool_ara max_len 4_u32
+  if false_bool
+  di
+    4_flags to true_bool
+  do
+  assert 0_flags expect none_bool
+do

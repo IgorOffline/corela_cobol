@@ -1,5 +1,5 @@
 /* Hand-written config.h for GLib 2.91.0 on x86_64 Linux/glibc, clang.
- * Stands in for the config.h that meson would generate. */
+ * Stands in for the config.h that meson would generate */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE 1
 #endif

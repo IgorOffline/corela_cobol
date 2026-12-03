@@ -1,0 +1,62 @@
+// lega.corela
+//
+// Only what the programs of this directory use
+
+// suffixes of types
+lega _i32
+lega _i64
+lega _u32
+lega _u64
+lega _f32
+lega _f64
+
+// values
+lega exit_failure
+lega exit_success
+
+// sections
+lega main
+
+// blocks
+lega di
+lega do
+
+// statements
+lega assert
+lega expect
+lega if
+lega return
+lega set_val
+lega then
+lega to
+lega val
+
+// conditions
+lega and
+lega eq_6
+
+// math
+lega math_abs
+lega math_acos
+lega math_add
+lega math_asin
+lega math_atan2
+lega math_ceil
+lega math_cos
+lega math_divide
+lega math_exp
+lega math_expm1
+lega math_floor
+lega math_hypot
+lega math_log
+lega math_log10
+lega math_log1p
+lega math_max
+lega math_min
+lega math_multiply
+lega math_pow
+lega math_round
+lega math_sin
+lega math_sqrt
+lega math_subtract
+lega math_tan

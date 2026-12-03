@@ -1,0 +1,28 @@
+// lega.corela
+//
+// Only what the programs of this directory use
+
+// suffixes of types
+lega _i32
+
+// sections
+lega main
+
+// blocks
+lega di
+lega do
+
+// statements
+lega assert
+lega expect
+lega set_val
+lega then
+lega to
+lega val
+
+// math
+lega math_add
+lega math_divide
+lega math_mod
+lega math_multiply
+lega math_subtract

@@ -1,0 +1,12 @@
+// check_while_false.corela
+
+expect_fail 10_u32 "'y' is not declared"_str
+
+// A while whose condition is never true is still checked
+main
+di
+  while false_bool
+  di
+    assert y expect 1_i32
+  do
+do

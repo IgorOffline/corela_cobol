@@ -1,0 +1,18 @@
+// fn_assert.corela
+
+// An assert can be in a fn. If it fails, the program stops: each block that
+// is still running frees its set_val and set_var values on the way out,
+// newest first, and main reports the asserts so far
+fn halve_fn n_u32 ret half_u32
+di
+  set_val half to math_divide n_u32 2_u32
+  // Only an even number halves exactly
+  assert math_multiply half 2_u32 expect n_u32
+  return half
+do
+
+main
+di
+  val half to halve_fn of 10_u32
+  assert half expect 5_u32
+do

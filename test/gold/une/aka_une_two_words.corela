@@ -1,0 +1,11 @@
+// aka_une_two_words.corela
+
+expect_fail 6_u32 "one word after une_"_str
+
+// une_ is the only word that goes before the one word of an aka_i32
+aka_i32 une_wide_fov from 1_i32 to 180_i32
+
+main
+di
+  pass
+do

@@ -1,0 +1,14 @@
+// check_out_of_scope.corela
+
+expect_fail 13_u32 "'x' went out of scope"_str
+
+// A name is gone after the 'do' of its block
+main
+di
+  if false_bool
+  di
+    val x to 1_i32
+    assert x expect 1_i32
+  do
+  assert x expect 1_i32
+do

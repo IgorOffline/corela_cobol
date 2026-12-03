@@ -1,0 +1,21 @@
+// no_return_after_break.corela
+
+expect_fail 17_u32 "'f_fn' can reach its 'do' without returning r_i32"_str
+
+// break leaves the loop, not the fn, so the fn still needs its return
+fn f_fn ret r_i32
+di
+  for i from 0_i32 to 3_i32
+  di
+    if i eq 1_i32
+    di
+      break
+    do
+  do
+  // break leaves the loop, not the fn
+  pass
+do
+main
+di
+  assert f_fn expect 1_i32
+do

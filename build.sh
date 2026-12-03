@@ -1,7 +1,7 @@
 #!/bin/sh
 # SANITIZE=1 ./build.sh builds corela with AddressSanitizer + UndefinedBehavior-
 # Sanitizer (-O1 -g, stops at the first error). GLib itself stays uninstrumented,
-# but its mallocs still go through ASan, so leaks and bad frees are caught.
+# but its mallocs still go through ASan, so leaks and bad frees are caught
 set -e
 cd "$(dirname "$0")"
 G=../glib-2.91.0

@@ -1,0 +1,59 @@
+// control_flow.corela
+
+main
+di
+  // The primes below 50, and the sum of their squares
+  var primes to 0_i32
+  var sum to 0_i64
+  for candidate from 2_i32 to 50_i32
+  di
+    var divisor to 2_i32
+    var prime to shift_0
+    while math_multiply divisor divisor le candidate
+      and prime shift_has shift_0
+    di
+      if math_mod candidate divisor eq 0_i32
+      di
+        prime to shift_1
+      do
+      divisor to math_add divisor 1_i32
+    do
+    if prime eq shift_0
+    di
+      primes to math_add primes 1_i32
+      val square to candidate as i64
+        then math_pow 2_i64
+      sum to math_add sum square
+    do
+  do
+  assert primes expect 15_i32
+  assert sum expect 10466_i64
+  // A FizzBuzz-like count from 1 to 30
+  var fizz to 0_i32
+  var buzz to 0_i32
+  var fizz_buzz to 0_i32
+  var other to 0_i32
+  for n from 1_i32 to 31_i32
+  di
+    if math_mod n 15_i32 eq 0_i32
+    di
+      fizz_buzz to math_add fizz_buzz 1_i32
+    do
+    else if math_mod n 3_i32 eq 0_i32
+    di
+      fizz to math_add fizz 1_i32
+    do
+    else if math_mod n 5_i32 eq 0_i32
+    di
+      buzz to math_add buzz 1_i32
+    do
+    else
+    di
+      other to math_add other 1_i32
+    do
+  do
+  assert fizz_buzz expect 2_i32
+  assert fizz expect 8_i32
+  assert buzz expect 4_i32
+  assert other expect 16_i32
+do

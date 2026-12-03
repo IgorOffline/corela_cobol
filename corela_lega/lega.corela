@@ -28,6 +28,9 @@ lega _fn
 // prefix of shifts, shift_0 to shift_31
 lega shift_
 
+// prefix of names that can go unread or uncalled
+lega une_
+
 // values
 lega exit_failure
 lega exit_success
@@ -61,6 +64,9 @@ lega ret
 lega io_raw_import
 lega mod
 lega pub
+
+// tests
+lega expect_fail
 
 // statements
 lega assert

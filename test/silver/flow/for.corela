@@ -1,0 +1,38 @@
+// for.corela
+
+main
+di
+  var total to 0_i32
+  for index from 0_i32 to 4_i32
+  di
+    total to math_add total index
+  do
+  assert total expect 6_i32
+  // From is inclusive and to is exclusive, so this runs no time
+  for une_never from 5_i32 to 5_i32
+  di
+    return exit_failure
+  do
+  // To is read once, before the first time
+  var limit to 3_u64
+  var count to 0_u64
+  for step from 0_u64 to limit
+  di
+    count to math_add count step
+    limit to math_add limit 1_u64
+  do
+  assert count expect 3_u64
+  assert limit expect 6_u64
+  // The counter is a new name each time the loop starts
+  for index from 2_i32 to 3_i32
+  di
+    total to math_add total index
+  do
+  assert total expect 8_i32
+  var last to 0_u32
+  for top from 4294967293_u32 to 4294967295_u32
+  di
+    last to top
+  do
+  assert last expect 4294967294_u32
+do

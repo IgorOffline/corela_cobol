@@ -1,0 +1,67 @@
+// lega.corela
+//
+// Only what the programs of this directory use
+
+// suffixes of types
+lega _i32
+lega _i64
+lega _u32
+lega _f64
+lega _str
+
+// suffix of fns
+lega _fn
+
+// prefix of names that can go unread or uncalled, as une_index
+lega une_
+
+// values
+lega false_bool
+lega none_bool
+lega true_bool
+
+// sections
+lega main
+
+// blocks
+lega di
+lega do
+
+// items
+lega fn
+lega ret
+
+// tests: a program that passes by failing, as expect_fail 7_u32 "is never read"_str
+lega expect_fail
+
+// statements
+lega assert
+lega call
+lega else
+lega expect
+lega for
+lega from
+lega if
+lega of
+lega pass
+lega return
+lega set_var
+lega to
+lega val
+lega var
+lega while
+
+// conditions
+lega and
+lega gt
+lega or
+
+// operations
+lega as
+
+// math
+lega math_add
+
+// arrays, as set_var flags to bool_ara max_len 8_u32
+lega bool_ara
+lega max_len
