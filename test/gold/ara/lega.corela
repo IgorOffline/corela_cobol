@@ -10,6 +10,7 @@ lega _u64
 lega _f32
 lega _f64
 lega _bool
+lega _str
 lega _optional_u64
 
 // suffix of fns
@@ -36,6 +37,9 @@ lega do
 // items
 lega fn
 lega ret
+
+// tests: a program that passes by failing
+lega expect_fail
 
 // statements
 lega assert

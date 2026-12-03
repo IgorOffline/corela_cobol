@@ -1,0 +1,10 @@
+// mono_unchanged.corela
+
+expect_fail 8_u32 "which programs read and don't change"_str
+
+// A value of mono.ini is read, never changed
+main
+di
+  mono_player_lives to 9_i32
+  assert mono_player_lives expect 9_i32
+do

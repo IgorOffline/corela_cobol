@@ -19,6 +19,13 @@ struct Case {
 }
 
 const REPORT_START: &str = "Corela COBOL - ";
+// corela has a window on Linux, and none on Windows for now
+const HAS_WINDOW: bool = cfg!(target_os = "linux");
+const BINARY: &str = if cfg!(windows) {
+    "corela.exe"
+} else {
+    "corela"
+};
 
 struct Run {
     stdout: String,
@@ -172,28 +179,30 @@ fn find_cases(root: &Path, suite: &str) -> Result<Vec<PathBuf>, String> {
 }
 
 fn build(root: &Path) -> Result<(), String> {
-    let out = Command::new("./build.sh")
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
+    let out = Command::new(cargo)
+        .args(["run", "-q", "--manifest-path", "rbuild/Cargo.toml"])
         .current_dir(root)
         .output()
-        .map_err(|e| format!("could not run build.sh: {e}"))?;
+        .map_err(|e| format!("could not run rbuild: {e}"))?;
     if out.status.success() {
         Ok(())
     } else {
         Err(format!(
-            "build.sh failed:\n{}",
+            "rbuild failed:\n{}",
             String::from_utf8_lossy(&out.stderr)
         ))
     }
 }
 
 fn run_corela(root: &Path, case: &Case) -> Result<Run, String> {
-    let mut child = Command::new("./corela")
+    let mut child = Command::new(root.join(BINARY))
         .arg(&case.path)
         .current_dir(root)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("could not run ./corela: {e}"))?;
+        .map_err(|e| format!("could not run {BINARY}: {e}"))?;
 
     let start = Instant::now();
     let (still_running, exited_ok) = loop {
@@ -205,7 +214,7 @@ fn run_corela(root: &Path, case: &Case) -> Result<Run, String> {
                 break (true, false);
             }
             Ok(None) => sleep(Duration::from_millis(50)),
-            Err(e) => return Err(format!("waiting for ./corela: {e}")),
+            Err(e) => return Err(format!("waiting for {BINARY}: {e}")),
         }
     };
 
@@ -213,6 +222,8 @@ fn run_corela(root: &Path, case: &Case) -> Result<Run, String> {
     if let Some(mut pipe) = child.stdout.take() {
         let _ = pipe.read_to_string(&mut stdout);
     }
+    // Windows writes each \n of stdout as \r\n
+    let stdout = stdout.replace("\r\n", "\n");
     Ok(Run {
         stdout,
         still_running,
@@ -244,15 +255,25 @@ fn main() {
     let mut all_passed = built;
     let mut counts = Vec::new();
     for paths in suites {
-        let expected = paths.len();
+        let mut expected = paths.len();
         let mut actual = 0;
         if built {
             for path in paths {
-                let result = load_case(&root, path).and_then(|case| {
-                    run_corela(&root, &case)
-                        .and_then(|run| check(&case, &run))
-                        .map_err(|e| format!("{}: {e}", case.name))
-                });
+                let case = match load_case(&root, path) {
+                    Ok(case) => case,
+                    Err(e) => {
+                        eprintln!("FAIL {e}");
+                        continue;
+                    }
+                };
+                if case.expect_window && !HAS_WINDOW {
+                    eprintln!("SKIP {}: corela has no window here", case.name);
+                    expected -= 1;
+                    continue;
+                }
+                let result = run_corela(&root, &case)
+                    .and_then(|run| check(&case, &run))
+                    .map_err(|e| format!("{}: {e}", case.name));
                 match result {
                     Ok(()) => actual += 1,
                     Err(e) => eprintln!("FAIL {e}"),

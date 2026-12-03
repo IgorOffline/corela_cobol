@@ -42,7 +42,9 @@ void report_failure(Interp *in, const gchar *msg) {
   const gchar *path;
   gsize line;
   place_now(in, &path, &line);
-  if (in->expect_text == NULL) {
+  if (in->expect_text == NULL && line == 0) {
+    g_printerr("corela: %s: %s\n", path, msg);
+  } else if (in->expect_text == NULL) {
     g_printerr("corela: %s:%" G_GSIZE_FORMAT ": %s\n", path, line, msg);
   } else if (in->failure_msg == NULL) {
     in->failure_path = g_strdup(path);
@@ -72,10 +74,26 @@ gboolean is_real(CorelaType type) { return types[type].kind == KIND_REAL; }
 // call gives back, or a parameter, which no call has given yet
 CorelaValue blank_value(CorelaType type) {
   CorelaValue v = {.type = type};
-  if (type == CORELA_TYPE_STR) {
+  if (types[type].kind == KIND_STR) {
     v.s = "";
   }
   return v;
+}
+
+// The type a name ends in, the longest that fits, as hex_str of tint_hex_str
+// and not str; FALSE when it ends in none
+gboolean type_suffix(const gchar *name, CorelaType *out) {
+  gsize len = strlen(name);
+  gsize best = 0;
+  for (guint t = 0; t < G_N_ELEMENTS(types); t++) {
+    gsize s = strlen(types[t].suffix);
+    if (s > best && len > s + 1 && name[len - s - 1] == '_' &&
+        g_str_has_suffix(name, types[t].suffix)) {
+      best = s;
+      *out = (CorelaType)t;
+    }
+  }
+  return best > 0;
 }
 
 static gboolean number_type(const gchar *suffix, CorelaType *out) {
@@ -107,6 +125,8 @@ static void int_range(CorelaType type, Wide *min, Wide *max) {
     case CORELA_TYPE_SHIFT:
     case CORELA_TYPE_BOOL:
     case CORELA_TYPE_STR:
+    case CORELA_TYPE_HEX:
+    case CORELA_TYPE_HEX8:
     case CORELA_TYPE_OPTIONAL_BOOL:
     case CORELA_TYPE_OPTIONAL_I32:
     case CORELA_TYPE_OPTIONAL_I64:
@@ -200,7 +220,7 @@ gchar *value_to_string(const CorelaValue *v) {
     case KIND_BOOL:
       return g_strdup(v->b ? "true_bool" : "false_bool");
     case KIND_STR:
-      return g_strdup_printf("\"%s\"_str", v->s);
+      return g_strdup_printf("\"%s\"_%s", v->s, types[v->type].suffix);
     case KIND_OPTIONAL: {
       CorelaType inner = inner_of(v->type);
       if (!v->some) {
@@ -547,12 +567,20 @@ gint element_of(Interp *in, const gchar *joule, CorelaVar **out, guint *index) {
   g_autofree gchar *prefix =
       g_strndup(joule, strlen(joule) - strlen(named->name) - 1);
   guint64 at;
-  if (all_digits(prefix)) {
-    if (!g_ascii_string_to_unsigned(prefix, 10, 0, G_MAXUINT32, &at, NULL)) {
+  gboolean literal = is_index(prefix);
+  if (literal) {
+    g_autofree gchar *number = ungrouped(prefix);
+    if (!g_ascii_string_to_unsigned(number, 10, 0, G_MAXUINT32, &at, NULL)) {
       fail(in, "index %s of '%s' is outside the u32 range", prefix,
            named->name);
       return -1;
     }
+  } else if (g_ascii_isdigit(prefix[0])) {
+    fail(in,
+         "index %s of '%s': an _ in a number goes alone between two digits, "
+         "as in 1_000_%s",
+         prefix, named->name, named->name);
+    return -1;
   } else {
     if (find_var(in, prefix) == NULL) {
       fail(in,
@@ -575,7 +603,7 @@ gint element_of(Interp *in, const gchar *joule, CorelaVar **out, guint *index) {
   }
   // The check pass knows the max_len of an ara declared with a literal one,
   // and 0 is its max_len when it doesn't, as no ara has 0
-  gboolean known = !in->checking || (all_digits(prefix) && ara->max_len > 0);
+  gboolean known = !in->checking || (literal && ara->max_len > 0);
   if (known && at >= ara->max_len) {
     fail(in,
          "index %" G_GUINT64_FORMAT
@@ -598,6 +626,46 @@ static CorelaValue element_value(CorelaVar *ara, guint index) {
 
 gboolean is_literal(const gchar *joule) {
   return g_ascii_isdigit(joule[0]) || joule[0] == '-' || joule[0] == '"';
+}
+
+// Where a number ends, at the _ of its type or of the ara it indexes, as in
+// 1_000_i32 and 1_000_flags: an _ inside a number has a digit after it
+const gchar *number_end(const gchar *joule) {
+  const gchar *p = joule + (joule[0] == '-');
+  while (*p != '\0') {
+    const gchar *q = p;
+    while (*q == '_') {
+      q++;
+    }
+    if (!g_ascii_isdigit(*p) && *p != 'd' && !(q > p && g_ascii_isdigit(*q))) {
+      break;
+    }
+    p = q > p ? q : p + 1;
+  }
+  return p;
+}
+
+// The number without the _ that groups its digits, as 1000000 of 1_000_000,
+// or NULL when an _ isn't alone between two digits
+gchar *ungrouped(const gchar *number) {
+  GString *out = g_string_new(NULL);
+  for (const gchar *p = number; *p != '\0'; p++) {
+    if (*p != '_') {
+      g_string_append_c(out, *p);
+      continue;
+    }
+    if (p == number || !g_ascii_isdigit(p[-1]) || !g_ascii_isdigit(p[1])) {
+      g_string_free(out, TRUE);
+      return NULL;
+    }
+  }
+  return g_string_free(out, FALSE);
+}
+
+// A literal index, as 3 of 3_flags or 1_000 of 1_000_flags
+gboolean is_index(const gchar *s) {
+  g_autofree gchar *number = ungrouped(s);
+  return number != NULL && all_digits(number);
 }
 
 static gboolean no_such_optional(Interp *in, const gchar *joule) {
@@ -642,14 +710,60 @@ static gboolean is_optional_joule(const gchar *joule) {
          strstr(joule, "_optional_") != NULL;
 }
 
+// A hex_str is 6 hex digits and a hex8_str 8, in upper case, with no #
+static gboolean check_hex(Interp *in, const gchar *text, CorelaType type) {
+  const gchar *suffix = types[type].suffix;
+  gsize want = type == CORELA_TYPE_HEX ? 6 : 8;
+  const gchar *example = type == CORELA_TYPE_HEX ? "FF8800" : "FF8800CC";
+  g_autoptr(GString) fixed = g_string_new(NULL);
+  for (const gchar *p = text; *p != '\0'; p = g_utf8_next_char(p)) {
+    if (*p == '#') {
+      continue;
+    }
+    if (!g_ascii_isxdigit(*p)) {
+      return fail(in,
+                  "\"%s\"_%s has '%.*s', and a %s has only 0 to 9 and A to "
+                  "F, as in \"%s\"_%s",
+                  text, suffix, (int)(g_utf8_next_char(p) - p), p, suffix,
+                  example, suffix);
+    }
+    g_string_append_c(fixed, g_ascii_toupper(*p));
+  }
+  if (fixed->len != want) {
+    return fail(in,
+                "\"%s\"_%s has %" G_GSIZE_FORMAT
+                " hex digits, and a %s has "
+                "%" G_GSIZE_FORMAT ", as in \"%s\"_%s",
+                text, suffix, fixed->len, suffix, want, example, suffix);
+  }
+  if (!g_str_equal(fixed->str, text)) {
+    return fail(in,
+                "\"%s\"_%s is written \"%s\"_%s, as a %s is upper case, with "
+                "no #",
+                text, suffix, fixed->str, suffix, suffix);
+  }
+  return TRUE;
+}
+
 static gboolean parse_str(Interp *in, const gchar *joule, CorelaValue *out) {
   const gchar *close = strchr(joule + 1, '"');
   if (close == NULL) {
     return fail(in, "unterminated string %s", joule);
   }
-  if (!g_str_equal(close + 1, "_str")) {
-    return fail(in, "a string needs the suffix _str, as in \"text\"_str");
+  static const CorelaType text_types[] = {CORELA_TYPE_STR, CORELA_TYPE_HEX,
+                                          CORELA_TYPE_HEX8};
+  gsize k = 0;
+  while (k < G_N_ELEMENTS(text_types) &&
+         !(close[1] == '_' &&
+           g_str_equal(close + 2, types[text_types[k]].suffix))) {
+    k++;
   }
+  if (k == G_N_ELEMENTS(text_types)) {
+    return fail(in,
+                "a string needs the suffix _str, as in \"text\"_str, or "
+                "_hex_str or _hex8_str for a color, as in \"FF8800\"_hex_str");
+  }
+  CorelaType type = text_types[k];
   g_autofree gchar *text = g_strndup(joule + 1, (gsize)(close - joule - 1));
   if (strchr(text, '\\') != NULL) {
     return fail(in, "escape sequences are not supported in strings");
@@ -657,9 +771,41 @@ static gboolean parse_str(Interp *in, const gchar *joule, CorelaValue *out) {
   if (!g_utf8_validate(text, -1, NULL)) {
     return fail(in, "a string must be valid UTF-8");
   }
-  *out = (CorelaValue){.type = CORELA_TYPE_STR,
+  if (type != CORELA_TYPE_STR && !check_hex(in, text, type)) {
+    return FALSE;
+  }
+  *out = (CorelaValue){.type = type,
                        .s = g_string_chunk_insert_const(in->strings, text)};
   return TRUE;
+}
+
+// A value of mono.ini: one literal with its type, as 2d5_f32,
+// "fast"_str or true_bool
+gboolean parse_ini_value(Interp *in, const gchar *key, const gchar *value,
+                         CorelaValue *out) {
+  g_autofree gchar *copy = g_strdup(value);
+  g_autoptr(GPtrArray) joule_list = g_ptr_array_new();
+  if (!split_joules(in, copy, joule_list)) {
+    return FALSE;
+  }
+  const gchar *joule =
+      joule_list->len == 1 ? g_ptr_array_index(joule_list, 0) : "";
+  if (g_str_equal(joule, "true_bool") || g_str_equal(joule, "false_bool")) {
+    *out = (CorelaValue){.type = CORELA_TYPE_BOOL,
+                         .b = g_str_equal(joule, "true_bool")};
+    return TRUE;
+  }
+  if (joule[0] == '"') {
+    return parse_str(in, joule, out);
+  }
+  if (is_literal(joule) && strchr(joule, '_') != NULL &&
+      !is_optional_joule(joule)) {
+    return parse_literal(in, joule, out);
+  }
+  return fail(in,
+              "%s is one corela value with its type, as in %s = 2d5_f32, "
+              "\"fast\"_str or true_bool",
+              key, key);
 }
 
 gboolean parse_literal(Interp *in, const gchar *joule, CorelaValue *out) {
@@ -673,6 +819,12 @@ gboolean parse_literal(Interp *in, const gchar *joule, CorelaValue *out) {
 
   const gchar *suffix = underscore + 1;
   CorelaType type;
+  if (all_digits(suffix)) {
+    return fail(in,
+                "literal '%s' needs a type suffix, as in %s_i32 (i32, i64, "
+                "u32, u64, f32, f64)",
+                joule, joule);
+  }
   if (!number_type(suffix, &type)) {
     return fail(in,
                 "literal '%s': unknown type '%s' (i32, i64, u32, u64, f32, "
@@ -680,7 +832,14 @@ gboolean parse_literal(Interp *in, const gchar *joule, CorelaValue *out) {
                 joule, suffix);
   }
 
-  g_autofree gchar *digits = g_strndup(joule, (gsize)(underscore - joule));
+  g_autofree gchar *grouped = g_strndup(joule, (gsize)(underscore - joule));
+  g_autofree gchar *digits = ungrouped(grouped);
+  if (digits == NULL) {
+    return fail(in,
+                "literal '%s': an _ in a number goes alone between two "
+                "digits, as in 1_000_000_i32",
+                joule);
+  }
   if (strchr(digits, '.') != NULL) {
     return fail(in,
                 "literal '%s': the decimal separator is the letter d, as in "
@@ -764,6 +923,9 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
   }
   if (joule[0] == '"') {
     return parse_str(in, joule, out);
+  }
+  if (g_str_has_prefix(joule, MONO_PREFIX)) {
+    return mono_value(in, joule, out);
   }
   CorelaVar *ara;
   guint index;

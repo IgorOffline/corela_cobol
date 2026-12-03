@@ -1,0 +1,14 @@
+// fn_too_many_params.corela
+
+expect_fail 6_u32 "a fn takes at most 64"_str
+
+// A fn takes at most 64 parameters
+fn sum_fn a_i32 b_i32 c_i32 d_i32 e_i32 f_i32 g_i32 h_i32 i_i32 j_i32 k_i32 l_i32 m_i32 n_i32 o_i32 p_i32 q_i32 r_i32 s_i32 t_i32 u_i32 v_i32 w_i32 x_i32 y_i32 z_i32 aa_i32 ab_i32 ac_i32 ad_i32 ae_i32 af_i32 ag_i32 ah_i32 ai_i32 aj_i32 ak_i32 al_i32 am_i32 an_i32 ao_i32 ap_i32 aq_i32 ar_i32 as_i32 at_i32 au_i32 av_i32 aw_i32 ax_i32 ay_i32 az_i32 ba_i32 bb_i32 bc_i32 bd_i32 be_i32 bf_i32 bg_i32 bh_i32 bi_i32 bj_i32 bk_i32 bl_i32 bm_i32 ret sum_i32
+di
+  return a_i32
+do
+
+main
+di
+  pass
+do

@@ -1,0 +1,32 @@
+// mono.corela
+
+// The values of mono.ini are read as mono_GROUP_KEY, so walk_speed in the
+// group player is mono_player_walk_speed, with the type of its value
+fn speed_fn running_bool ret speed_f32
+di
+  if running_bool
+  di
+    return mono_player_run_speed
+  do
+  return mono_player_walk_speed
+do
+
+main
+di
+  assert speed_fn of false_bool expect 2d5_f32
+  assert speed_fn of true_bool expect 5d0_f32
+  val greeting to str_add "hello "_str mono_player_name
+  assert greeting expect "hello MonoCorela"_str
+  var lives to mono_player_lives
+  lives to math_subtract lives 1_i32
+  assert lives expect 2_i32
+  assert mono_player_lives expect 3_i32
+  assert mono_level_coins expect 1_000_u32
+  if mono_player_can_jump
+  di
+    lives to math_add lives 1_i32
+  do
+  assert lives expect 3_i32
+  assert mono_player_tint expect "FF8800"_hex_str
+  assert mono_player_shadow expect "00000080"_hex8_str
+do

@@ -1,0 +1,293 @@
+#include "corela_interp.h"
+
+// A corela application has its settings in the directory of its programs,
+// next to lega.corela, in two ini files:
+//
+// regina.ini is the same for every application, and every application has
+// one. Its group meta names the application and the corela it is written
+// for, and it runs on that corela only, unless skip_version_check = true
+//
+//   [meta]
+//   name = "shapes"
+//   version = "0.1.0"
+//
+// mono.ini is the application's own, with the groups and keys it chooses,
+// and an application has one or none. Each value is a corela value with its
+// type, which the programs read as mono_GROUP_KEY, as mono_player_walk_speed
+//
+//   [player]
+//   walk_speed = 2d5_f32
+//   run_speed = 5d0_f32
+
+static const gchar REGINA_FILE[] = "regina.ini";
+static const gchar MONO_FILE[] = "mono.ini";
+
+typedef gboolean (*IniGroup)(Interp *in, const gchar *group, gpointer data);
+typedef gboolean (*IniKey)(Interp *in, const gchar *group, const gchar *key,
+                           const gchar *value, gpointer data);
+
+// The lines of an ini file are blank, # comments, [GROUP] or KEY = VALUE,
+// and each group, and each key of a group, is there once
+static gboolean ini_read(Interp *in, const gchar *text, IniGroup on_group,
+                         IniKey on_key, gpointer data) {
+  g_auto(GStrv) lines = g_strsplit(text, "\n", -1);
+  g_autoptr(GHashTable) seen =
+      g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+  g_autofree gchar *group = NULL;
+  for (gsize i = 0; lines[i] != NULL; i++) {
+    in->line = i + 1;
+    gchar *line = g_strstrip(lines[i]);
+    if (*line == '\0' || *line == '#') {
+      continue;
+    }
+    gpointer at;
+    if (*line == '[') {
+      gsize len = strlen(line);
+      if (len < 3 || line[len - 1] != ']') {
+        return fail(in,
+                    "a group is a name in brackets, as in [meta], so not "
+                    "'%s'",
+                    line);
+      }
+      line[len - 1] = '\0';
+      const gchar *name = g_strstrip(line + 1);
+      if (g_hash_table_lookup_extended(seen, name, NULL, &at)) {
+        return fail(in, "the group %s is already at line %" G_GSIZE_FORMAT,
+                    name, GPOINTER_TO_SIZE(at));
+      }
+      g_hash_table_insert(seen, g_strdup(name), GSIZE_TO_POINTER(in->line));
+      g_free(group);
+      group = g_strdup(name);
+      if (!on_group(in, group, data)) {
+        return FALSE;
+      }
+      continue;
+    }
+    gchar *equals = strchr(line, '=');
+    if (equals == NULL) {
+      return fail(in, "expected [GROUP], KEY = VALUE or a # comment, got '%s'",
+                  line);
+    }
+    *equals = '\0';
+    const gchar *key = g_strstrip(line);
+    const gchar *value = g_strstrip(equals + 1);
+    if (*key == '\0') {
+      return fail(in, "a key has a name before its =, as in name = \"shapes\"");
+    }
+    if (group == NULL) {
+      return fail(in,
+                  "'%s' is outside a group; a key follows the [GROUP] it is "
+                  "in",
+                  key);
+    }
+    g_autofree gchar *full = g_strdup_printf("%s\n%s", group, key);
+    if (g_hash_table_lookup_extended(seen, full, NULL, &at)) {
+      return fail(in, "%s is already at line %" G_GSIZE_FORMAT, key,
+                  GPOINTER_TO_SIZE(at));
+    }
+    g_hash_table_insert(seen, g_steal_pointer(&full),
+                        GSIZE_TO_POINTER(in->line));
+    if (!on_key(in, group, key, value, data)) {
+      return FALSE;
+    }
+  }
+  return TRUE;
+}
+
+// Reads the ini file of the directory, which is there once, in lower case;
+// one that may be left out and isn't there leaves *text NULL
+static gboolean ini_file(Interp *in, const gchar *file, gboolean required,
+                         gchar **path, gchar **text) {
+  g_autofree gchar *dir = g_path_get_dirname(in->path);
+  *path = g_build_path("/", dir, file, NULL);
+  *text = NULL;
+  in->raw_path = *path;
+  in->line = 0;
+  gint found = find_file(in, dir, file);
+  if (found <= 0) {
+    return found == 0 &&
+           (!required ||
+            fail(in,
+                 "No such file or directory, and every corela application "
+                 "has a %s in its directory",
+                 file));
+  }
+  g_autoptr(GError) error = NULL;
+  gsize len = 0;
+  if (!g_file_get_contents(*path, text, &len, &error)) {
+    return fail(in, "%s", error->message);
+  }
+  return check_text(in, *path, *text, len);
+}
+
+typedef struct {
+  gsize meta;
+  gchar *name;
+  gchar *version;
+  gsize version_line;
+  gboolean skip;
+} Regina;
+
+static gboolean regina_group(Interp *in, const gchar *group, gpointer data) {
+  Regina *regina = data;
+  if (!g_str_equal(group, "meta")) {
+    return fail(in, "%s has only the group meta for now, not '%s'", REGINA_FILE,
+                group);
+  }
+  regina->meta = in->line;
+  return TRUE;
+}
+
+static gboolean regina_text(Interp *in, const gchar *key, const gchar *value,
+                            gchar **out) {
+  gsize len = strlen(value);
+  if (len < 3 || value[0] != '"' || value[len - 1] != '"' ||
+      memchr(value + 1, '"', len - 2) != NULL) {
+    return fail(in, "%s is text in quotes, as in %s = \"%s\"", key, key,
+                g_str_equal(key, "version") ? CORELA_VERSION : "shapes");
+  }
+  *out = g_strndup(value + 1, len - 2);
+  return TRUE;
+}
+
+static gboolean regina_key(Interp *in, const gchar *group, const gchar *key,
+                           const gchar *value, gpointer data) {
+  (void)group;
+  Regina *regina = data;
+  if (g_str_equal(key, "name")) {
+    return regina_text(in, key, value, &regina->name);
+  }
+  if (g_str_equal(key, "version")) {
+    regina->version_line = in->line;
+    return regina_text(in, key, value, &regina->version);
+  }
+  if (g_str_equal(key, "skip_version_check")) {
+    if (!g_str_equal(value, "true") && !g_str_equal(value, "false")) {
+      return fail(in, "skip_version_check is true or false, not '%s'", value);
+    }
+    regina->skip = g_str_equal(value, "true");
+    return TRUE;
+  }
+  return fail(in,
+              "the group meta has only the keys name, version and "
+              "skip_version_check, not '%s'",
+              key);
+}
+
+static gboolean regina_step(Interp *in) {
+  g_autofree gchar *path = NULL;
+  g_autofree gchar *text = NULL;
+  Regina regina = {0};
+  gboolean ok = ini_file(in, REGINA_FILE, TRUE, &path, &text) &&
+                ini_read(in, text, regina_group, regina_key, &regina);
+  if (ok && regina.meta == 0) {
+    in->line = 0;
+    ok = fail(in,
+              "%s needs the group meta, as in [meta] with name = \"shapes\" "
+              "and version = \"%s\"",
+              REGINA_FILE, CORELA_VERSION);
+  } else if (ok && (regina.name == NULL || regina.version == NULL)) {
+    in->line = regina.meta;
+    ok = regina.name == NULL
+             ? fail(in,
+                    "the group meta needs the key name, as in name = "
+                    "\"shapes\"")
+             : fail(in,
+                    "the group meta needs the key version, as in version = "
+                    "\"%s\"",
+                    CORELA_VERSION);
+  } else if (ok && !regina.skip &&
+             !g_str_equal(regina.version, CORELA_VERSION)) {
+    in->line = regina.version_line;
+    ok = fail(in,
+              "'%s' is written for corela %s, but this is corela %s; "
+              "skip_version_check = true runs it all the same",
+              regina.name, regina.version, CORELA_VERSION);
+  }
+  g_free(regina.name);
+  g_free(regina.version);
+  return ok;
+}
+
+// A group or key of mono.ini is a word of a name, as player or walk_speed
+static gboolean mono_word(Interp *in, const gchar *what, const gchar *word) {
+  gboolean ok = g_ascii_islower(word[0]);
+  for (const gchar *p = word; ok && *p != '\0'; p++) {
+    ok = g_ascii_islower(*p) || g_ascii_isdigit(*p) ||
+         (*p == '_' && p[1] != '_' && p[1] != '\0');
+  }
+  if (!ok) {
+    return fail(in,
+                "the %s '%s' is lower case letters, digits and single _, from "
+                "a letter, as in player or walk_speed",
+                what, word);
+  }
+  return TRUE;
+}
+
+static gboolean mono_group(Interp *in, const gchar *group, gpointer data) {
+  (void)data;
+  return mono_word(in, "group", group);
+}
+
+static gboolean mono_key(Interp *in, const gchar *group, const gchar *key,
+                         const gchar *value, gpointer data) {
+  (void)data;
+  if (!mono_word(in, "key", key)) {
+    return FALSE;
+  }
+  g_autofree gchar *name = g_strdup_printf("%s%s_%s", MONO_PREFIX, group, key);
+  if (strlen(name) >= CORELA_NAME_MAX) {
+    return fail(in, "%s is longer than the %d bytes of a name", name,
+                CORELA_NAME_MAX - 1);
+  }
+  const MonoValue *other = g_hash_table_lookup(in->mono, name);
+  if (other != NULL) {
+    return fail(in,
+                "%s is already the name of the value at line %" G_GSIZE_FORMAT
+                ", so this group or key needs another word",
+                name, other->line);
+  }
+  MonoValue *mono = g_new0(MonoValue, 1);
+  mono->line = in->line;
+  if (!parse_ini_value(in, key, value, &mono->value)) {
+    g_free(mono);
+    return FALSE;
+  }
+  g_hash_table_insert(in->mono, g_steal_pointer(&name), mono);
+  return TRUE;
+}
+
+static gboolean mono_step(Interp *in) {
+  g_autofree gchar *path = NULL;
+  g_autofree gchar *text = NULL;
+  if (!ini_file(in, MONO_FILE, FALSE, &path, &text)) {
+    return FALSE;
+  }
+  in->has_mono = text != NULL;
+  return text == NULL || ini_read(in, text, mono_group, mono_key, NULL);
+}
+
+gboolean ini_step(Interp *in) {
+  gboolean ok = regina_step(in) && mono_step(in);
+  in->raw_path = NULL;
+  return ok;
+}
+
+gboolean mono_value(Interp *in, const gchar *joule, CorelaValue *out) {
+  const MonoValue *mono = g_hash_table_lookup(in->mono, joule);
+  if (mono != NULL) {
+    *out = mono->value;
+    return TRUE;
+  }
+  if (!in->has_mono) {
+    return fail(in,
+                "'%s' is a value of %s, which this application doesn't "
+                "have",
+                joule, MONO_FILE);
+  }
+  return fail(in,
+              "'%s' is not in %s, where KEY = VALUE in [GROUP] is "
+              "mono_GROUP_KEY",
+              joule, MONO_FILE);
+}

@@ -1,0 +1,10 @@
+// mono_not_there.corela
+
+expect_fail 8_u32 "is not in mono.ini"_str
+
+// A program reads only the values mono.ini has
+main
+di
+  val jump to mono_player_jump_speed
+  assert jump expect 1d0_f32
+do

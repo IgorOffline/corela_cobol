@@ -1,4 +1,6 @@
-*.corela linguist-language=COBOL linguist-detectable
+# Corela sources and settings check out with LF on Linux and Windows alike
+*.corela text eol=lf linguist-language=COBOL linguist-detectable
+*.ini text eol=lf
 
 glib-config/** linguist-vendored linguist-generated
 

@@ -1,0 +1,9 @@
+// number_grouping_one_underscore.corela
+
+expect_fail 8_u32 "an _ in a number goes alone between two digits"_str
+
+// Digits are grouped by one _, never by two
+main
+di
+  assert 1__000_i64 expect 1000_i64
+do
