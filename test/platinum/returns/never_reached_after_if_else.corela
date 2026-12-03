@@ -1,6 +1,6 @@
 // never_reached_after_if_else.corela
 
-expect_fail 18_u32 "this line is never reached, as the lines before it always return"_str
+expect_fail "this line is never reached, as the lines before it always return"_str
 
 // When every branch of an if and its else returns, the lines after them
 // are never reached

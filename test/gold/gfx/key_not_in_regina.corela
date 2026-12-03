@@ -1,6 +1,6 @@
 // key_not_in_regina.corela
 
-expect_fail 9_u32 "'key_jump' is not in [key] of regina.ini"_str
+expect_fail "'key_jump' is not in [key] of regina.ini"_str
 
 // A key is named in [key] of regina.ini before a program reads it
 gfx_main

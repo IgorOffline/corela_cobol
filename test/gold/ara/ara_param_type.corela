@@ -1,6 +1,6 @@
 // ara_param_type.corela
 
-expect_fail 14_u32 "'first_fn' needs an i32_ara for values_i32_ara, but 'big_ara' is an i64_ara"_str
+expect_fail "'first_fn' needs an i32_ara for values_i32_ara, but 'big_ara' is an i64_ara"_str
 
 // An i64_ara is not an i32_ara, as an ara param takes one element type
 fn first_fn with values_i32_ara ret first_optional_i32

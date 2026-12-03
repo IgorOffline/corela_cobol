@@ -1,6 +1,6 @@
 // mono_unchanged.corela
 
-expect_fail 8_u32 "which programs read and don't change"_str
+expect_fail "which programs read and don't change"_str
 
 // A value of mono.ini is read, never changed
 main

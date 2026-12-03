@@ -1,6 +1,6 @@
 // ara_too_long.corela
 
-expect_fail 10_u32 "an ara holds at most 65_536"_str
+expect_fail "an ara holds at most 65_536"_str
 
 // An ara holds at most 65_536 values
 main

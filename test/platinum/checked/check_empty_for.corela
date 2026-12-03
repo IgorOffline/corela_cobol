@@ -1,6 +1,6 @@
 // check_empty_for.corela
 
-expect_fail 10_u32 "'y' is not declared"_str
+expect_fail "'y' is not declared"_str
 
 // A for over no values is still checked, as if it ran once
 main

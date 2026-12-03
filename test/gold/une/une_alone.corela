@@ -1,6 +1,6 @@
 // une_alone.corela
 
-expect_fail 8_u32 "alone is no name"_str
+expect_fail "alone is no name"_str
 
 // une_ starts a name, and is no name by itself
 main

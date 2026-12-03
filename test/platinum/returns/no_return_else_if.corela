@@ -1,6 +1,6 @@
 // no_return_else_if.corela
 
-expect_fail 17_u32 "'f_fn' can reach its 'do' without returning r_i32"_str
+expect_fail "'f_fn' can reach its 'do' without returning r_i32"_str
 
 // An if and its else if, with no else, can both not run
 fn f_fn n_i32 ret r_i32

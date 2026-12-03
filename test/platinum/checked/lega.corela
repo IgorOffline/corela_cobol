@@ -31,7 +31,7 @@ lega do
 lega fn
 lega ret
 
-// tests: a program that passes by failing, as expect_fail 7_u32 "is never read"_str
+// tests: a program that passes by failing, as expect_fail "is never read"_str
 lega expect_fail
 
 // statements

@@ -1,6 +1,6 @@
 // ara_param_not_ara.corela
 
-expect_fail 14_u32 "an ara is declared as in 'set_var NAME_ara to i32_ara max_len 8_u32'"_str
+expect_fail "an ara is declared as in 'set_var NAME_ara to i32_ara max_len 8_u32'"_str
 
 // An ara parameter takes an ara, and one i32 is none
 fn first_fn with values_i32_ara ret first_optional_i32

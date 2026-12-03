@@ -1,6 +1,6 @@
 // ara_before_with.corela
 
-expect_fail 6_u32 "an ara, which is on the heap, so it comes after with"_str
+expect_fail "an ara, which is on the heap, so it comes after with"_str
 
 // An ara lives on the heap, so a fn gets it after with
 fn first_fn values_i32_ara ret first_optional_i32

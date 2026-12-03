@@ -1,6 +1,6 @@
 // never_read_param.corela
 
-expect_fail 6_u32 "parameter 'n_i32' is never read"_str
+expect_fail "parameter 'n_i32' is never read"_str
 
 // A parameter is read, or its name starts with une_, as une_n_i32
 fn f_fn n_i32

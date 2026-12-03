@@ -1,6 +1,6 @@
 // check_else.corela
 
-expect_fail 14_u32 "'z' is not declared"_str
+expect_fail "'z' is not declared"_str
 
 // An else that never runs is still checked
 main

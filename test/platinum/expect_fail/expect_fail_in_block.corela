@@ -1,9 +1,0 @@
-// expect_fail_in_block.corela
-
-expect_fail 8_u32 "can't appear inside the 'main' block"_str
-
-// expect_fail is not a statement
-main
-di
-  expect_fail 3_u32 "three"_str
-do

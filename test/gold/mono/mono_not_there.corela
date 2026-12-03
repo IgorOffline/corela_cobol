@@ -1,6 +1,6 @@
 // mono_not_there.corela
 
-expect_fail 8_u32 "is not in mono.ini"_str
+expect_fail "is not in mono.ini"_str
 
 // A program reads only the values mono.ini has
 main

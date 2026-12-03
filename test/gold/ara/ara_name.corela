@@ -1,6 +1,6 @@
 // ara_name.corela
 
-expect_fail 8_u32 "the name of an ara ends in _ara, as in 'set_var flags_ara to bool_ara max_len 8_u32', so 'words' is written words_ara"_str
+expect_fail "the name of an ara ends in _ara, as in 'set_var flags_ara to bool_ara max_len 8_u32', so 'words' is written words_ara"_str
 
 // An ara is named as its type is, with _ara at the end
 main

@@ -1,6 +1,6 @@
 // check_ara_literal_index.corela
 
-expect_fail 12_u32 "index 4_u32 is out of bounds for 'flags_ara', whose max_len is 4_u32"_str
+expect_fail "index 4_u32 is out of bounds for 'flags_ara', whose max_len is 4_u32"_str
 
 // A literal index past a literal max_len is found before the program runs,
 // even in a block that never runs

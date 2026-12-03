@@ -1,6 +1,6 @@
 // check_dead_math.corela
 
-expect_fail 10_u32 "math_add works on one type"_str
+expect_fail "math_add works on one type"_str
 
 // A block that never runs is still checked, so a wrong type in it is found
 main

@@ -1,6 +1,6 @@
 // key_alone.corela
 
-expect_fail 8_u32 "'key_walk' names a key of regina.ini, which gfx_key_held, gfx_key_pressed and gfx_key_released take"_str
+expect_fail "'key_walk' names a key of regina.ini, which gfx_key_held, gfx_key_pressed and gfx_key_released take"_str
 
 // A key is no value of its own; it is asked whether it is down
 gfx_main

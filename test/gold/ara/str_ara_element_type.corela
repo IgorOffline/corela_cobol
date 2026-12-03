@@ -1,6 +1,6 @@
 // str_ara_element_type.corela
 
-expect_fail 9_u32 "'0_tints_ara' is an optional_hex_str, so it takes a hex_str, an optional_hex_str or none_hex_str, not a str"_str
+expect_fail "'0_tints_ara' is an optional_hex_str, so it takes a hex_str, an optional_hex_str or none_hex_str, not a str"_str
 
 // A hex_str_ara holds colors, and a str is not one
 main

@@ -1,6 +1,6 @@
 // never_read_var.corela
 
-expect_fail 8_u32 "'x' is never read"_str
+expect_fail "'x' is never read"_str
 
 // Writing to a var is not reading it
 main

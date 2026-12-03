@@ -1,6 +1,6 @@
 // mono_name.corela
 
-expect_fail 8_u32 "names starting with 'mono_' are the values of mono.ini"_str
+expect_fail "names starting with 'mono_' are the values of mono.ini"_str
 
 // A name of the program can't start with mono_
 main

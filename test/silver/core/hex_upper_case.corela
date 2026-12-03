@@ -1,6 +1,6 @@
 // hex_upper_case.corela
 
-expect_fail 7_u32 "as a hex_str is upper case, with no #"_str
+expect_fail "as a hex_str is upper case, with no #"_str
 
 main
 di

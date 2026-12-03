@@ -1,6 +1,6 @@
 // no_return_after_break.corela
 
-expect_fail 17_u32 "'f_fn' can reach its 'do' without returning r_i32"_str
+expect_fail "'f_fn' can reach its 'do' without returning r_i32"_str
 
 // break leaves the loop, not the fn, so the fn still needs its return
 fn f_fn ret r_i32

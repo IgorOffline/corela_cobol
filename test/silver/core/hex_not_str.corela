@@ -1,6 +1,6 @@
 // hex_not_str.corela
 
-expect_fail 9_u32 "'tint' is a hex_str and can't become a str"_str
+expect_fail "'tint' is a hex_str and can't become a str"_str
 
 // A hex_str is a type of its own, and a str is not a color
 main

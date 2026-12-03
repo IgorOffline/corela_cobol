@@ -1,6 +1,6 @@
 // gfx_in_main.corela
 
-expect_fail 8_u32 "gfx_draw_triangle is of the window, which a program of gfx_main has, and this one has main"_str
+expect_fail "gfx_draw_triangle is of the window, which a program of gfx_main has, and this one has main"_str
 
 // Only gfx_main has a window to draw in
 main

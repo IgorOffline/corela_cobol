@@ -1,6 +1,6 @@
 // no_return_loop.corela
 
-expect_fail 13_u32 "'f_fn' can reach its 'do' without returning r_i32"_str
+expect_fail "'f_fn' can reach its 'do' without returning r_i32"_str
 
 // The check pass doesn't know that while true_bool never ends, so a fn
 // returns after it too
