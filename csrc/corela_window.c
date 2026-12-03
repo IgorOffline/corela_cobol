@@ -31,7 +31,7 @@ static struct timespec ns_to_ts(int64_t ns) {
 
 /* sokol_app has no "resizable" switch, so tell the X11 window manager directly:
  * min size == max size disables resizing (and with it maximizing), and the
- * Motif hints drop the resize/maximize functions and the maximize button. */
+ * Motif hints drop the resize/maximize functions and the maximize button */
 static void lock_window_size(void) {
   Display *dpy = (Display *)sapp_x11_get_display();
   Window win = (Window)(uintptr_t)sapp_x11_get_window();

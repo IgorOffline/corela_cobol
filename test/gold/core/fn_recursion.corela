@@ -10,14 +10,14 @@ di
   assert even_fn of 7_u32 expect false_bool
   assert first_divisor_fn of 91_i32 expect 7_i32
   assert first_divisor_fn of 13_i32 expect 13_i32
-  // This count is main's own; count_primes_fn has its own count.
+  // This count is main's own; count_primes_fn has its own count
   var count to 100_i32
   assert count_primes_fn of 50_i32 expect 15_i32
   assert count expect 100_i32
   assert fib_fn of 20_u32 expect 6765_u64
 do
 
-// A fn can come after main, and can call itself.
+// A fn can come after main, and can call itself
 fn factorial_fn n_i64 ret factorial_i64
 di
   if n_i64 le 1_i64
@@ -41,7 +41,7 @@ di
   return gcd
 do
 
-// Two fns can call each other.
+// Two fns can call each other
 fn even_fn n_u32 ret even_bool
 di
   if n_u32 eq 0_u32
@@ -64,7 +64,7 @@ di
   return even
 do
 
-// A return inside a loop leaves both the loop and the fn.
+// A return inside a loop leaves both the loop and the fn
 fn first_divisor_fn n_i32 ret divisor_i32
 di
   for d from 2_i32 to n_i32

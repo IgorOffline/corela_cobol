@@ -2,7 +2,7 @@
 
 expect_fail 8_u32 "alone is no name"_str
 
-// une_ starts a name, and is no name by itself.
+// une_ starts a name, and is no name by itself
 main
 di
   val une_ to 1_i32

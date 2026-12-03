@@ -2,7 +2,7 @@
 
 main
 di
-  // The primes below 50, and the sum of their squares.
+  // The primes below 50, and the sum of their squares
   var primes to 0_i32
   var sum to 0_i64
   for candidate from 2_i32 to 50_i32
@@ -28,7 +28,7 @@ di
   do
   assert primes expect 15_i32
   assert sum expect 10466_i64
-  // A FizzBuzz-like count from 1 to 30.
+  // A FizzBuzz-like count from 1 to 30
   var fizz to 0_i32
   var buzz to 0_i32
   var fizz_buzz to 0_i32

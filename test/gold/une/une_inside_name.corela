@@ -2,7 +2,7 @@
 
 expect_fail 8_u32 "une_ goes at the start of a name"_str
 
-// une_ starts a name, as une_count, and is nowhere else in it.
+// une_ starts a name, as une_count, and is nowhere else in it
 main
 di
   val count_une to 1_i32

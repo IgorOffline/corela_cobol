@@ -1,24 +1,24 @@
 // aka.corela
 
-// The degrees of a field of view, above 0 and below 180.
+// The degrees of a field of view, above 0 and below 180
 aka_i32 fov from 1_i32 to 180_i32
 
-// A die whose 3 and 4 were painted over.
+// A die whose 3 and 4 were painted over
 aka_i32 dice from 1_i32 to 7_i32 except 3_i32 4_i32
 
-// Every i32 but 0.
+// Every i32 but 0
 aka_i32 nonzero except 0_i32
 
 // A parameter of an aka_i32 ends in its name and _aka_i32, as view_fov_aka_i32
 // is a fov, an aka of i32. It becomes an i32 with 'as i32' before its other
-// uses.
+// uses
 fn degrees_fn view_fov_aka_i32 ret degrees_f32
 di
   val degrees to view_fov_aka_i32 as i32 as f32
   return degrees
 do
 
-// It is passed on to a parameter of the same aka_i32 as it is.
+// It is passed on to a parameter of the same aka_i32 as it is
 fn half_fn view_fov_aka_i32 ret half_f32
 di
   val degrees to degrees_fn of view_fov_aka_i32
@@ -45,7 +45,7 @@ di
   var widest to 179_i32
   assert half_fn of widest expect 89d5_f32
   // A value that is not known before the program runs is checked by the
-  // call, so 3 and 4 are skipped here.
+  // call, so 3 and 4 are skipped here
   var sum to 0_i32
   for roll from 1_i32 to 7_i32
   di

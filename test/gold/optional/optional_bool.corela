@@ -4,7 +4,7 @@
 // none_bool, true_optional_bool or false_optional_bool.
 // 'some VALUE' asks whether it is there, and 'some VALUE to NAME', alone on an
 // 'if' or 'else if' line, names the bool inside for that block. A bool is
-// taken as it is wherever an optional_bool is wanted.
+// taken as it is wherever an optional_bool is wanted
 
 fn parse_fn text_str ret answer_optional_bool
 di
