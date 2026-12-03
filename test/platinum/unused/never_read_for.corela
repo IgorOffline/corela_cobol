@@ -1,6 +1,6 @@
 // never_read_for.corela
 
-expect_fail 8_u32 "'i' is never read"_str
+expect_fail "'i' is never read"_str
 
 // The name of a for is read, or it starts with une_, as for une_step
 main

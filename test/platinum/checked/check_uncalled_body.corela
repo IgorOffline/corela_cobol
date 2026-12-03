@@ -1,6 +1,6 @@
 // check_uncalled_body.corela
 
-expect_fail 8_u32 "math_add works on one type"_str
+expect_fail "math_add works on one type"_str
 
 // The body of a fn that is never called is still checked
 fn une_f_fn

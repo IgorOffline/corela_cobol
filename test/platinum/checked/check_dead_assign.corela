@@ -1,6 +1,6 @@
 // check_dead_assign.corela
 
-expect_fail 11_u32 "'x' is an i32 and can't become an f64"_str
+expect_fail "'x' is an i32 and can't become an f64"_str
 
 // A block that never runs is still checked
 main

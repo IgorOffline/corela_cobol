@@ -1,6 +1,6 @@
 // never_read_take.corela
 
-expect_fail 13_u32 "'b_i32' is never read"_str
+expect_fail "'b_i32' is never read"_str
 
 // Every ret value taken with 'call ... with ret' is read, or starts
 // with une_

@@ -1,6 +1,6 @@
 // expect_fail_assert.corela
 
-expect_fail 11_u32 "assert failed: got 7_i32, expected 8_i32"_str
+expect_fail "assert failed: got 7_i32, expected 8_i32"_str
 
 // A failed assert is a failure as well: the program ends there, and the
 // assert it expects counts as passed

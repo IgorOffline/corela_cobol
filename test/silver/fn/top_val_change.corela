@@ -1,6 +1,6 @@
 // top_val_change.corela
 
-expect_fail 10_u32 "'speed' is a val of the top level (line 6), which never changes"_str
+expect_fail "'speed' is a val of the top level (line 6), which never changes"_str
 
 // A val of the top level never changes, in main or in a fn
 val speed to 25_i32

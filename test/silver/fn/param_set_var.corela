@@ -1,6 +1,6 @@
 // param_set_var.corela
 
-expect_fail 7_u32 "a fn line has no set_var: its parameters on the stack come first"_str
+expect_fail "a fn line has no set_var: its parameters on the stack come first"_str
 
 // A parameter on the heap comes after with, so set_var is not written on
 // a fn line

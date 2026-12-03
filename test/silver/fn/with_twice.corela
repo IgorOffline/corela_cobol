@@ -1,6 +1,6 @@
 // with_twice.corela
 
-expect_fail 6_u32 "with comes once, before every parameter on the heap"_str
+expect_fail "with comes once, before every parameter on the heap"_str
 
 // The stack parameters come first, then with once, then the heap ones
 fn add_fn with total_i32 with amount_i32

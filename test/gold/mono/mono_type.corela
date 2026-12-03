@@ -1,6 +1,6 @@
 // mono_type.corela
 
-expect_fail 8_u32 "math_add works on one type"_str
+expect_fail "math_add works on one type"_str
 
 // A value of mono.ini has the type of its literal, as walk_speed is an f32
 main

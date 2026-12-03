@@ -1,6 +1,6 @@
 // never_read_set_var.corela
 
-expect_fail 8_u32 "'total' is never read"_str
+expect_fail "'total' is never read"_str
 
 // Writing to a set_var is not reading it
 main

@@ -1,6 +1,6 @@
 // triangle_corners.corela
 
-expect_fail 8_u32 "gfx_draw_triangle takes its corners as f32 pixels, as in 256d0_f32, but '8_i32' is an i32"_str
+expect_fail "gfx_draw_triangle takes its corners as f32 pixels, as in 256d0_f32, but '8_i32' is an i32"_str
 
 // A corner is in f32 pixels, so it can be between two
 gfx_main

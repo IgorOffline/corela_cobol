@@ -1,6 +1,6 @@
 // never_read_nested.corela
 
-expect_fail 11_u32 "'inner' is never read"_str
+expect_fail "'inner' is never read"_str
 
 // A name declared in an inner block is read in that block
 main

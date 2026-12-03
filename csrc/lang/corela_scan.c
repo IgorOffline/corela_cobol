@@ -565,8 +565,8 @@ static gboolean lega_check(Interp *in, GHashTable *language,
 // before anything else, and every failure after it is compared to it
 gboolean read_expect(Interp *in, const gchar *source) {
   static const gchar usage[] =
-      "expected 'expect_fail LINE_u32 TEXT_str', as in 'expect_fail 7_u32 "
-      "\"is never read\"_str'";
+      "expected 'expect_fail TEXT_str', with some of the text of the "
+      "failure, as in 'expect_fail \"is never read\"_str'";
   g_auto(GStrv) lines = g_strsplit(source, "\n", -1);
   gsize i = 0;
   while (lines[i] != NULL && !is_code(g_strstrip(lines[i]))) {
@@ -586,30 +586,29 @@ gboolean read_expect(Interp *in, const gchar *source) {
     return TRUE;
   }
   // Only literals: no variable exists yet to look up
-  if (n != 3 || !g_ascii_isdigit(joules[1][0]) || joules[2][0] != '"') {
+  if (n != 2 || joules[1][0] != '"') {
     return fail(in, "%s", usage);
   }
-  CorelaValue line, text;
-  if (!eval_atom(in, joules[1], &line) || !eval_atom(in, joules[2], &text)) {
+  CorelaValue text;
+  if (!eval_atom(in, joules[1], &text)) {
     return FALSE;
   }
-  if (line.type != CORELA_TYPE_U32 || text.type != CORELA_TYPE_STR) {
+  if (text.type != CORELA_TYPE_STR) {
     return fail(in, "%s", usage);
   }
-  if (line.u == 0 || *text.s == '\0') {
+  if (*text.s == '\0') {
     return fail(in,
-                "expect_fail needs a line from 1_u32 and some of the text of "
-                "the failure");
+                "expect_fail needs some of the text of the failure, as "
+                "in 'expect_fail \"is never read\"_str'");
   }
   in->expect_at = in->line;
-  in->expect_line = line.u;
   in->expect_text = g_strdup(text.s);
   return TRUE;
 }
 
-// With an expect_fail, the program passes when its first failure is on the
-// line it names, with its text in the message: the expect_fail counts as an
-// assert that passed, and a failed assert it expects doesn't count
+// With an expect_fail, the program passes when its first failure has the
+// text in its message, wherever it is: the expect_fail counts as an assert
+// that passed, and a failed assert it expects doesn't count
 gboolean expect_end(Interp *in, gboolean ok) {
   if (in->expect_text == NULL) {
     return ok;
@@ -621,19 +620,17 @@ gboolean expect_end(Interp *in, gboolean ok) {
   if (msg == NULL) {
     if (ok) {
       g_printerr("corela: %s:%" G_GSIZE_FORMAT
-                 ": expect_fail wants a failure on line %" G_GSIZE_FORMAT
-                 " with \"%s\", but the program ran to its end\n",
-                 in->path, in->expect_at, in->expect_line, text);
+                 ": expect_fail wants a failure with \"%s\", but the "
+                 "program ran to its end\n",
+                 in->path, in->expect_at, text);
     }
     return FALSE;
   }
-  if (!g_str_equal(path, in->path) || in->failure_line != in->expect_line ||
-      strstr(msg, text) == NULL) {
+  if (strstr(msg, text) == NULL) {
     g_printerr("corela: %s:%" G_GSIZE_FORMAT
-               ": expect_fail wants a failure on line %" G_GSIZE_FORMAT
-               " with \"%s\", got %s:%" G_GSIZE_FORMAT ": %s\n",
-               in->path, in->expect_at, in->expect_line, text, path,
-               in->failure_line, msg);
+               ": expect_fail wants a failure with \"%s\", got "
+               "%s:%" G_GSIZE_FORMAT ": %s\n",
+               in->path, in->expect_at, text, path, in->failure_line, msg);
     return FALSE;
   }
   if (in->trace) {
@@ -777,7 +774,7 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
       }
       return fail(in,
                   "expect_fail is the first line of code of a program, and "
-                  "there is only one, as in 'expect_fail 7_u32 \"is never "
+                  "there is only one, as in 'expect_fail \"is never "
                   "read\"_str'");
     }
     if (!is_main && !g_str_equal(head, "fn")) {

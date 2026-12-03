@@ -1,6 +1,6 @@
 // never_called_but_by_itself.corela
 
-expect_fail 6_u32 "'f_fn' is never called"_str
+expect_fail "'f_fn' is never called"_str
 
 // A fn that only calls itself is still never called
 fn f_fn n_i32

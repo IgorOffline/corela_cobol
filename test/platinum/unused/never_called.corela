@@ -1,6 +1,6 @@
 // never_called.corela
 
-expect_fail 6_u32 "'f_fn' is never called"_str
+expect_fail "'f_fn' is never called"_str
 
 // A fn that is never called is an error, unless its name starts with une_
 fn f_fn

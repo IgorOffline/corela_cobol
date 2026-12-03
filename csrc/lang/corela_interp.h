@@ -326,7 +326,6 @@ typedef struct {
   gboolean has_mono;
 
   gsize expect_at;
-  gsize expect_line;
   gchar *expect_text;
   gchar *failure_path;
   gsize failure_line;

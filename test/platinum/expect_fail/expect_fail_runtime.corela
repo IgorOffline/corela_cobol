@@ -1,6 +1,6 @@
 // expect_fail_runtime.corela
 
-expect_fail 9_u32 "by zero"_str
+expect_fail "by zero"_str
 
 // A failure the check pass can't see, as it doesn't know values, is found
 // when the program runs

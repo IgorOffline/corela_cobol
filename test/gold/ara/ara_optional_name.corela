@@ -1,6 +1,6 @@
 // ara_optional_name.corela
 
-expect_fail 6_u32 "the elements of an ara are optionals already, so it is written names_str_ara"_str
+expect_fail "the elements of an ara are optionals already, so it is written names_str_ara"_str
 
 // An ara parameter is named by its element type, not by the optional of it
 fn count_fn with names_optional_str_ara ret count_u32

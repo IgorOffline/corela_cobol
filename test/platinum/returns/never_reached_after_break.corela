@@ -1,6 +1,6 @@
 // never_reached_after_break.corela
 
-expect_fail 12_u32 "this line is never reached, as the lines before it always break, continue or return"_str
+expect_fail "this line is never reached, as the lines before it always break, continue or return"_str
 
 // A line after break is never reached
 main

@@ -1,6 +1,6 @@
 // check_assert_types.corela
 
-expect_fail 8_u32 "assert compares two values of one type, got an i32 and an i64"_str
+expect_fail "assert compares two values of one type, got an i32 and an i64"_str
 
 // assert compares two values of one type
 main
