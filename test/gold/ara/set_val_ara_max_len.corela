@@ -1,0 +1,10 @@
+// set_val_ara_max_len.corela
+
+expect_fail "a set_val ara never changes, so it gets its elements after with"_str
+
+// A set_val ara of max_len alone would hold only none_i32 for good
+main
+di
+  set_val empty_ara to i32_ara max_len 4_u32
+  assert ara_len empty_ara expect 4_u32
+do

@@ -1,0 +1,16 @@
+// with_before_with_val.corela
+
+expect_fail "with_val comes before with: the stack first, then with_val, then with"_str
+
+// The stack parameters come first, then with_val, then with
+fn copy_fn with into_i32_ara with_val from_i32_ara
+di
+  0_into_i32_ara to 0_from_i32_ara
+do
+
+main
+di
+  set_val from_ara to i32_ara with 1_i32
+  set_var into_ara to i32_ara max_len 1_u32
+  call copy_fn of from_ara into_ara
+do

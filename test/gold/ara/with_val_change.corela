@@ -1,0 +1,16 @@
+// with_val_change.corela
+
+expect_fail "'values_i32_ara' comes after with_val, so the fn only reads its elements"_str
+
+// A fn only reads a parameter after with_val
+fn clear_fn with_val values_i32_ara
+di
+  0_values_i32_ara to none_i32
+do
+
+main
+di
+  set_var values_ara to i32_ara with 1_i32 2_i32
+  call clear_fn of values_ara
+  assert 0_values_ara expect none_i32
+do

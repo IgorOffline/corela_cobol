@@ -102,6 +102,7 @@ lega val
 lega var
 lega while
 lega with
+lega with_val
 
 // conditions
 lega and

@@ -227,7 +227,7 @@ static gboolean read_one(Interp *in, GPtrArray *all, gchar **joules, gsize n,
   return TRUE;
 }
 
-// 1 when dir has the file name, 0 when it hasn't, and -1 after a failure.
+// 1 when dir has the file name, 0 when it hasn't, and -1 after a failure
 // It is there once and in that case, as Windows ignores case: there, mod
 // "shape.corela"_str would read Shape.corela, and of shape.corela and
 // Shape.corela, only one is seen
