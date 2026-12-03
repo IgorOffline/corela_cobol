@@ -25,6 +25,15 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
     CorelaType found;
     guint t = type_suffix(name, &found) ? (guint)found : G_N_ELEMENTS(types);
     const gchar *mark = g_strrstr(name, OPTIONAL_MARK);
+    if (mark != NULL && g_str_has_suffix(name, ARA_SUFFIX)) {
+      g_autofree gchar *plain = g_strdup(name);
+      memmove(plain + (mark - name), mark + strlen(OPTIONAL_MARK) - 1,
+              strlen(mark + strlen(OPTIONAL_MARK) - 1) + 1);
+      return fail(in,
+                  "%s '%s': the elements of an ara are optionals already, so "
+                  "it is written %s",
+                  what, name, plain);
+    }
     if (mark != NULL) {
       t = G_N_ELEMENTS(types);
       for (gsize o = 0; o < G_N_ELEMENTS(optionals); o++) {
@@ -40,18 +49,17 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
     }
     gboolean ara = FALSE;
     if (g_str_has_suffix(name, ARA_SUFFIX)) {
-      gsize stem = strlen(name) - strlen(ARA_SUFFIX);
-      const gchar *elem = g_strrstr_len(name, (gssize)stem, "_");
-      for (guint e = 0; elem != NULL && e < G_N_ELEMENTS(types); e++) {
-        if (strlen(types[e].suffix) == (gsize)(name + stem - elem - 1) &&
-            g_str_has_prefix(elem + 1, types[e].suffix)) {
-          if (!optional_of((CorelaType)e, NULL)) {
-            return fail(in, "%s '%s': an ara is of %s for now", what, name,
-                        OPTIONAL_TYPES);
-          }
-          ara = TRUE;
-          t = e;
+      // The longest type before _ara
+      g_autofree gchar *stem =
+          g_strndup(name, strlen(name) - strlen(ARA_SUFFIX));
+      CorelaType elem;
+      if (type_suffix(stem, &elem)) {
+        if (!optional_of(elem, NULL)) {
+          return fail(in, "%s '%s': an ara is of %s for now", what, name,
+                      OPTIONAL_TYPES);
         }
+        ara = TRUE;
+        t = elem;
       }
     }
     if (ara && !params) {

@@ -74,7 +74,11 @@ gboolean is_real(CorelaType type) { return types[type].kind == KIND_REAL; }
 // call gives back, or a parameter, which no call has given yet
 CorelaValue blank_value(CorelaType type) {
   CorelaValue v = {.type = type};
-  if (types[type].kind == KIND_STR) {
+  CorelaType inner = type;
+  if (types[type].kind == KIND_OPTIONAL) {
+    inner = inner_of(type);
+  }
+  if (types[inner].kind == KIND_STR) {
     v.s = "";
   }
   return v;
@@ -134,6 +138,9 @@ static void int_range(CorelaType type, Wide *min, Wide *max) {
     case CORELA_TYPE_OPTIONAL_U64:
     case CORELA_TYPE_OPTIONAL_F32:
     case CORELA_TYPE_OPTIONAL_F64:
+    case CORELA_TYPE_OPTIONAL_STR:
+    case CORELA_TYPE_OPTIONAL_HEX:
+    case CORELA_TYPE_OPTIONAL_HEX8:
       break;
   }
   g_assert_not_reached();
@@ -220,7 +227,8 @@ gchar *value_to_string(const CorelaValue *v) {
     case KIND_BOOL:
       return g_strdup(v->b ? "true_bool" : "false_bool");
     case KIND_STR:
-      return g_strdup_printf("\"%s\"_%s", v->s, types[v->type].suffix);
+      return g_strdup_printf("\"%s\"_%s", v->s != NULL ? v->s : "",
+                             types[v->type].suffix);
     case KIND_OPTIONAL: {
       CorelaType inner = inner_of(v->type);
       if (!v->some) {
@@ -253,7 +261,9 @@ gboolean value_equal(const CorelaValue *a, const CorelaValue *b) {
     case KIND_BOOL:
       return a->b == b->b;
     case KIND_STR:
-      return g_str_equal(a->s, b->s);
+      // An empty optional or ara element of str holds no text yet, which is
+      // the same as ""
+      return g_strcmp0(a->s != NULL ? a->s : "", b->s != NULL ? b->s : "") == 0;
     case KIND_OPTIONAL: {
       if (a->some != b->some || !a->some) {
         return a->some == b->some;
@@ -710,8 +720,10 @@ static gboolean is_optional_joule(const gchar *joule) {
          strstr(joule, "_optional_") != NULL;
 }
 
-// A hex_str is 6 hex digits and a hex8_str 8, in upper case, with no #
-static gboolean check_hex(Interp *in, const gchar *text, CorelaType type) {
+// A hex_str is 6 hex digits and a hex8_str 8, in upper case, with no #;
+// written is the suffix of the literal, as _hex_str or _optional_hex_str
+static gboolean check_hex(Interp *in, const gchar *text, CorelaType type,
+                          const gchar *written) {
   const gchar *suffix = types[type].suffix;
   gsize want = type == CORELA_TYPE_HEX ? 6 : 8;
   const gchar *example = type == CORELA_TYPE_HEX ? "FF8800" : "FF8800CC";
@@ -722,25 +734,25 @@ static gboolean check_hex(Interp *in, const gchar *text, CorelaType type) {
     }
     if (!g_ascii_isxdigit(*p)) {
       return fail(in,
-                  "\"%s\"_%s has '%.*s', and a %s has only 0 to 9 and A to "
-                  "F, as in \"%s\"_%s",
-                  text, suffix, (int)(g_utf8_next_char(p) - p), p, suffix,
-                  example, suffix);
+                  "\"%s\"%s has '%.*s', and a %s has only 0 to 9 and A to "
+                  "F, as in \"%s\"%s",
+                  text, written, (int)(g_utf8_next_char(p) - p), p, suffix,
+                  example, written);
     }
     g_string_append_c(fixed, g_ascii_toupper(*p));
   }
   if (fixed->len != want) {
     return fail(in,
-                "\"%s\"_%s has %" G_GSIZE_FORMAT
+                "\"%s\"%s has %" G_GSIZE_FORMAT
                 " hex digits, and a %s has "
-                "%" G_GSIZE_FORMAT ", as in \"%s\"_%s",
-                text, suffix, fixed->len, suffix, want, example, suffix);
+                "%" G_GSIZE_FORMAT ", as in \"%s\"%s",
+                text, written, fixed->len, suffix, want, example, written);
   }
   if (!g_str_equal(fixed->str, text)) {
     return fail(in,
-                "\"%s\"_%s is written \"%s\"_%s, as a %s is upper case, with "
+                "\"%s\"%s is written \"%s\"%s, as a %s is upper case, with "
                 "no #",
-                text, suffix, fixed->str, suffix, suffix);
+                text, written, fixed->str, written, suffix);
   }
   return TRUE;
 }
@@ -752,16 +764,19 @@ static gboolean parse_str(Interp *in, const gchar *joule, CorelaValue *out) {
   }
   static const CorelaType text_types[] = {CORELA_TYPE_STR, CORELA_TYPE_HEX,
                                           CORELA_TYPE_HEX8};
+  const gchar *suffix = close + 1;
+  gboolean optional = g_str_has_prefix(suffix, OPTIONAL_MARK);
+  suffix += optional ? strlen(OPTIONAL_MARK) : (*suffix == '_');
   gsize k = 0;
   while (k < G_N_ELEMENTS(text_types) &&
-         !(close[1] == '_' &&
-           g_str_equal(close + 2, types[text_types[k]].suffix))) {
+         !g_str_equal(suffix, types[text_types[k]].suffix)) {
     k++;
   }
-  if (k == G_N_ELEMENTS(text_types)) {
+  if (k == G_N_ELEMENTS(text_types) || (!optional && close[1] != '_')) {
     return fail(in,
                 "a string needs the suffix _str, as in \"text\"_str, or "
-                "_hex_str or _hex8_str for a color, as in \"FF8800\"_hex_str");
+                "_hex_str or _hex8_str for a color, as in \"FF8800\"_hex_str; "
+                "as an optional, \"text\"_optional_str");
   }
   CorelaType type = text_types[k];
   g_autofree gchar *text = g_strndup(joule + 1, (gsize)(close - joule - 1));
@@ -771,11 +786,16 @@ static gboolean parse_str(Interp *in, const gchar *joule, CorelaValue *out) {
   if (!g_utf8_validate(text, -1, NULL)) {
     return fail(in, "a string must be valid UTF-8");
   }
-  if (type != CORELA_TYPE_STR && !check_hex(in, text, type)) {
+  if (type != CORELA_TYPE_STR && !check_hex(in, text, type, close + 1)) {
     return FALSE;
   }
   *out = (CorelaValue){.type = type,
                        .s = g_string_chunk_insert_const(in->strings, text)};
+  if (optional) {
+    CorelaType want;
+    optional_of(type, &want);
+    fit_optional(want, out);
+  }
   return TRUE;
 }
 
@@ -795,10 +815,13 @@ gboolean parse_ini_value(Interp *in, const gchar *key, const gchar *value,
                          .b = g_str_equal(joule, "true_bool")};
     return TRUE;
   }
-  if (joule[0] == '"') {
+  // A value of mono.ini is there, so it is never an optional
+  const gchar *close = joule[0] == '"' ? strchr(joule + 1, '"') : NULL;
+  if (joule[0] == '"' &&
+      (close == NULL || !g_str_has_prefix(close + 1, OPTIONAL_MARK))) {
     return parse_str(in, joule, out);
   }
-  if (is_literal(joule) && strchr(joule, '_') != NULL &&
+  if (is_literal(joule) && joule[0] != '"' && strchr(joule, '_') != NULL &&
       !is_optional_joule(joule)) {
     return parse_literal(in, joule, out);
   }
@@ -1584,6 +1607,9 @@ gboolean eval_some(Interp *in, gchar **joules, gsize n, CorelaValue *inner,
     *inner = value;
     inner->type = inner_of(value.type);
     inner->some = FALSE;
+    if (types[inner->type].kind == KIND_STR && inner->s == NULL) {
+      inner->s = "";
+    }
   }
   return TRUE;
 }

@@ -1,0 +1,46 @@
+// str_ara.corela
+
+// An ara holds str, hex_str and hex8_str too, each element an optional_str,
+// optional_hex_str or optional_hex8_str that starts as none
+
+// Joins the words that are there, and skips the none_str ones
+fn join_fn set_var words_str_ara ret line_str
+di
+  var line to ""_str
+  for word in words_str_ara
+  di
+    if some word to text
+    di
+      line to str_add line text
+    do
+  do
+  return line
+do
+
+fn paint_fn set_var tints_hex_str_ara tint_hex_str
+di
+  for i from 0_u32 to ara_len tints_hex_str_ara
+  di
+    i_tints_hex_str_ara to tint_hex_str
+  do
+do
+
+main
+di
+  set_var words to str_ara max_len 4_u32
+  assert 0_words expect none_str
+  0_words to "Hello"_str
+  1_words to ", "_str
+  3_words to "world"_str
+  assert join_fn of words expect "Hello, world"_str
+  // none_str empties an element again
+  1_words to none_str
+  assert join_fn of words expect "Helloworld"_str
+  set_var tints to hex_str_ara max_len 3_u32
+  call paint_fn of tints "00FF00"_hex_str
+  assert 2_tints expect "00FF00"_hex_str
+  set_var glass to hex8_str_ara max_len 2_u32
+  0_glass to "FF8800CC"_hex8_str
+  assert 0_glass expect "FF8800CC"_optional_hex8_str
+  assert 1_glass expect none_hex8_str
+do

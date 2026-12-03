@@ -465,6 +465,16 @@ static void free_heap(Interp *in, guint mark) {
   }
 }
 
+// A value or a var on the stack is never an ara, which only set_var declares
+static gboolean not_an_ara(Interp *in, const Fn *fn, const Slot *slot,
+                           const gchar *joule, CorelaType type) {
+  return fail(in,
+              "'%s' needs %s_ara for %s, but '%s' is %s; an ara is declared "
+              "as in 'set_var NAME to %s_ara max_len 8_u32'",
+              fn->name, type_name(slot->type), slot->name, joule,
+              type_name(type), types[slot->type].suffix);
+}
+
 static gboolean take_ref(Interp *in, const Fn *fn, const Slot *slot,
                          const gchar *joule, CorelaVar **out) {
   CorelaVar *var = find_stack(in, joule);
@@ -478,12 +488,18 @@ static gboolean take_ref(Interp *in, const Fn *fn, const Slot *slot,
     if (!eval_atom(in, joule, &value)) {
       return FALSE;
     }
+    if (slot->ara) {
+      return not_an_ara(in, fn, slot, joule, value.type);
+    }
     return fail(in,
                 "'%s' needs a %s for %s, but '%s' is a value; declare it "
                 "first, as in '%s NAME to %s'",
                 fn->name, slot->by, slot->name, joule, slot->by, joule);
   }
   var->read = TRUE;
+  if (!on_heap && slot->ara) {
+    return not_an_ara(in, fn, slot, joule, value_of(var)->type);
+  }
   if (!on_heap) {
     return fail(in,
                 "'%s' needs a %s for %s, but '%s' is a %s on the stack; "

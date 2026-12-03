@@ -1,0 +1,57 @@
+// optional_str.corela
+
+// An optional_str is a str that may be missing, none_str or written as
+// "text"_optional_str, and the colors have optional_hex_str and
+// optional_hex8_str, with none_hex_str and none_hex8_str
+// A str is taken as it is wherever an optional_str is wanted
+
+fn greet_fn name_optional_str ret greeting_str
+di
+  if some name_optional_str to name
+  di
+    val greeting to str_add "Hi, "_str name
+    return greeting
+  do
+  return "Hi"_str
+do
+
+// A tint that is missing falls back to the given one
+fn tint_fn tint_optional_hex_str fallback_hex_str ret tint_hex_str
+di
+  if some tint_optional_hex_str to tint
+  di
+    return tint
+  do
+  return fallback_hex_str
+do
+
+main
+di
+  var name to none_str
+  assert name expect none_str
+  assert greet_fn of name expect "Hi"_str
+  name to "Ada"_str
+  assert name expect "Ada"_optional_str
+  assert greet_fn of name expect "Hi, Ada"_str
+  assert greet_fn of "Bo"_str expect "Hi, Bo"_str
+  assert tint_fn of none_hex_str "000000"_hex_str expect "000000"_hex_str
+  assert tint_fn of "FF8800"_optional_hex_str "000000"_hex_str expect "FF8800"_hex_str
+  var glass to none_hex8_str
+  if not some glass
+  di
+    glass to "FF8800CC"_hex8_str
+  do
+  assert glass expect "FF8800CC"_optional_hex8_str
+  val built to "x"_str
+    then as optional_str
+  assert built expect "x"_optional_str
+  // An empty str is there all the same, so it is not none_str
+  val empty to ""_optional_str
+  var there to false_bool
+  if some empty to text
+  di
+    there to true_bool
+    assert text expect ""_str
+  do
+  assert there expect true_bool
+do
