@@ -1,10 +1,10 @@
 // str_ara_element_type.corela
 
-expect_fail 9_u32 "'0_tints' is an optional_hex_str, so it takes a hex_str, an optional_hex_str or none_hex_str, not a str"_str
+expect_fail 9_u32 "'0_tints_ara' is an optional_hex_str, so it takes a hex_str, an optional_hex_str or none_hex_str, not a str"_str
 
 // A hex_str_ara holds colors, and a str is not one
 main
 di
-  set_var tints to hex_str_ara max_len 2_u32
-  0_tints to "orange"_str
+  set_var tints_ara to hex_str_ara max_len 2_u32
+  0_tints_ara to "orange"_str
 do

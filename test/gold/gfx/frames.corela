@@ -1,0 +1,38 @@
+// frames.corela
+
+// A frame is drawn, then shown whole with gfx_next_frame, which waits for
+// the next frame and gives the seconds between them; each frame starts empty
+// Nothing is global: what one frame keeps for the next, a var of gfx_main
+// keeps, and a fn gets it as a parameter
+
+fn ship_fn x_f32 y_f32
+di
+  val tip to math_add x_f32 30d0_f32
+  val low to math_add y_f32 20d0_f32
+  gfx_draw_triangle x_f32 y_f32 tip low x_f32 low "FFFFFF"_hex_str
+do
+
+gfx_main
+di
+  var x to 0d0_f32
+  var seconds to 0d0_f32
+  var frames to 0_u32
+  while frames lt 30_u32
+  di
+    gfx_clear "102030"_hex_str
+    call ship_fn of x 134d0_f32
+    // 120 pixels a second, however long a frame takes
+    val delta to gfx_next_frame
+    val step to math_multiply 120d0_f32 delta
+    x to math_add x step
+    seconds to math_add seconds delta
+    frames to math_add frames 1_u32
+  do
+  // 30 frames at 60 a second take half a second, give or take
+  if seconds lt 0d2_f32
+  di
+    return exit_failure
+  do
+  assert frames expect 30_u32
+  return exit_success
+do

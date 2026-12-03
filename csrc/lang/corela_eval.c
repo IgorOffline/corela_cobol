@@ -364,6 +364,16 @@ CorelaVar *find_var(Interp *in, const gchar *name) {
   return var != NULL ? var : find_heap(in, name, NULL);
 }
 
+TopVal *find_top_val(Interp *in, const gchar *name) {
+  for (guint i = 0; i < in->top_vals->len; i++) {
+    TopVal *top = &g_array_index(in->top_vals, TopVal, i);
+    if (g_str_equal(top->name, name)) {
+      return top;
+    }
+  }
+  return NULL;
+}
+
 Aka *find_aka(Interp *in, const gchar *name) {
   for (guint i = 0; i < in->akas->len; i++) {
     Aka *aka = g_ptr_array_index(in->akas, i);
@@ -639,7 +649,7 @@ gboolean is_literal(const gchar *joule) {
 }
 
 // Where a number ends, at the _ of its type or of the ara it indexes, as in
-// 1_000_i32 and 1_000_flags: an _ inside a number has a digit after it
+// 1_000_i32 and 1_000_flags_ara: an _ inside a number has a digit after it
 const gchar *number_end(const gchar *joule) {
   const gchar *p = joule + (joule[0] == '-');
   while (*p != '\0') {
@@ -672,7 +682,7 @@ gchar *ungrouped(const gchar *number) {
   return g_string_free(out, FALSE);
 }
 
-// A literal index, as 3 of 3_flags or 1_000 of 1_000_flags
+// A literal index, as 3 of 3_flags_ara or 1_000 of 1_000_flags_ara
 gboolean is_index(const gchar *s) {
   g_autofree gchar *number = ungrouped(s);
   return number != NULL && all_digits(number);
@@ -950,6 +960,17 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
   if (g_str_has_prefix(joule, MONO_PREFIX)) {
     return mono_value(in, joule, out);
   }
+  if (is_gfx_value(joule)) {
+    gchar *one[] = {(gchar *)joule};
+    return eval_gfx(in, one, 1, out);
+  }
+  if (g_str_has_prefix(joule, KEY_PREFIX)) {
+    return fail(in,
+                "'%s' names a key of regina.ini, which gfx_key_held, "
+                "gfx_key_pressed and gfx_key_released take, as in "
+                "'gfx_key_held %s'",
+                joule, joule);
+  }
   CorelaVar *ara;
   guint index;
   gint element = element_of(in, joule, &ara, &index);
@@ -982,6 +1003,15 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
       return ara_as_value(in, var);
     }
     *out = *value_of(var);
+    return TRUE;
+  }
+  TopVal *top = find_top_val(in, joule);
+  if (top != NULL) {
+    if (!check_visible(in, top->name, top->scope, top->pub)) {
+      return FALSE;
+    }
+    top->read = TRUE;
+    *out = top->value;
     return TRUE;
   }
 
@@ -1458,7 +1488,7 @@ static gboolean eval_ara(Interp *in, gchar **joules, gsize n,
                 joules[0], ARA_EXAMPLE);
   }
   if (n != 2) {
-    return fail(in, "expected 'ara_len NAME', as in 'ara_len flags'");
+    return fail(in, "expected 'ara_len NAME', as in 'ara_len flags_ara'");
   }
   CorelaVar *ara = find_ara(in, joules[1]);
   if (ara == NULL) {
@@ -1474,6 +1504,9 @@ gboolean eval_expr(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
   }
   if (is_ara_type(joules[0]) || g_str_equal(joules[0], "ara_len")) {
     return eval_ara(in, joules, n, out);
+  }
+  if (is_gfx_value(joules[0])) {
+    return eval_gfx(in, joules, n, out);
   }
   if (g_str_has_suffix(joules[0], "_fn")) {
     return eval_call(in, joules, n, out);
@@ -1585,7 +1618,7 @@ gint compare_numbers(const CorelaValue *a, const CorelaValue *b) {
 gboolean eval_some(Interp *in, gchar **joules, gsize n, CorelaValue *inner,
                    gboolean *out) {
   if (n == 0) {
-    return fail(in, "'some' needs a value, as in 'some 0_flags'");
+    return fail(in, "'some' needs a value, as in 'some 0_flags_ara'");
   }
   for (gsize i = 0; i < n; i++) {
     if (g_str_equal(joules[i], "to")) {

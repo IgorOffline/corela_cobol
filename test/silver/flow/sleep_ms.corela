@@ -1,0 +1,10 @@
+// sleep_ms.corela
+
+// sleep_ms waits its milliseconds, a u32, in main too
+main
+di
+  val wait to 50_u32
+  sleep_ms wait
+  sleep_ms 0_u32
+  assert wait expect 50_u32
+do

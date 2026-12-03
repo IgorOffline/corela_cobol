@@ -19,8 +19,11 @@ struct Case {
 }
 
 const REPORT_START: &str = "Corela COBOL - ";
-// corela has a window on Linux, and none on Windows for now
-const HAS_WINDOW: bool = cfg!(target_os = "linux");
+// corela has a window on Linux, and none on Windows for now; it shows on
+// an X11 display
+fn has_window() -> bool {
+    cfg!(target_os = "linux") && std::env::var_os("DISPLAY").is_some()
+}
 const BINARY: &str = if cfg!(windows) {
     "corela.exe"
 } else {
@@ -42,23 +45,37 @@ fn all_asserts_passed(stdout: &str) -> Option<&str> {
 }
 
 fn check(case: &Case, run: &Run) -> Result<(), String> {
-    let rest = all_asserts_passed(&run.stdout);
     if case.expect_window {
-        let report = rest.is_some_and(|rest| rest.starts_with(REPORT_START));
-        if !run.still_running {
+        // The startup report comes as the window opens, and the asserts when
+        // gfx_main ends, which closes it
+        let asserts = run
+            .stdout
+            .strip_prefix(REPORT_START)
+            .and_then(|report| report.split_once("\n\n"))
+            .and_then(|(_, rest)| all_asserts_passed(rest));
+        return if run.still_running {
             Err(format!(
-                "expected the window to stay open, but corela exited; stdout {:?}",
+                "the window stayed open for {TIMEOUT:?}; a test ends its gfx_main, as with \
+                 sleep_ms 2_000_u32 then return exit_success; stdout {:?}",
                 run.stdout
             ))
-        } else if !report {
+        } else if !run.exited_ok || asserts != Some("") {
             Err(format!(
-                "expected every assert to pass, followed by the startup report, got {:?}",
+                "expected exit 0, the startup report, then every assert passed, got {} and \
+                 stdout {:?}",
+                if run.exited_ok {
+                    "exit 0"
+                } else {
+                    "a failing exit"
+                },
                 run.stdout
             ))
         } else {
             Ok(())
-        }
-    } else if run.still_running {
+        };
+    }
+    let rest = all_asserts_passed(&run.stdout);
+    if run.still_running {
         Err(format!(
             "did not exit within {TIMEOUT:?} (window opened?); stdout {:?}",
             run.stdout
@@ -266,7 +283,7 @@ fn main() {
                         continue;
                     }
                 };
-                if case.expect_window && !HAS_WINDOW {
+                if case.expect_window && !has_window() {
                     eprintln!("SKIP {}: corela has no window here", case.name);
                     expected -= 1;
                     continue;

@@ -3,7 +3,6 @@
 
 #include "corela_lang.h"
 #ifdef CORELA_GFX
-#include "corela_report.h"
 #include "corela_window.h"
 #endif
 
@@ -19,7 +18,14 @@ int main(int argc, char **argv) {
   }
 
   CorelaResult result;
-  if (!corela_run(path, contents, length, &result)) {
+  // With a window, the program runs beside it; without one, as on Windows for
+  // now, corela_run refuses gfx_main
+#ifdef CORELA_GFX
+  gboolean ok = corela_window_main(path, contents, length, &result);
+#else
+  gboolean ok = corela_run(path, contents, length, NULL, &result);
+#endif
+  if (!ok) {
     return EXIT_FAILURE;
   }
 
@@ -27,14 +33,5 @@ int main(int argc, char **argv) {
   if (result.asserts_passed != result.asserts_total || result.exit_failure) {
     return EXIT_FAILURE;
   }
-  if (!result.gfx_main) {
-    return EXIT_SUCCESS;
-  }
-
-  // Without a window, as on Windows for now, corela_run refuses gfx_main
-#ifdef CORELA_GFX
-  corela_report_print();
-  corela_window_run();
-#endif
   return EXIT_SUCCESS;
 }

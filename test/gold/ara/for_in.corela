@@ -4,7 +4,7 @@
 // the element itself, so 'NAME to VALUE' changes the ara. 'for NAME with INDEX
 // in ARA' also names the u32 index, which can't be changed
 
-fn fill_fn set_var values_i32_ara value_i32
+fn fill_fn value_i32 with values_i32_ara
 di
   for value in values_i32_ara
   di
@@ -14,12 +14,12 @@ do
 
 main
 di
-  set_var flags to bool_ara max_len 4_u32
-  1_flags to true_bool
-  3_flags to false_bool
+  set_var flags_ara to bool_ara max_len 4_u32
+  1_flags_ara to true_bool
+  3_flags_ara to false_bool
   var visits to 0_i32
   var present to 0_i32
-  for flag in flags
+  for flag in flags_ara
   di
     visits to math_add visits 1_i32
     if some flag to une_raised
@@ -30,26 +30,26 @@ di
   assert visits expect 4_i32
   assert present expect 2_i32
   // An element is emptied again with none_bool
-  for flag in flags
+  for flag in flags_ara
   di
     flag to none_bool
   do
-  assert 1_flags expect none_bool
-  set_var squares to u32_ara max_len 5_u32
-  for square with i in squares
+  assert 1_flags_ara expect none_bool
+  set_var squares_ara to u32_ara max_len 5_u32
+  for square with i in squares_ara
   di
     square to math_multiply i i
   do
-  assert 4_squares expect 16_u32
+  assert 4_squares_ara expect 16_u32
   // An element set ahead of the loop is seen when the loop reaches it
-  set_var steps to i32_ara max_len 3_u32
+  set_var steps_ara to i32_ara max_len 3_u32
   var seen to 0_i32
-  for step with i in steps
+  for step with i in steps_ara
   di
     if i lt 2_u32
     di
       val next to math_add i 1_u32
-      next_steps to 5_i32
+      next_steps_ara to 5_i32
     do
     if some step to value
     di
@@ -58,7 +58,7 @@ di
   do
   assert seen expect 10_i32
   var sum to 0_u32
-  for square with i in squares
+  for square with i in squares_ara
   di
     if i eq 1_u32
     di
@@ -75,13 +75,13 @@ di
   do
   // 0, 4 and 9, as 1 is skipped and the loop ends before 16
   assert sum expect 13_u32
-  set_var counts to i32_ara max_len 2_u32
-  call fill_fn of counts 7_i32
-  assert 1_counts expect 7_i32
+  set_var counts_ara to i32_ara max_len 2_u32
+  call fill_fn of 7_i32 counts_ara
+  assert 1_counts_ara expect 7_i32
   var pairs to 0_i32
-  for une_outer in flags
+  for une_outer in flags_ara
   di
-    for une_inner in flags
+    for une_inner in flags_ara
     di
       pairs to math_add pairs 1_i32
     do

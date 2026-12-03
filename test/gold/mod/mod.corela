@@ -27,4 +27,5 @@ di
   assert wide_fn of 60_i32 expect false_bool
   assert double_fn of 4_i32 expect 8_i32
   assert tiles_fn of 3_i32 expect 18_i32
+  assert corners expect 4_i32
 do

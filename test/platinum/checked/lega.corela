@@ -62,6 +62,6 @@ lega as
 // math
 lega math_add
 
-// arrays, as set_var flags to bool_ara max_len 8_u32
+// arrays
 lega bool_ara
 lega max_len

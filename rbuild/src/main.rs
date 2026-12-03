@@ -9,8 +9,9 @@ const GLIB_VERSION: &str = "2.91.0";
 const SOKOL: &str = "../sokol";
 const CSRC: &str = "csrc";
 const BUILD: &str = "build";
-const LANG: [&str; 5] = [
+const LANG: [&str; 6] = [
     "corela_eval",
+    "corela_gfx",
     "corela_ini",
     "corela_lang",
     "corela_mod",
@@ -428,6 +429,9 @@ fn build_corela(build: &Build) {
         let mut args = build.cflags.clone();
         args.push("-pthread".to_string());
         args.push(format!("-I{}", root.join(SOKOL).display()));
+        // The window runs the program, so it sees corela_lang.h and GLib
+        args.push(format!("-I{}", root.join(CSRC).display()));
+        args.extend(build.glib_cflags.clone());
         args.extend([
             "-c".to_string(),
             root.join(CSRC)

@@ -51,3 +51,4 @@ lega as
 // math
 lega math_add
 lega math_multiply
+lega math_divide

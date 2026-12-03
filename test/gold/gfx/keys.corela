@@ -1,0 +1,35 @@
+// keys.corela
+
+// After gfx_next_frame, gfx_key_held asks whether a key is down in this
+// frame, and gfx_key_pressed and gfx_key_released whether it went down or up
+// since the frame before; the keys are named in [key] of regina.ini, and no
+// key is down while nothing presses one
+
+fn moved_fn x_f32 walking_bool ret x_f32
+di
+  if walking_bool
+  di
+    val farther to math_add x_f32 1d0_f32
+    return farther
+  do
+  return x_f32
+do
+
+gfx_main
+di
+  var x to 0d0_f32
+  for une_frame from 0_u32 to 3_u32
+  di
+    gfx_next_frame
+    if gfx_key_pressed key_quit
+    di
+      return exit_success
+    do
+    val walking to gfx_key_held key_walk
+    x to moved_fn of x walking
+  do
+  val let_go to gfx_key_released key_walk
+  assert let_go expect false_bool
+  assert x expect 0d0_f32
+  return exit_success
+do

@@ -138,6 +138,18 @@ typedef struct {
   gboolean pub;
 } Aka;
 
+// A val of the top level: worked out once, before
+// main, then read in its file, and in the file that reads it with mod when
+// it is pub; it never changes, so nothing of it is global
+typedef struct {
+  gchar name[CORELA_NAME_MAX];
+  CorelaValue value;
+  gsize line;
+  guint scope;
+  gboolean pub;
+  gboolean read;
+} TopVal;
+
 typedef struct CorelaVar CorelaVar;
 
 struct CorelaVar {
@@ -283,6 +295,16 @@ typedef struct {
   gboolean trace;
   gchar **lines;
   CorelaResult *result;
+  const CorelaHost *host;
+  // The window of gfx_main was closed, which ends the program as it is
+  gboolean window_closed;
+  // The group gfx of regina.ini, and its keys, key_NAME to the code of each
+  gboolean has_gfx;
+  CorelaWindow window;
+  GHashTable *keys;
+  // The frame gfx_main draws, and the input of the frame it is in
+  CorelaScene scene;
+  CorelaInput input;
 
   CorelaVar *stack;
   guint stack_len;
@@ -291,6 +313,9 @@ typedef struct {
   GStringChunk *strings;
   GPtrArray *fns;
   GPtrArray *akas;
+  // The vals of the top level, and the lines of those not yet worked out
+  GArray *top_vals;
+  GArray *top_val_lines;
   GArray *sources;
   GArray *scopes;
   GArray *line_source;
@@ -313,6 +338,15 @@ typedef struct {
 static const gchar *const keywords[] = {
     "main",
     "gfx_main",
+    "gfx_clear",
+    "gfx_draw_triangle",
+    "gfx_next_frame",
+    "gfx_key_held",
+    "gfx_key_pressed",
+    "gfx_key_released",
+    "gfx_width",
+    "gfx_height",
+    "sleep_ms",
     "di",
     "do",
     "val",
@@ -399,7 +433,9 @@ static const gchar OPTIONAL_MARK[] = "_optional_";
 static const gchar NONE_PREFIX[] = "none_";
 static const gchar UNE_PREFIX[] = "une_";
 static const gchar MONO_PREFIX[] = "mono_";
-static const gchar ARA_EXAMPLE[] = "set_var flags to bool_ara max_len 8_u32";
+static const gchar KEY_PREFIX[] = "key_";
+static const gchar ARA_EXAMPLE[] =
+    "set_var flags_ara to bool_ara max_len 8_u32";
 
 typedef enum {
   MATH_ADD,
@@ -456,6 +492,17 @@ void report_failure(Interp *in, const gchar *msg);
 const gchar *type_name(CorelaType type);
 CorelaValue *value_of(CorelaVar *var);
 gboolean is_number(CorelaType type);
+TopVal *find_top_val(Interp *in, const gchar *name);
+gboolean eval_top_vals(Interp *in);
+gboolean check_top_vals_read(Interp *in);
+gboolean exec_sleep(Interp *in, gchar **joules, gsize n);
+gboolean exec_gfx_clear(Interp *in, gchar **joules, gsize n);
+gboolean exec_gfx_triangle(Interp *in, gchar **joules, gsize n);
+gboolean exec_gfx_next_frame(Interp *in, gchar **joules, gsize n);
+gboolean is_gfx_value(const gchar *joule);
+gboolean eval_gfx(Interp *in, gchar **joules, gsize n, CorelaValue *out);
+gboolean key_code(const gchar *name, guint *code);
+const gchar *key_names(void);
 gboolean type_suffix(const gchar *name, CorelaType *out);
 CorelaValue blank_value(CorelaType type);
 gboolean is_real(CorelaType type);

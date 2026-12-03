@@ -3,13 +3,13 @@
 expect_fail 6_u32 "the elements of an ara are optionals already, so it is written names_str_ara"_str
 
 // An ara parameter is named by its element type, not by the optional of it
-fn count_fn set_var names_optional_str_ara ret count_u32
+fn count_fn with names_optional_str_ara ret count_u32
 di
   return ara_len names_optional_str_ara
 do
 
 main
 di
-  set_var names to str_ara max_len 2_u32
-  assert count_fn of names expect 2_u32
+  set_var names_ara to str_ara max_len 2_u32
+  assert count_fn of names_ara expect 2_u32
 do

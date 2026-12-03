@@ -1,46 +1,40 @@
 // heap.corela
 
-// A set_var parameter is the caller's own set_var: what the fn changes is
-// still there after the fn ends
-fn add_to_fn set_var total_i32 amount_i32
+// A fn gets its parameters on the stack first, copies of the caller's
+// values, then after with those on the heap, the caller's own set_var: what
+// the fn changes of those is still there after the fn ends
+fn add_to_fn amount_i32 with total_i32
 di
   total_i32 to math_add total_i32 amount_i32
 do
 
-// A set_var parameter can be passed on to another fn
-fn add_twice_fn set_var total_i32 amount_i32
+// A parameter on the heap can be passed on to another fn
+fn add_twice_fn amount_i32 with total_i32
 di
-  call add_to_fn of total_i32 amount_i32
-  call add_to_fn of total_i32 amount_i32
+  call add_to_fn of amount_i32 total_i32
+  call add_to_fn of amount_i32 total_i32
 do
 
-// A set_val parameter can be read, but not changed
-fn doubled_fn set_val base_i32 ret doubled_i32
-di
-  val doubled to math_multiply base_i32 2_i32
-  return doubled
-do
-
-// A plain parameter gets a copy, even of a set_var
+// A parameter on the stack is a copy, so the fn can change it for itself,
+// and the caller's value stays as it was
 fn bumped_fn n_i32 ret bumped_i32
 di
-  var bumped to n_i32
-  bumped to math_add bumped 1_i32
-  return bumped
+  n_i32 to math_add n_i32 1_i32
+  return n_i32
 do
 
 main
 di
   set_var total to 1_i32
-  call add_to_fn of total 4_i32
+  call add_to_fn of 4_i32 total
   assert total expect 5_i32
-  call add_twice_fn of total 10_i32
+  call add_twice_fn of 10_i32 total
   assert total expect 25_i32
-  set_val fixed to 21_i32
-  assert doubled_fn of total expect 50_i32
-  assert doubled_fn of fixed expect 42_i32
   assert bumped_fn of total expect 26_i32
   assert total expect 25_i32
+  // A set_val can't change, so only a copy of it goes to a fn
+  set_val fixed to 21_i32
+  assert bumped_fn of fixed expect 22_i32
   // Heap memory is freed at the do of the block that declared it, so each
   // pass of a loop gets a fresh set_val
   var sum to 0_i32

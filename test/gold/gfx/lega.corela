@@ -1,0 +1,73 @@
+// lega.corela
+//
+// Only what the programs of this directory use
+
+// suffixes of types
+lega _i32
+lega _u32
+lega _f32
+lega _bool
+lega _str
+lega _hex_str
+lega _hex8_str
+
+// suffix of fns
+lega _fn
+
+// prefix of names that can go unread or uncalled, as une_index
+lega une_
+
+// prefix of the keys of regina.ini
+lega key_
+
+// values
+lega exit_failure
+lega exit_success
+lega false_bool
+lega true_bool
+
+// sections
+lega main
+lega gfx_main
+
+// blocks
+lega di
+lega do
+
+// items
+lega fn
+lega ret
+
+// tests: a program that passes by failing
+lega expect_fail
+
+// statements
+lega assert
+lega call
+lega expect
+lega for
+lega from
+lega if
+lega of
+lega return
+lega sleep_ms
+lega to
+lega val
+lega var
+lega while
+
+// conditions
+lega lt
+
+// math
+lega math_add
+lega math_multiply
+
+// gfx, in the window of gfx_main
+lega gfx_clear
+lega gfx_draw_triangle
+lega gfx_key_held
+lega gfx_key_pressed
+lega gfx_key_released
+lega gfx_next_frame
+lega gfx_width
