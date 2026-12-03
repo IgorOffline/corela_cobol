@@ -52,6 +52,7 @@ lega to
 lega val
 lega var
 lega with
+lega with_val
 
 // conditions
 lega and

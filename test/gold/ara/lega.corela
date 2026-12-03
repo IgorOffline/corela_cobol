@@ -60,6 +60,7 @@ lega if
 lega in
 lega of
 lega return
+lega set_val
 lega set_var
 lega then
 lega to
@@ -67,6 +68,7 @@ lega val
 lega var
 lega while
 lega with
+lega with_val
 
 // conditions
 lega eq

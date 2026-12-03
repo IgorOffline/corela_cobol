@@ -141,20 +141,90 @@ static CorelaVar *push_var(Interp *in, const gchar *name, gsize line,
   return var;
 }
 
+// An ara of the elements after with, as many as its max_len
+static gboolean declare_listed(Interp *in, gchar **joules, gsize n,
+                               CorelaType base, gboolean fixed) {
+  gsize count = n - 5;
+  if (count > CORELA_ARA_MAX) {
+    return fail(in,
+                "'%s' would hold %" G_GSIZE_FORMAT
+                " values, and an ara holds at most 65_536",
+                joules[1], count);
+  }
+  CorelaVar probe = {.value = {.type = base}};
+  CorelaType want = element_type(&probe);
+  CorelaType inner = inner_of(want);
+  g_autoptr(GArray) elements = g_array_new(FALSE, TRUE, sizeof(CorelaValue));
+  for (gsize k = 5; k < n; k++) {
+    CorelaValue value;
+    if (!eval_atom(in, joules[k], &value)) {
+      return FALSE;
+    }
+    fit_optional(want, &value);
+    if (value.type != want) {
+      return fail(in,
+                  "'%s' is %s_ara, so each element is %s or %s%s, but '%s' "
+                  "is %s",
+                  joules[1], type_name(inner), type_name(inner), NONE_PREFIX,
+                  types[inner].suffix, joules[k], type_name(value.type));
+    }
+    g_array_append_val(elements, value);
+  }
+  CorelaVar *var = g_new0(CorelaVar, 1);
+  g_ptr_array_add(in->heap, var);
+  g_strlcpy(var->name, joules[1], sizeof var->name);
+  var->line = in->line;
+  var->value = (CorelaValue){.type = base};
+  var->mutable = !fixed;
+  var->declared_by = fixed ? "set_val" : "set_var";
+  var->ara = g_steal_pointer(&elements);
+  var->max_len = (guint32)count;
+  g_hash_table_remove(in->body.out_of_scope_at, var->name);
+  if (in->trace) {
+    g_printerr("trace: %s %s = %s with %u elements -> heap @ %p\n",
+               var->declared_by, var->name, joules[3], var->max_len,
+               (void *)var);
+  }
+  return TRUE;
+}
+
+// An ara is declared with its max_len, its elements none until set on the
+// lines after it, or with its elements after with,
+// where none is an element not set; a set_val ara never changes,
+// so it has its elements from the start
+//
+//   set_var flags_ara to bool_ara max_len 8_u32
+//   set_val primes_ara to u32_ara with 2_u32 3_u32 5_u32 none_u32
 static gboolean declare_ara(Interp *in, gchar **joules, gsize n) {
-  if (!g_str_equal(joules[0], "set_var")) {
-    return fail(in, "an ara is declared with set_var, as in '%s'", ARA_EXAMPLE);
+  gboolean fixed = g_str_equal(joules[0], "set_val");
+  if (!fixed && !g_str_equal(joules[0], "set_var")) {
+    return fail(in,
+                "an ara is declared with set_var, as in '%s', or with "
+                "set_val, as in '%s'",
+                ARA_EXAMPLE, ARA_WITH_EXAMPLE);
   }
   const gchar *type = joules[3];
   CorelaType base;
   if (!ara_base(type, &base)) {
     return fail(in, "'%s': an ara is of %s for now", type, OPTIONAL_TYPES);
   }
-  if (n != 6 || !g_str_equal(joules[4], "max_len")) {
+  gboolean listed = n >= 5 && g_str_equal(joules[4], "with");
+  if (listed && n == 5) {
+    return fail(in, "with needs the elements of the ara after it, as in '%s'",
+                ARA_WITH_EXAMPLE);
+  }
+  if (fixed && !listed) {
+    return fail(in,
+                "a set_val ara never changes, so it gets its elements after "
+                "with, as in '%s'",
+                ARA_WITH_EXAMPLE);
+  }
+  if (!listed && (n != 6 || !g_str_equal(joules[4], "max_len"))) {
     return fail(in,
                 "expected 'set_var NAME_ara to TYPE_ara max_len LENGTH', as "
-                "in '%s'; its elements are set on the lines after it",
-                ARA_EXAMPLE);
+                "in '%s', with its elements set on the lines after it, or "
+                "'... with ELEMENT ...', as in '%s'",
+                ARA_EXAMPLE, ARA_WITH_EXAMPLE);
   }
   const gchar *name = joules[1];
   if (g_str_equal(name, ARA_SUFFIX)) {
@@ -184,6 +254,9 @@ static gboolean declare_ara(Interp *in, gchar **joules, gsize n) {
                   "of %s, so the ara needs another name",
                   other, local_line(in, in->stack[i].line), joules[1]);
     }
+  }
+  if (listed) {
+    return declare_listed(in, joules, n, base, fixed);
   }
   CorelaValue max_len;
   if (!eval_atom(in, joules[5], &max_len)) {
@@ -502,6 +575,11 @@ static gboolean not_an_ara(Interp *in, const Fn *fn, const Slot *slot,
               type_name(type), types[slot->type].suffix);
 }
 
+// What a parameter on the heap needs from the caller
+static const gchar *heap_wants(const Slot *slot) {
+  return g_str_equal(slot->by, "with") ? "a set_var" : "a set_val or set_var";
+}
+
 static gboolean take_ref(Interp *in, const Fn *fn, const Slot *slot,
                          const gchar *joule, CorelaVar **out) {
   CorelaVar *var = find_stack(in, joule);
@@ -519,10 +597,10 @@ static gboolean take_ref(Interp *in, const Fn *fn, const Slot *slot,
       return not_an_ara(in, fn, slot, joule, value.type);
     }
     return fail(in,
-                "'%s' gets %s after with, on the heap, so it needs a set_var, "
-                "but '%s' is a value; declare it first, as in 'set_var NAME "
-                "to %s'",
-                fn->name, slot->name, joule, joule);
+                "'%s' gets %s after %s, on the heap, so it needs %s, but '%s' "
+                "is a value; declare it first, as in 'set_%s NAME to %s'",
+                fn->name, slot->name, slot->by, heap_wants(slot), joule,
+                g_str_equal(slot->by, "with") ? "var" : "val", joule);
   }
   var->read = TRUE;
   if (!on_heap && slot->ara) {
@@ -530,15 +608,17 @@ static gboolean take_ref(Interp *in, const Fn *fn, const Slot *slot,
   }
   if (!on_heap) {
     return fail(in,
-                "'%s' gets %s after with, on the heap, so it needs a set_var, "
-                "but '%s' is a %s on the stack; declare it with 'set_var %s "
-                "to ...'",
-                fn->name, slot->name, joule, var->declared_by, joule);
+                "'%s' gets %s after %s, on the heap, so it needs %s, but '%s' "
+                "is a %s on the stack; declare it with 'set_%s %s to ...'",
+                fn->name, slot->name, slot->by, heap_wants(slot), joule,
+                var->declared_by, g_str_equal(slot->by, "with") ? "var" : "val",
+                joule);
   }
-  if (!var->mutable) {
+  if (g_str_equal(slot->by, "with") && !var->mutable) {
     return fail(in,
                 "'%s' can change %s, which it gets after with, so it needs a "
-                "set_var, but '%s' is a %s and can't be changed",
+                "set_var, but '%s' is a %s and can't be changed; a fn that "
+                "only reads it gets it after with_val",
                 fn->name, slot->name, joule, var->declared_by);
   }
   if (slot->ara && !is_ara(var)) {
@@ -622,11 +702,16 @@ static gboolean push_params(Interp *in, const Fn *fn, const CorelaValue *values,
   for (guint p = 0; p < fn->params->len; p++) {
     const Slot *slot = &g_array_index(fn->params, Slot, p);
     // A parameter on the stack is a copy, which the fn can change for
-    // itself; one on the heap is the caller's own set_var
-    const gchar *declared_by =
-        slot->by == NULL ? "parameter" : "heap parameter";
-    CorelaVar *param = push_var(in, slot->name, fn->line, &values[p],
-                                slot->aka == NULL, declared_by);
+    // itself; one after with is the caller's own set_var, and one after
+    // with_val the fn only reads
+    const gchar *declared_by = slot->by == NULL ? "parameter"
+                               : g_str_equal(slot->by, "with")
+                                   ? "with parameter"
+                                   : "with_val parameter";
+    gboolean mutable =
+        slot->by == NULL ? slot->aka == NULL : g_str_equal(slot->by, "with");
+    CorelaVar *param =
+        push_var(in, slot->name, fn->line, &values[p], mutable, declared_by);
     if (param == NULL) {
       return FALSE;
     }
@@ -914,6 +999,18 @@ static gboolean exec_assign(Interp *in, gchar **joules, gsize n) {
                 "in 'var %.*s to %s as i32'",
                 name, aka_base_len(var), name, name);
   }
+  if (!var->mutable && var->element != NULL) {
+    return fail(in,
+                "'%s' is an element of an ara that is a set_val, or that the "
+                "fn gets after with_val, so it can't be changed",
+                name);
+  }
+  if (!var->mutable && g_str_equal(var->declared_by, "with_val parameter")) {
+    return fail(in,
+                "'%s' comes after with_val, so the fn only reads it; a fn "
+                "that changes it gets it after with",
+                name);
+  }
   if (!var->mutable) {
     if (g_str_equal(var->declared_by, "for")) {
       return fail(in,
@@ -973,6 +1070,22 @@ static void ara_grow(CorelaVar *ara, guint len) {
   }
 }
 
+// An ara that this block can't change: a set_val, or a parameter
+// after with_val
+static gboolean fixed_ara(Interp *in, const CorelaVar *named) {
+  if (g_str_equal(named->declared_by, "with_val parameter")) {
+    return fail(in,
+                "'%s' comes after with_val, so the fn only reads its "
+                "elements; a fn that changes them gets it after with",
+                named->name);
+  }
+  return fail(in,
+              "'%s' is a set_val (line %" G_GSIZE_FORMAT
+              "), so its elements never change; an ara whose elements "
+              "change is a set_var",
+              named->name, local_line(in, named->line));
+}
+
 static gboolean exec_element_assign(Interp *in, gchar **joules, gsize n,
                                     CorelaVar *ara, guint index) {
   if (n < 3) {
@@ -1009,6 +1122,9 @@ static gboolean exec_statement(Interp *in, gchar **joules, gsize n,
     CorelaVar *ara;
     guint index;
     gint element = element_of(in, head, &ara, &index);
+    if (element > 0 && !ara_ending(in, head)->mutable) {
+      return fixed_ara(in, ara_ending(in, head));
+    }
     if (element != 0) {
       return element > 0 && exec_element_assign(in, joules, n, ara, index);
     }
@@ -1240,6 +1356,8 @@ static gboolean begin_each(Interp *in, gchar **joules, gsize n, gsize index,
   }
   Head *h = &in->body.head;
   h->each = find_ara(in, joules[n - 1]);
+  const CorelaVar *named = find_var(in, joules[n - 1]);
+  h->each_fixed = named != NULL && !named->mutable;
   if (h->each == NULL || !check_new_name(in, joules[1], "variable") ||
       (with && !check_new_name(in, joules[3], "variable"))) {
     return FALSE;
@@ -1339,8 +1457,8 @@ static gboolean open_block(Interp *in, gsize di_index) {
         }
         if (h->each != NULL) {
           ara_grow(h->each, in->checking ? 1 : h->each->max_len);
-          CorelaVar *element =
-              push_var(in, h->element, h->line, &h->start, TRUE, "for");
+          CorelaVar *element = push_var(in, h->element, h->line, &h->start,
+                                        !h->each_fixed, "for");
           if (element == NULL) {
             return FALSE;
           }
@@ -1735,7 +1853,8 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
 }
 
 // Checks one fn, or main, as the check pass does: parameters that no call has
-// given yet, and on their own heap what a parameter after with points to
+// given yet, and on their own heap what a parameter after
+// with or with_val points to
 static gboolean check_body(Interp *in, const Fn *fn, gsize line,
                            gsize di_index) {
   guint stack_mark = in->stack_len;
@@ -1755,8 +1874,8 @@ static gboolean check_body(Interp *in, const Fn *fn, gsize line,
     g_ptr_array_add(in->heap, target);
     target->line = fn->line;
     target->value = values[p];
-    target->mutable = TRUE;
-    target->declared_by = "set_var";
+    target->mutable = g_str_equal(slot->by, "with");
+    target->declared_by = target->mutable ? "set_var" : "set_val";
     if (slot->ara) {
       target->ara = g_array_new(FALSE, TRUE, sizeof(CorelaValue));
     }

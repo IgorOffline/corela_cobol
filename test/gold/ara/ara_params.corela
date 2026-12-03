@@ -1,7 +1,7 @@
 // ara_params.corela
 
 // An ara goes to a fn after with, on the heap, so the fn works on the
-// caller's ara itself
+// caller's ara itself; a fn that only reads it gets it after with_val
 
 // Two ara parameters, and the caller can pass one ara as both
 fn copy_fn with from_i32_ara into_i32_ara

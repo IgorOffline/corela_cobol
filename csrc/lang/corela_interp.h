@@ -221,6 +221,9 @@ typedef struct {
   gchar counter[CORELA_NAME_MAX];
   gchar element[CORELA_NAME_MAX];
   CorelaVar *each;
+  // The ara is a set_val, or a parameter after with_val, so its elements
+  // are read only
+  gboolean each_fixed;
   CorelaValue start;
   CorelaValue end;
   gchar binding[CORELA_NAME_MAX];
@@ -389,6 +392,7 @@ static const gchar *const keywords[] = {
     "call",
     "of",
     "with",
+    "with_val",
     "ret",
     "f32_eq",
     "f64_eq",
@@ -435,6 +439,8 @@ static const gchar MONO_PREFIX[] = "mono_";
 static const gchar KEY_PREFIX[] = "key_";
 static const gchar ARA_EXAMPLE[] =
     "set_var flags_ara to bool_ara max_len 8_u32";
+static const gchar ARA_WITH_EXAMPLE[] =
+    "set_val primes_ara to u32_ara with 2_u32 3_u32 5_u32 none_u32";
 
 typedef enum {
   MATH_ADD,

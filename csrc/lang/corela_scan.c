@@ -1,22 +1,26 @@
 #include "corela_interp.h"
 #include "corela_lega.h"
 
-static const gchar WITH_EXAMPLE[] = "fn fill_fn value_i32 with values_i32_ara";
+static const gchar WITH_EXAMPLE[] =
+    "fn fill_fn value_i32 with_val from_i32_ara with into_i32_ara";
 
-// The parameters of a fn are on the stack first, copies that the fn can
-// change for itself, then after with on the heap, the caller's own, which the
-// fn can always change, as in 'fn fill_fn value_i32 with values_i32_ara'
+// The parameters of a fn come in this order: on the stack first, copies that
+// the fn can change for itself, then after with_val those on the heap that
+// the fn only reads, then after with those on the heap that it can change,
+// the caller's own, as in
+// 'fn fill_fn value_i32 with_val from_i32_ara with into_i32_ara'
 static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
                             const gchar *what, GArray *slots) {
   gboolean params = g_str_equal(what, "parameter");
-  gboolean heap = FALSE;
+  const gchar *by = NULL;
   for (gsize i = 0; i < n; i++) {
     if (g_str_equal(joules[i], "set_val") ||
         g_str_equal(joules[i], "set_var")) {
       return params ? fail(in,
                            "a fn line has no %s: its parameters on the "
-                           "stack come first, then with and those on the "
-                           "heap, which the fn can always change, as in '%s'",
+                           "stack come first, then with_val and those on "
+                           "the heap it only reads, then with and those it "
+                           "can change, as in '%s'",
                            joules[i], WITH_EXAMPLE)
                     : fail(in,
                            "a ret value is a value, so it has no %s; to "
@@ -24,26 +28,31 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
                            "with, as in '%s'",
                            joules[i], WITH_EXAMPLE);
     }
-    if (g_str_equal(joules[i], "with")) {
+    if (g_str_equal(joules[i], "with") || g_str_equal(joules[i], "with_val")) {
+      const gchar *mark = g_str_equal(joules[i], "with") ? "with" : "with_val";
       if (!params) {
-        return fail(in, "with is of the parameters, before ret, as in '%s'",
+        return fail(in, "%s is of the parameters, before ret, as in '%s'", mark,
                     WITH_EXAMPLE);
       }
-      if (heap) {
+      if (by != NULL && g_str_equal(by, mark)) {
         return fail(in,
-                    "with comes once, before every parameter on the heap, as "
+                    "%s comes once, before every parameter of its kind, as "
                     "in '%s'",
-                    WITH_EXAMPLE);
+                    mark, WITH_EXAMPLE);
       }
-      if (i + 1 == n) {
+      if (by != NULL && g_str_equal(by, "with")) {
         return fail(in,
-                    "with needs a parameter on the heap after it, as in '%s'",
+                    "with_val comes before with: the stack first, then "
+                    "with_val, then with, as in '%s'",
                     WITH_EXAMPLE);
       }
-      heap = TRUE;
+      if (i + 1 == n || g_str_equal(joules[i + 1], "with")) {
+        return fail(in, "%s needs a parameter on the heap after it, as in '%s'",
+                    mark, WITH_EXAMPLE);
+      }
+      by = mark;
       continue;
     }
-    const gchar *by = heap ? "with" : NULL;
     const gchar *name = joules[i];
     const gchar *underscore = strrchr(name, '_');
     CorelaType found;
@@ -95,7 +104,7 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
     if (ara && by == NULL) {
       return fail(in,
                   "parameter '%s' is an ara, which is on the heap, so it "
-                  "comes after with, as in '%s'",
+                  "comes after with_val or with, as in '%s'",
                   name, WITH_EXAMPLE);
     }
     Aka *aka = NULL;
@@ -146,7 +155,7 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
     if (aka != NULL && by != NULL) {
       return fail(in,
                   "parameter '%s' is %s, an aka_i32, which is passed as a "
-                  "copy, so it comes before with",
+                  "copy, so it comes before with_val and with",
                   name, aka->name);
     }
     if (aka != NULL) {
