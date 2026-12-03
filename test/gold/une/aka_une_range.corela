@@ -1,0 +1,19 @@
+// aka_une_range.corela
+
+expect_fail 18_u32 "needs une_dice, an i32 from 1_i32 to 7_i32, but is given 7_i32"_str
+
+// A parameter of an aka_i32 named une_ is checked as any other.
+aka_i32 une_dice from 1_i32 to 7_i32
+
+fn pips_fn roll_une_dice_aka_i32 ret pips_i32
+di
+  val pips to roll_une_dice_aka_i32 as i32
+  return pips
+do
+
+main
+di
+  assert pips_fn of 6_i32 expect 6_i32
+  var roll to 7_i32
+  assert pips_fn of roll expect 7_i32
+do

@@ -1,0 +1,12 @@
+// check_empty_for.corela
+
+expect_fail 10_u32 "'y' is not declared"_str
+
+// A for over no values is still checked, as if it ran once
+main
+di
+  for i from 3_i32 to 0_i32
+  di
+    assert math_add i y expect 1_i32
+  do
+do

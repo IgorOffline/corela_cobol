@@ -131,6 +131,7 @@ struct CorelaVar {
   GArray *ara;
   guint32 max_len;
   CorelaValue *element;
+  gboolean read;
 };
 
 typedef enum {
@@ -162,6 +163,10 @@ typedef struct {
   gboolean counter_declared;
   CorelaValue end;
   CorelaVar *each;
+  gboolean ends;
+  gboolean returns;
+  gboolean chain_ends;
+  gboolean chain_returns;
 } Frame;
 
 typedef enum {
@@ -206,6 +211,7 @@ typedef struct {
   GArray *rets;
   guint scope;
   gboolean pub;
+  gboolean called;
 } Fn;
 
 typedef struct {
@@ -265,6 +271,17 @@ typedef struct {
   GArray *line_source;
   guint depth;
   gboolean assert_stopped;
+  gboolean checking;
+
+  // expect_fail: the program passes when it fails on expect_line with a
+  // message that has expect_text in it. expect_at is the line of expect_fail
+  gsize expect_at;
+  gsize expect_line;
+  gchar *expect_text;
+  // The first failure, kept instead of printed when there is an expect_fail
+  gchar *failure_path;
+  gsize failure_line;
+  gchar *failure_msg;
 
   Body body;
 } Interp;
@@ -320,6 +337,7 @@ static const gchar *const keywords[] = {
     "f64_eq",
     "aka_i32",
     "except",
+    "expect_fail",
     "bool_ara",
     "max_len",
     "ara_len",
@@ -355,6 +373,7 @@ static const gchar ARA_PREFIX[] = "ara_";
 static const gchar ARA_SUFFIX[] = "_ara";
 static const gchar OPTIONAL_MARK[] = "_optional_";
 static const gchar NONE_PREFIX[] = "none_";
+static const gchar UNE_PREFIX[] = "une_";
 static const gchar ARA_EXAMPLE[] = "set_var flags to bool_ara max_len 8_u32";
 
 typedef enum {
@@ -408,9 +427,11 @@ CorelaType inner_of(CorelaType optional);
 gboolean is_block_joule(const gchar *s);
 G_GNUC_PRINTF(2, 3)
 gboolean fail(Interp *in, const gchar *fmt, ...);
+void report_failure(Interp *in, const gchar *msg);
 const gchar *type_name(CorelaType type);
 CorelaValue *value_of(CorelaVar *var);
 gboolean is_number(CorelaType type);
+CorelaValue blank_value(CorelaType type);
 gboolean is_real(CorelaType type);
 Wide int_get(const CorelaValue *v);
 gboolean int_set(CorelaType type, Wide w, CorelaValue *out);
@@ -420,7 +441,7 @@ const MathEntry *find_math(const gchar *joule);
 gboolean is_keyword(const gchar *s);
 CorelaVar *find_stack(Interp *in, const gchar *name);
 CorelaVar *find_heap(Interp *in, const gchar *name, guint *index);
-const Fn *find_fn(Interp *in, const gchar *name);
+Fn *find_fn(Interp *in, const gchar *name);
 CorelaVar *find_var(Interp *in, const gchar *name);
 Aka *find_aka(Interp *in, const gchar *name);
 gboolean aka_has(const Aka *aka, gint64 value);
@@ -428,6 +449,7 @@ gboolean aka_refusal(Interp *in, const gchar *fn_name, const Aka *aka,
                      gint64 value);
 gboolean has_aka_word(const gchar *name, gsize len);
 const gchar *aka_tail(const gchar *name);
+gboolean has_une_inside(const gchar *name, gsize len);
 gchar *aka_tail_name(const gchar *tail);
 gboolean aka_reserved(Interp *in, const gchar *name);
 int aka_base_len(const CorelaVar *var);
@@ -466,12 +488,15 @@ gboolean eval_call(Interp *in, gchar **joules, gsize n, CorelaValue *out);
 gboolean split_joules(Interp *in, gchar *p, GPtrArray *out);
 gboolean is_code(const gchar *line);
 gboolean walk_body(Interp *in, gsize di_index, gsize *end);
+gboolean check_program(Interp *in, gsize main_di, gsize main_line);
 void fn_free(gpointer p);
 void aka_free(gpointer p);
 gboolean scan_akas(Interp *in);
 gboolean check_aka_literals(Interp *in);
 gboolean check_akas_used(Interp *in);
 gboolean lega_step(Interp *in);
+gboolean read_expect(Interp *in, const gchar *source);
+gboolean expect_end(Interp *in, gboolean ok);
 gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line);
 gboolean read_sources(Interp *in, const gchar *source, GPtrArray *all);
 void sources_free(Interp *in);

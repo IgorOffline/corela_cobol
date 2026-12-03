@@ -1,0 +1,9 @@
+// never_read_val.corela
+
+expect_fail 8_u32 "'x' is never read"_str
+
+// A val that is never read is an error, unless its name starts with une_
+main
+di
+  val x to 1_i32
+do

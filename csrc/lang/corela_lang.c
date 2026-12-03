@@ -1,5 +1,15 @@
 #include "corela_interp.h"
 
+static Frame *top_frame(Interp *in);
+
+// In the check pass, a return, break or continue ends its block, and a line
+// after it in that block is never reached
+static void end_block(Interp *in, gboolean returns) {
+  Frame *frame = top_frame(in);
+  frame->ends = TRUE;
+  frame->returns = frame->returns || returns;
+}
+
 gboolean check_identifier(Interp *in, const gchar *name, const gchar *what) {
   gboolean valid = g_ascii_isalpha(name[0]) || name[0] == '_';
   for (const gchar *p = name; *p; p++) {
@@ -46,6 +56,16 @@ gboolean check_identifier(Interp *in, const gchar *name, const gchar *what) {
   }
   if (has_aka_word(name, len)) {
     return aka_reserved(in, name);
+  }
+  if (g_str_equal(name, UNE_PREFIX)) {
+    return fail(in, "'%s' alone is no name; it starts one, as in une_count",
+                name);
+  }
+  if (has_une_inside(name, len)) {
+    return fail(in,
+                "'%s': %s goes at the start of a name, as in une_count, and "
+                "nowhere else in it",
+                name, UNE_PREFIX);
   }
   return TRUE;
 }
@@ -95,6 +115,7 @@ static CorelaVar *push_var(Interp *in, const gchar *name, gsize line,
   var->ara = NULL;
   var->max_len = 0;
   var->element = NULL;
+  var->read = FALSE;
   g_hash_table_remove(in->body.out_of_scope_at, var->name);
   return var;
 }
@@ -140,7 +161,11 @@ static gboolean declare_ara(Interp *in, gchar **joules, gsize n) {
     return fail(in, "max_len is a u32, as a length is, but '%s' is %s",
                 joules[5], type_name(max_len.type));
   }
-  if (max_len.u < 1) {
+  // The check pass knows a literal max_len, and keeps 0 for one it doesn't
+  gboolean known = !in->checking || is_literal(joules[5]);
+  if (!known) {
+    max_len.u = 0;
+  } else if (max_len.u < 1) {
     return fail(in, "max_len is at least 1_u32, but is 0_u32");
   }
   CorelaVar *var = g_new0(CorelaVar, 1);
@@ -304,18 +329,28 @@ static gboolean exec_assert(Interp *in, gchar **joules, gsize n,
 
   fit_optional(actual.type, &expected);
   fit_optional(expected.type, &actual);
+  if (in->checking) {
+    if (actual.type != expected.type) {
+      return fail(in, "assert compares two values of one type, got %s and %s",
+                  type_name(actual.type), type_name(expected.type));
+    }
+    return TRUE;
+  }
   result->asserts_total++;
   if (value_equal(&actual, &expected)) {
     result->asserts_passed++;
   } else {
     g_autofree gchar *a = value_to_string(&actual);
     g_autofree gchar *e = value_to_string(&expected);
-    const gchar *path;
-    gsize line;
-    place_now(in, &path, &line);
-    g_printerr("corela: %s:%" G_GSIZE_FORMAT
-               ": assert failed: got %s, expected %s\n",
-               path, line, a, e);
+    g_autofree gchar *msg =
+        g_strdup_printf("assert failed: got %s, expected %s", a, e);
+    report_failure(in, msg);
+    // With expect_fail, the first failure ends the program, and expect_end
+    // counts it as passed when it is the one expected
+    if (in->expect_text != NULL) {
+      result->asserts_total--;
+      return FALSE;
+    }
     if (in->body.fn != NULL) {
       in->assert_stopped = TRUE;
       return FALSE;
@@ -329,6 +364,10 @@ static gboolean exec_return(Interp *in, gchar **joules, gsize n,
   if (n != 2 || !(g_str_equal(joules[1], "exit_success") ||
                   g_str_equal(joules[1], "exit_failure"))) {
     return fail(in, "expected 'return exit_success' or 'return exit_failure'");
+  }
+  if (in->checking) {
+    end_block(in, TRUE);
+    return TRUE;
   }
   result->exit_failure = g_str_equal(joules[1], "exit_failure");
   in->body.returned = TRUE;
@@ -433,6 +472,7 @@ static gboolean take_ref(Interp *in, const Fn *fn, const Slot *slot,
                 "first, as in '%s NAME to %s'",
                 fn->name, slot->by, slot->name, joule, slot->by, joule);
   }
+  var->read = TRUE;
   if (!on_heap) {
     return fail(in,
                 "'%s' needs a %s for %s, but '%s' is a %s on the stack; "
@@ -480,7 +520,7 @@ typedef struct {
 
 static gboolean parse_call(Interp *in, gchar **joules, gsize n, Call *out) {
   const gchar *name = joules[0];
-  const Fn *fn = find_fn(in, name);
+  Fn *fn = find_fn(in, name);
   if (fn == NULL) {
     return fail(in,
                 "'%s' is not a fn; a fn is defined at the top level, as in "
@@ -489,6 +529,10 @@ static gboolean parse_call(Interp *in, gchar **joules, gsize n, Call *out) {
   }
   if (!check_visible(in, fn->name, fn->scope, fn->pub)) {
     return FALSE;
+  }
+  // A fn that only calls itself is still never called
+  if (in->checking && fn != in->body.fn) {
+    fn->called = TRUE;
   }
   gsize k = 1;
   while (k < n && !g_str_equal(joules[k], "with")) {
@@ -518,6 +562,25 @@ static gboolean parse_call(Interp *in, gchar **joules, gsize n, Call *out) {
   return TRUE;
 }
 
+static gboolean push_params(Interp *in, const Fn *fn, const CorelaValue *values,
+                            CorelaVar **targets) {
+  for (guint p = 0; p < fn->params->len; p++) {
+    const Slot *slot = &g_array_index(fn->params, Slot, p);
+    gboolean by_set_var = slot->by != NULL && g_str_equal(slot->by, "set_var");
+    const gchar *declared_by = slot->by == NULL ? "parameter"
+                               : by_set_var     ? "set_var parameter"
+                                                : "set_val parameter";
+    CorelaVar *param =
+        push_var(in, slot->name, fn->line, &values[p], by_set_var, declared_by);
+    if (param == NULL) {
+      return FALSE;
+    }
+    param->target = targets[p];
+    param->aka = slot->aka;
+  }
+  return TRUE;
+}
+
 static gboolean call_fn(Interp *in, const Call *c, CorelaValue *results) {
   const Fn *fn = c->fn;
   guint want = fn->params->len;
@@ -529,7 +592,7 @@ static gboolean call_fn(Interp *in, const Call *c, CorelaValue *results) {
     return fail(in, "'%s' takes %u value%s (%s), got %" G_GSIZE_FORMAT,
                 fn->name, want, want == 1 ? "" : "s", names, c->n_args);
   }
-  if (in->depth == CORELA_CALL_DEPTH) {
+  if (!in->checking && in->depth == CORELA_CALL_DEPTH) {
     return fail(in,
                 "more than %d calls deep; does '%s' call itself without end?",
                 CORELA_CALL_DEPTH, fn->name);
@@ -547,6 +610,7 @@ static gboolean call_fn(Interp *in, const Call *c, CorelaValue *results) {
     }
     CorelaVar *given = slot->aka != NULL ? find_var(in, c->args[p]) : NULL;
     if (given != NULL && given->aka == slot->aka) {
+      given->read = TRUE;
       values[p] = *value_of(given);
       continue;
     }
@@ -559,9 +623,20 @@ static gboolean call_fn(Interp *in, const Call *c, CorelaValue *results) {
                   type_name(slot->type), slot->name, c->args[p],
                   type_name(values[p].type));
     }
-    if (slot->aka != NULL && !aka_has(slot->aka, values[p].i)) {
+    // check_aka_literals has checked a literal, and the check pass doesn't
+    // know the value of anything else
+    if (!in->checking && slot->aka != NULL &&
+        !aka_has(slot->aka, values[p].i)) {
       return aka_refusal(in, fn->name, slot->aka, values[p].i);
     }
+  }
+  // The check pass checks each fn once, on its own, so a call gives back
+  // values of the types of its rets
+  if (in->checking) {
+    for (guint r = 0; r < fn->rets->len; r++) {
+      results[r] = blank_value(g_array_index(fn->rets, Slot, r).type);
+    }
+    return TRUE;
   }
   if (in->trace) {
     g_printerr("trace: call %s\n", fn->name);
@@ -573,21 +648,7 @@ static gboolean call_fn(Interp *in, const Call *c, CorelaValue *results) {
   body_open(in, fn->name, fn, FRAME_FN, fn->line, TRUE);
   in->body.results = results;
   in->depth++;
-  gboolean ok = TRUE;
-  for (guint p = 0; ok && p < want; p++) {
-    const Slot *slot = &g_array_index(fn->params, Slot, p);
-    gboolean by_set_var = slot->by != NULL && g_str_equal(slot->by, "set_var");
-    const gchar *declared_by = slot->by == NULL ? "parameter"
-                               : by_set_var     ? "set_var parameter"
-                                                : "set_val parameter";
-    CorelaVar *param =
-        push_var(in, slot->name, fn->line, &values[p], by_set_var, declared_by);
-    ok = param != NULL;
-    if (ok) {
-      param->target = targets[p];
-      param->aka = slot->aka;
-    }
-  }
+  gboolean ok = push_params(in, fn, values, targets);
   gsize end = 0;
   ok = ok && walk_body(in, fn->di_index, &end);
   if (ok && !in->body.returned && fn->rets->len > 0) {
@@ -740,6 +801,10 @@ static gboolean exec_fn_return(Interp *in, gchar **joules, gsize n) {
     }
     in->body.results[r] = v;
   }
+  if (in->checking) {
+    end_block(in, TRUE);
+    return TRUE;
+  }
   in->body.returned = TRUE;
   return TRUE;
 }
@@ -760,6 +825,11 @@ static gboolean exec_assign(Interp *in, gchar **joules, gsize n) {
     }
     return fail(in, "'%s' is not declared; declare it with 'var %s to VALUE'",
                 name, name);
+  }
+  // A set_var parameter or the element of a for ... in changes what lives on
+  // after it, so a change is a use of it, as a read is
+  if (var->target != NULL || var->element != NULL) {
+    var->read = TRUE;
   }
   if (is_ara(var)) {
     return fail(in,
@@ -851,6 +921,9 @@ static gboolean exec_element_assign(Interp *in, gchar **joules, gsize n,
     return fail(in, "'%s' is %s, so it takes %s, %s or %s%s, not %s", joules[0],
                 type_name(want), type_name(inner), type_name(want), NONE_PREFIX,
                 types[inner].suffix, type_name(value.type));
+  }
+  if (in->checking) {
+    return TRUE;
   }
   ara_grow(ara, index + 1);
   g_array_index(ara->ara, CorelaValue, index) = value;
@@ -979,6 +1052,10 @@ static gboolean head_takes_conditions(HeadKind kind) {
 }
 
 static void begin_head(Interp *in, HeadKind kind, gsize index, gboolean live) {
+  if (kind == HEAD_IF) {
+    top_frame(in)->chain_ends = TRUE;
+    top_frame(in)->chain_returns = TRUE;
+  }
   in->body.pending = TRUE;
   in->body.head = (Head){
       .kind = kind,
@@ -1023,6 +1100,10 @@ static gboolean exec_cond_line(Interp *in, const gchar *word, gchar **joules,
     h->all = present;
     return TRUE;
   }
+  if (in->checking) {
+    gboolean cond;
+    return !h->live || eval_cond(in, joules, n, &cond);
+  }
   if (g_str_equal(word, "or")) {
     h->any = h->any || h->all;
     h->all = TRUE;
@@ -1056,7 +1137,8 @@ static gboolean begin_else(Interp *in, gchar **joules, gsize n, gsize index,
     return fail(in, "expected 'else' or 'else if CONDITION'");
   }
   gboolean live =
-      in->body.after_if_live && !in->body.after_if_taken && !in->body.returned;
+      in->body.after_if_live &&
+      (in->checking || (!in->body.after_if_taken && !in->body.returned));
   begin_head(in, is_else_if ? HEAD_ELSE_IF : HEAD_ELSE, index, live);
   in->body.head.chain_live = in->body.after_if_live;
   in->body.head.prior_taken = in->body.after_if_taken;
@@ -1134,7 +1216,8 @@ static gboolean begin_for(Interp *in, gchar **joules, gsize n, gsize index,
 
 static gboolean open_block(Interp *in, gsize di_index) {
   Head *h = &in->body.head;
-  gboolean cond = h->any || h->all;
+  // The check pass goes into every block once, whatever its condition
+  gboolean cond = in->checking || h->any || h->all;
   Frame frame = {
       .line = h->line,
       .stack_mark = in->stack_len,
@@ -1166,7 +1249,8 @@ static gboolean open_block(Interp *in, gsize di_index) {
       break;
     case HEAD_FOR:
       frame.kind = FRAME_FOR;
-      frame.live = h->live && compare_numbers(&h->start, &h->end) < 0;
+      frame.live =
+          h->live && (in->checking || compare_numbers(&h->start, &h->end) < 0);
       frame.end = h->end;
       if (frame.live) {
         if (push_var(in, h->counter, h->line, &h->start, FALSE, "for") ==
@@ -1174,7 +1258,7 @@ static gboolean open_block(Interp *in, gsize di_index) {
           return FALSE;
         }
         if (h->each != NULL) {
-          ara_grow(h->each, h->each->max_len);
+          ara_grow(h->each, in->checking ? 1 : h->each->max_len);
           CorelaVar *element =
               push_var(in, h->element, h->line, &h->start, TRUE, "for");
           if (element == NULL) {
@@ -1229,6 +1313,10 @@ static gboolean exec_leave(Interp *in, const gchar *word, gsize n,
   if (!live) {
     return TRUE;
   }
+  if (in->checking) {
+    end_block(in, FALSE);
+    return TRUE;
+  }
   for (guint f = loop; f < in->body.frames->len; f++) {
     g_array_index(in->body.frames, Frame, f).live = FALSE;
   }
@@ -1243,8 +1331,9 @@ static gboolean exec_leave(Interp *in, const gchar *word, gsize n,
 
 static gsize close_block(Interp *in, gsize index) {
   Frame frame = *top_frame(in);
-  gboolean again =
-      (frame.live || frame.leave == LEAVE_CONTINUE) && !in->body.returned;
+  gboolean again = !in->checking &&
+                   (frame.live || frame.leave == LEAVE_CONTINUE) &&
+                   !in->body.returned;
   switch (frame.kind) {
     case FRAME_MAIN:
     case FRAME_FN:
@@ -1252,15 +1341,24 @@ static gsize close_block(Interp *in, gsize index) {
     case FRAME_IF:
       close_scope(in, frame.stack_mark, frame.heap_mark);
       pop_frame(in);
+      top_frame(in)->chain_ends &= frame.ends;
+      top_frame(in)->chain_returns &= frame.returns;
       in->body.after_if = TRUE;
       in->body.after_if_live = frame.chain_live;
       in->body.after_if_taken = frame.chain_taken;
       return index;
-    case FRAME_ELSE:
+    case FRAME_ELSE: {
       close_scope(in, frame.stack_mark, frame.heap_mark);
       pop_frame(in);
+      // When every block of an if, else if and else ends, so does the block
+      // that holds them
+      Frame *parent = top_frame(in);
+      parent->ends = parent->ends || (parent->chain_ends && frame.ends);
+      parent->returns =
+          parent->returns || (parent->chain_returns && frame.returns);
       in->body.after_else_line = frame.line;
       return index;
+    }
     case FRAME_WHILE:
       close_scope(in, frame.stack_mark, frame.heap_mark);
       pop_frame(in);
@@ -1299,6 +1397,49 @@ static gsize close_block(Interp *in, gsize index) {
   g_assert_not_reached();
 }
 
+// The unread variable declared first among those from the marks on, which the
+// check pass reports as the block that declared them ends
+static gboolean check_read(Interp *in, guint stack_mark, guint heap_mark) {
+  const CorelaVar *first = NULL;
+  for (guint i = stack_mark; i < in->stack_len + in->heap->len - heap_mark;
+       i++) {
+    const CorelaVar *var =
+        i < in->stack_len
+            ? &in->stack[i]
+            : g_ptr_array_index(in->heap, heap_mark + i - in->stack_len);
+    // A for ... in counts with a variable of no name, which no line reads
+    if (!var->read && var->name[0] != '\0' &&
+        !g_str_has_prefix(var->name, UNE_PREFIX) &&
+        (first == NULL || var->line < first->line)) {
+      first = var;
+    }
+  }
+  if (first == NULL) {
+    return TRUE;
+  }
+  in->line = first->line;
+  if (g_str_has_suffix(first->declared_by, "parameter")) {
+    return fail(in,
+                "parameter '%s' is never read; a name that starts with %s can "
+                "go unread, as in %s%s",
+                first->name, UNE_PREFIX, UNE_PREFIX, first->name);
+  }
+  return fail(in,
+              "'%s' is never read; a name that starts with %s can go unread, "
+              "as in %s%s",
+              first->name, UNE_PREFIX, UNE_PREFIX, first->name);
+}
+
+// The variables of the block that its do ends, for check_read
+static gboolean check_block_read(Interp *in) {
+  const Frame *frame = top_frame(in);
+  guint mark = frame->stack_mark;
+  if (frame->counter_declared) {
+    mark -= frame->each != NULL ? 2 : 1;
+  }
+  return check_read(in, mark, frame->heap_mark);
+}
+
 gboolean is_code(const gchar *line) {
   return *line != '\0' && !g_str_has_prefix(line, "//");
 }
@@ -1328,6 +1469,12 @@ static gboolean fn_only_check(Interp *in, const gchar *head, gchar **joules,
                 "'%s' can't appear inside the '%s' block; it reads a file at "
                 "the top level",
                 head, in->body.name);
+  }
+  if (g_str_equal(head, "expect_fail")) {
+    return fail(in,
+                "'expect_fail' can't appear inside the '%s' block; it is the "
+                "first line of code of a program",
+                in->body.name);
   }
   if (in->body.fn == NULL) {
     return TRUE;
@@ -1405,11 +1552,25 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
 
     if (g_str_equal(head, "do")) {
       if (in->body.frames->len > 1) {
+        if (in->checking && !check_block_read(in)) {
+          return FALSE;
+        }
         i = close_block(in, i);
         continue;
       }
       *end = i;
       return TRUE;
+    }
+    if (in->checking && top_frame(in)->ends && !continuation &&
+        !g_str_equal(head, "else")) {
+      if (top_frame(in)->returns) {
+        return fail(in,
+                    "this line is never reached, as the lines before it "
+                    "always return");
+      }
+      return fail(in,
+                  "this line is never reached, as the lines before it always "
+                  "break, continue or return");
     }
     if (g_str_equal(head, "di")) {
       return fail(in,
@@ -1487,6 +1648,91 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
       in->body.frames->len == 1 ? in->body.name : frame_word(top->kind));
 }
 
+// Checks one fn, or main, as the check pass does: parameters that no call has
+// given yet, and on their own heap a set_val or set_var parameter's target
+static gboolean check_body(Interp *in, const Fn *fn, gsize line,
+                           gsize di_index) {
+  guint stack_mark = in->stack_len;
+  guint heap_mark = in->heap->len;
+  guint want = fn != NULL ? fn->params->len : 0;
+  guint rets = fn != NULL ? fn->rets->len : 0;
+  g_autofree CorelaValue *values = g_new0(CorelaValue, MAX(want, 1));
+  g_autofree CorelaVar **targets = g_new0(CorelaVar *, MAX(want, 1));
+  g_autofree CorelaValue *results = g_new0(CorelaValue, MAX(rets, 1));
+  for (guint p = 0; p < want; p++) {
+    const Slot *slot = &g_array_index(fn->params, Slot, p);
+    values[p] = blank_value(slot->type);
+    if (slot->by == NULL) {
+      continue;
+    }
+    CorelaVar *target = g_new0(CorelaVar, 1);
+    g_ptr_array_add(in->heap, target);
+    target->line = fn->line;
+    target->value = values[p];
+    target->mutable = g_str_equal(slot->by, "set_var");
+    target->declared_by = slot->by;
+    if (slot->ara) {
+      target->ara = g_array_new(FALSE, TRUE, sizeof(CorelaValue));
+    }
+    targets[p] = target;
+  }
+
+  const gchar *name = fn != NULL             ? fn->name
+                      : in->result->gfx_main ? "gfx_main"
+                                             : "main";
+  body_open(in, name, fn, fn != NULL ? FRAME_FN : FRAME_MAIN, line, TRUE);
+  in->body.results = results;
+  gsize end = 0;
+  gboolean ok = (fn == NULL || push_params(in, fn, values, targets)) &&
+                walk_body(in, di_index, &end);
+  if (ok && rets > 0 && !g_array_index(in->body.frames, Frame, 0).returns) {
+    in->line = end + 1;
+    g_autofree gchar *names = slot_names(fn->rets);
+    ok = fail(in, "'%s' can reach its 'do' without returning %s", fn->name,
+              names);
+  }
+  ok = ok && check_read(in, in->body.stack_base, in->body.heap_mark);
+  free_heap(in, in->body.heap_mark);
+  body_close(in);
+  g_ptr_array_set_size(in->heap, heap_mark);
+  in->stack_len = stack_mark;
+  return ok;
+}
+
+// The check pass: before main runs, every fn and main are checked once, each
+// of their blocks too, whatever its condition, and then every fn has to be
+// called
+gboolean check_program(Interp *in, gsize main_di, gsize main_line) {
+  gboolean trace = in->trace;
+  in->trace = FALSE;
+  in->checking = TRUE;
+  gboolean main_checked = FALSE;
+  gboolean ok = TRUE;
+  for (guint f = 0; ok && f <= in->fns->len; f++) {
+    const Fn *fn = f < in->fns->len ? g_ptr_array_index(in->fns, f) : NULL;
+    if (!main_checked && (fn == NULL || fn->line > main_line)) {
+      main_checked = TRUE;
+      ok = check_body(in, NULL, main_line, main_di);
+    }
+    if (ok && fn != NULL) {
+      ok = check_body(in, fn, fn->line, fn->di_index);
+    }
+  }
+  for (guint f = 0; ok && f < in->fns->len; f++) {
+    const Fn *fn = g_ptr_array_index(in->fns, f);
+    if (!fn->called && !g_str_has_prefix(fn->name, UNE_PREFIX)) {
+      in->line = fn->line;
+      ok = fail(in,
+                "'%s' is never called; a name that starts with %s can go "
+                "uncalled, as in %s%s",
+                fn->name, UNE_PREFIX, UNE_PREFIX, fn->name);
+    }
+  }
+  in->checking = FALSE;
+  in->trace = trace;
+  return ok;
+}
+
 gboolean corela_run(const gchar *path, const gchar *source,
                     CorelaResult *result) {
   g_autofree CorelaVar *stack = g_new0(CorelaVar, CORELA_STACK_SLOTS);
@@ -1509,11 +1755,15 @@ gboolean corela_run(const gchar *path, const gchar *source,
   };
 
   gsize main_di = 0, main_line = 0, end = 0;
+  if (!read_expect(&in, source)) {
+    return FALSE;
+  }
   if (!read_sources(&in, source, lines) || !lega_step(&in) || !scan_akas(&in) ||
       !scan_program(&in, &main_di, &main_line) || !check_akas_used(&in) ||
-      !check_fns_visible(&in) || !check_aka_literals(&in)) {
+      !check_fns_visible(&in) || !check_aka_literals(&in) ||
+      !check_program(&in, main_di, main_line)) {
     sources_free(&in);
-    return FALSE;
+    return expect_end(&in, FALSE);
   }
   body_open(&in, result->gfx_main ? "gfx_main" : "main", NULL, FRAME_MAIN,
             main_line, TRUE);
@@ -1521,5 +1771,5 @@ gboolean corela_run(const gchar *path, const gchar *source,
   free_heap(&in, 0);
   body_close(&in);
   sources_free(&in);
-  return ok || in.assert_stopped;
+  return expect_end(&in, ok || in.assert_stopped);
 }

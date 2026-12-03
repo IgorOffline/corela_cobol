@@ -1,0 +1,18 @@
+// aka_une_inside_param.corela
+
+expect_fail 9_u32 "there is no aka_i32 une_dice"_str
+
+// une is no word in the middle of a name, so roll_une_dice_aka_i32 is a
+// une_dice, and never a parameter roll_une of a dice.
+aka_i32 dice from 1_i32 to 7_i32
+
+fn pips_fn roll_une_dice_aka_i32 ret pips_i32
+di
+  val pips to roll_une_dice_aka_i32 as i32
+  return pips
+do
+
+main
+di
+  assert pips_fn of 6_i32 expect 6_i32
+do

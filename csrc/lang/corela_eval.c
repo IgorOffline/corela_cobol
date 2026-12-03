@@ -32,11 +32,23 @@ gboolean fail(Interp *in, const gchar *fmt, ...) {
   va_start(args, fmt);
   g_autofree gchar *msg = g_strdup_vprintf(fmt, args);
   va_end(args);
+  report_failure(in, msg);
+  return FALSE;
+}
+
+// Prints a failure at the current line, or, when the program has an
+// expect_fail, keeps the first one for expect_end to compare
+void report_failure(Interp *in, const gchar *msg) {
   const gchar *path;
   gsize line;
   place_now(in, &path, &line);
-  g_printerr("corela: %s:%" G_GSIZE_FORMAT ": %s\n", path, line, msg);
-  return FALSE;
+  if (in->expect_text == NULL) {
+    g_printerr("corela: %s:%" G_GSIZE_FORMAT ": %s\n", path, line, msg);
+  } else if (in->failure_msg == NULL) {
+    in->failure_path = g_strdup(path);
+    in->failure_line = line;
+    in->failure_msg = g_strdup(msg);
+  }
 }
 
 const gchar *type_name(CorelaType type) { return types[type].name; }
@@ -55,6 +67,16 @@ gboolean is_number(CorelaType type) {
 }
 
 gboolean is_real(CorelaType type) { return types[type].kind == KIND_REAL; }
+
+// A value of a type whose value isn't known, as the check pass has it: what a
+// call gives back, or a parameter, which no call has given yet
+CorelaValue blank_value(CorelaType type) {
+  CorelaValue v = {.type = type};
+  if (type == CORELA_TYPE_STR) {
+    v.s = "";
+  }
+  return v;
+}
 
 static gboolean number_type(const gchar *suffix, CorelaType *out) {
   for (guint t = 0; t < G_N_ELEMENTS(types); t++) {
@@ -297,9 +319,9 @@ CorelaVar *find_heap(Interp *in, const gchar *name, guint *index) {
   return NULL;
 }
 
-const Fn *find_fn(Interp *in, const gchar *name) {
+Fn *find_fn(Interp *in, const gchar *name) {
   for (guint i = 0; i < in->fns->len; i++) {
-    const Fn *fn = g_ptr_array_index(in->fns, i);
+    Fn *fn = g_ptr_array_index(in->fns, i);
     if (g_str_equal(fn->name, name)) {
       return fn;
     }
@@ -362,14 +384,32 @@ gboolean has_aka_word(const gchar *name, gsize len) {
          g_str_has_suffix(part, "_aka") || strstr(part, "_aka_") != NULL;
 }
 
+// une_ starts a name and is nowhere else in it, so une_count but not
+// count_une; the aka_i32 at the end of a parameter starts a name too, as
+// une_dice in roll_une_dice_aka_i32
+gboolean has_une_inside(const gchar *name, gsize len) {
+  g_autofree gchar *part = g_strndup(name, len);
+  return strstr(part, "_une_") != NULL || g_str_has_suffix(part, "_une");
+}
+
+// The _NAME_aka_i32 at the end of a parameter, as _fov_aka_i32 of
+// view_fov_aka_i32. An aka_i32 name is one word, or one word after une_, and
+// une is no word in the middle of a name, so view_une_fov_aka_i32 is of
+// une_fov
 const gchar *aka_tail(const gchar *name) {
   if (!g_str_has_suffix(name, AKA_SUFFIX)) {
     return NULL;
   }
+  gsize une = strlen(UNE_PREFIX);
   for (gsize i = strlen(name) - strlen(AKA_SUFFIX); i-- > 1;) {
-    if (name[i] == '_') {
-      return name + i;
+    if (name[i] != '_') {
+      continue;
     }
+    if (i > une && name[i - une] == '_' &&
+        strncmp(name + i - une + 1, UNE_PREFIX, une) == 0) {
+      return name + i - une;
+    }
+    return name + i;
   }
   return NULL;
 }
@@ -503,6 +543,7 @@ gint element_of(Interp *in, const gchar *joule, CorelaVar **out, guint *index) {
     return 0;
   }
   CorelaVar *ara = owner_of(named);
+  named->read = TRUE;
   g_autofree gchar *prefix =
       g_strndup(joule, strlen(joule) - strlen(named->name) - 1);
   guint64 at;
@@ -529,9 +570,13 @@ gint element_of(Interp *in, const gchar *joule, CorelaVar **out, guint *index) {
            type_name(index_value.type));
       return -1;
     }
-    at = index_value.u;
+    // The check pass doesn't know the value of a variable index
+    at = in->checking ? 0 : index_value.u;
   }
-  if (at >= ara->max_len) {
+  // The check pass knows the max_len of an ara declared with a literal one,
+  // and 0 is its max_len when it doesn't, as no ara has 0
+  gboolean known = !in->checking || (all_digits(prefix) && ara->max_len > 0);
+  if (known && at >= ara->max_len) {
     fail(in,
          "index %" G_GUINT64_FORMAT
          "_u32 is out of bounds for '%s', whose "
@@ -744,6 +789,7 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
     var = find_heap(in, joule, NULL);
   }
   if (var != NULL) {
+    var->read = TRUE;
     if (var->aka != NULL) {
       return aka_unconverted(in, var);
     }
@@ -1059,6 +1105,11 @@ static void str_step(Interp *in, const MathEntry *m, CorelaValue *acc,
 
 static gboolean math_step(Interp *in, const MathEntry *m, CorelaValue *acc,
                           const CorelaValue *r, const gchar *joule) {
+  // The check pass knows the types, which a math_OP or str_OP keeps, but not
+  // the values, so it doesn't compute them
+  if (in->checking) {
+    return TRUE;
+  }
   if (is_str_op(m)) {
     str_step(in, m, acc, r);
     return TRUE;
@@ -1146,6 +1197,10 @@ static gboolean as_step(Interp *in, const gchar *type_joule, CorelaValue *acc) {
     return fail(in, "'as %s' converts numbers, but the value is %s", type_joule,
                 type_name(acc->type));
   }
+  if (in->checking) {
+    *acc = blank_value(to);
+    return TRUE;
+  }
   CorelaValue out;
   gboolean ok;
   if (is_real(to)) {
@@ -1207,6 +1262,7 @@ CorelaVar *find_ara(Interp *in, const gchar *name) {
     fail(in, "'%s' is %s, not an ara", name, type_name(value_of(var)->type));
     return NULL;
   }
+  var->read = TRUE;
   return owner_of(var);
 }
 
@@ -1253,6 +1309,7 @@ gboolean eval_expr(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
     CorelaVar *var = find_var(in, joules[0]);
     if (var != NULL && var->aka != NULL && n >= 3 &&
         g_str_equal(joules[2], "i32")) {
+      var->read = TRUE;
       *out = *value_of(var);
       return as_tail(in, joules + 3, n - 3, out);
     }

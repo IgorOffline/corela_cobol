@@ -1,0 +1,11 @@
+// expect_fail_twice.corela
+
+expect_fail 6_u32 "there is only one"_str
+
+// A program has one expect_fail, its first line of code
+expect_fail 1_u32 "one"_str
+
+main
+di
+  pass
+do

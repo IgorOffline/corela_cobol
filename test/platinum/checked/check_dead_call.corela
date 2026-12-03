@@ -1,0 +1,12 @@
+// check_dead_call.corela
+
+expect_fail 10_u32 "'nope_fn' is not a fn"_str
+
+// A call in a block that never runs is still checked
+main
+di
+  if false_bool
+  di
+    call nope_fn
+  do
+do

@@ -1,0 +1,16 @@
+// check_wrong_arg.corela
+
+expect_fail 14_u32 "'f_fn' needs an i32 for n_i32, but '1_i64' is an i64"_str
+
+// A call is checked against the types of the parameters of its fn
+fn f_fn n_i32 ret r_i32
+di
+  return n_i32
+do
+main
+di
+  if false_bool
+  di
+    assert f_fn of 1_i64 expect 1_i32
+  do
+do

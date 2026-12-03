@@ -1,0 +1,13 @@
+// never_read_nested.corela
+
+expect_fail 11_u32 "'inner' is never read"_str
+
+// A name declared in an inner block is read in that block
+main
+di
+  val outer to 1_i32
+  if outer gt 0_i32
+  di
+    val inner to 2_i32
+  do
+do

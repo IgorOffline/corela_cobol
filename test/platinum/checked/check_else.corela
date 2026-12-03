@@ -1,0 +1,16 @@
+// check_else.corela
+
+expect_fail 14_u32 "'z' is not declared"_str
+
+// An else that never runs is still checked
+main
+di
+  if true_bool
+  di
+    pass
+  do
+  else
+  di
+    assert z expect 1_i32
+  do
+do

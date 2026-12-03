@@ -1,0 +1,74 @@
+// lega.corela
+//
+// Only what the programs of this directory use.
+
+// suffixes of types
+lega _i32
+lega _i64
+lega _u32
+lega _u64
+lega _f32
+lega _f64
+lega _bool
+lega _str
+lega _optional_bool
+lega _optional_i32
+lega _optional_i64
+lega _optional_u32
+lega _optional_u64
+lega _optional_f32
+lega _optional_f64
+
+// suffix of fns
+lega _fn
+
+// prefix of names that can go unread or uncalled, as une_index
+lega une_
+
+// values
+lega false_bool
+lega false_optional_bool
+lega none_bool
+lega none_f64
+lega none_i32
+lega none_u32
+lega true_bool
+lega true_optional_bool
+
+// sections
+lega main
+
+// blocks
+lega di
+lega do
+
+// items
+lega fn
+lega ret
+
+// statements
+lega assert
+lega else
+lega expect
+lega if
+lega of
+lega return
+lega to
+lega val
+lega var
+
+// conditions
+lega and
+lega eq
+lega eq_3
+lega not
+lega not_eq
+lega some
+
+// operations
+lega as
+
+// math
+lega math_add
+lega math_divide
+lega math_mod

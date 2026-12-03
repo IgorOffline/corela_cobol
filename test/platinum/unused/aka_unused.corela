@@ -1,0 +1,11 @@
+// aka_unused.corela
+
+expect_fail 7_u32 "'dice' is never the type of a parameter"_str
+
+// An aka_i32 that is never the type of a parameter is an error, unless its
+// name starts with une_, as une_dice
+aka_i32 dice from 1_i32 to 7_i32
+main
+di
+  pass
+do

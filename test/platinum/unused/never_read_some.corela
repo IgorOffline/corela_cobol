@@ -1,0 +1,13 @@
+// never_read_some.corela
+
+expect_fail 9_u32 "'inner' is never read"_str
+
+// The name that 'if some' gives the value is read
+main
+di
+  val m to 3_optional_i32
+  if some m to inner
+  di
+    pass
+  do
+do
