@@ -11,7 +11,12 @@ lega _f32
 lega _f64
 lega _bool
 lega _str
+lega _hex_str
+lega _hex8_str
+lega _optional_i32
 lega _optional_u64
+lega _optional_hex8_str
+lega _optional_str
 
 // suffix of fns
 lega _fn
@@ -23,6 +28,8 @@ lega une_
 lega false_bool
 lega none_bool
 lega none_f32
+lega none_hex8_str
+lega none_str
 lega none_i32
 lega true_bool
 lega true_optional_bool
@@ -75,11 +82,17 @@ lega math_add
 lega math_divide
 lega math_multiply
 
+// str
+lega str_add
+
 // arrays, as set_var flags to bool_ara max_len 8_u32
 lega _bool_ara
 lega _f64_ara
 lega _i32_ara
+lega _u32_ara
 lega _u64_ara
+lega _str_ara
+lega _hex_str_ara
 lega ara_len
 lega bool_ara
 lega f32_ara
@@ -89,3 +102,6 @@ lega i64_ara
 lega max_len
 lega u32_ara
 lega u64_ara
+lega str_ara
+lega hex_str_ara
+lega hex8_str_ara

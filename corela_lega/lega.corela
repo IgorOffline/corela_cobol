@@ -23,6 +23,9 @@ lega _optional_u32
 lega _optional_u64
 lega _optional_f32
 lega _optional_f64
+lega _optional_str
+lega _optional_hex_str
+lega _optional_hex8_str
 
 // suffix of fns
 lega _fn
@@ -47,6 +50,9 @@ lega none_f64
 lega none_i32
 lega none_i64
 lega none_u32
+lega none_hex_str
+lega none_hex8_str
+lega none_str
 lega none_u64
 lega true_bool
 lega true_optional_bool
@@ -160,6 +166,9 @@ lega _i32_ara
 lega _i64_ara
 lega _u32_ara
 lega _u64_ara
+lega _str_ara
+lega _hex_str_ara
+lega _hex8_str_ara
 lega ara_len
 lega bool_ara
 lega f32_ara
@@ -169,6 +178,9 @@ lega i64_ara
 lega max_len
 lega u32_ara
 lega u64_ara
+lega str_ara
+lega hex_str_ara
+lega hex8_str_ara
 
 // reserved, so not lega yet
 // lega aka

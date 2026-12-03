@@ -11,6 +11,8 @@ lega _f32
 lega _f64
 lega _bool
 lega _str
+lega _hex_str
+lega _hex8_str
 lega _optional_bool
 lega _optional_i32
 lega _optional_i64
@@ -18,6 +20,9 @@ lega _optional_u32
 lega _optional_u64
 lega _optional_f32
 lega _optional_f64
+lega _optional_str
+lega _optional_hex_str
+lega _optional_hex8_str
 
 // suffix of fns
 lega _fn
@@ -30,7 +35,10 @@ lega false_bool
 lega false_optional_bool
 lega none_bool
 lega none_f64
+lega none_hex_str
+lega none_hex8_str
 lega none_i32
+lega none_str
 lega none_u32
 lega true_bool
 lega true_optional_bool
@@ -53,6 +61,7 @@ lega expect
 lega if
 lega of
 lega return
+lega then
 lega to
 lega val
 lega var
@@ -72,3 +81,6 @@ lega as
 lega math_add
 lega math_divide
 lega math_mod
+
+// str
+lega str_add

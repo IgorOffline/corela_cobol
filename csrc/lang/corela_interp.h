@@ -39,6 +39,9 @@ typedef enum {
   CORELA_TYPE_OPTIONAL_U64,
   CORELA_TYPE_OPTIONAL_F32,
   CORELA_TYPE_OPTIONAL_F64,
+  CORELA_TYPE_OPTIONAL_STR,
+  CORELA_TYPE_OPTIONAL_HEX,
+  CORELA_TYPE_OPTIONAL_HEX8,
 } CorelaType;
 
 typedef enum {
@@ -81,6 +84,12 @@ static const struct {
                                   KIND_OPTIONAL},
     [CORELA_TYPE_OPTIONAL_F64] = {"optional_f64", "an optional_f64",
                                   KIND_OPTIONAL},
+    [CORELA_TYPE_OPTIONAL_STR] = {"optional_str", "an optional_str",
+                                  KIND_OPTIONAL},
+    [CORELA_TYPE_OPTIONAL_HEX] = {"optional_hex_str", "an optional_hex_str",
+                                  KIND_OPTIONAL},
+    [CORELA_TYPE_OPTIONAL_HEX8] = {"optional_hex8_str", "an optional_hex8_str",
+                                   KIND_OPTIONAL},
 };
 
 static const struct {
@@ -94,9 +103,13 @@ static const struct {
     {CORELA_TYPE_OPTIONAL_U64, CORELA_TYPE_U64},
     {CORELA_TYPE_OPTIONAL_F32, CORELA_TYPE_F32},
     {CORELA_TYPE_OPTIONAL_F64, CORELA_TYPE_F64},
+    {CORELA_TYPE_OPTIONAL_STR, CORELA_TYPE_STR},
+    {CORELA_TYPE_OPTIONAL_HEX, CORELA_TYPE_HEX},
+    {CORELA_TYPE_OPTIONAL_HEX8, CORELA_TYPE_HEX8},
 };
 
-static const gchar OPTIONAL_TYPES[] = "bool, i32, i64, u32, u64, f32 or f64";
+static const gchar OPTIONAL_TYPES[] =
+    "bool, i32, i64, u32, u64, f32, f64, str, hex_str or hex8_str";
 
 typedef struct {
   CorelaType type;
