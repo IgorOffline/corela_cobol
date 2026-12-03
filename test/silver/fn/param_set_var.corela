@@ -1,0 +1,17 @@
+// param_set_var.corela
+
+expect_fail 7_u32 "a fn line has no set_var: its parameters on the stack come first"_str
+
+// A parameter on the heap comes after with, so set_var is not written on
+// a fn line
+fn add_to_fn set_var total_i32 amount_i32
+di
+  total_i32 to math_add total_i32 amount_i32
+do
+
+main
+di
+  set_var total to 1_i32
+  call add_to_fn of total 4_i32
+  assert total expect 5_i32
+do

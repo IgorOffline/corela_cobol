@@ -1,0 +1,39 @@
+// top_val.corela
+
+// A val can stand at the top level, as a const of Bosonoga: it is
+// worked out once, before main, from literals and the vals above it, and it
+// never changes, so it is no global
+// A var or set_var can't stand there, as nothing of corela is global
+
+val tile to 16_i32
+val row to math_multiply tile 8_i32
+val name to "corela"_str
+val une_spare to 0_i32
+
+// A fn reads a val of the top level as main does
+fn rows_fn count_i32 ret height_i32
+di
+  val height to math_multiply row count_i32
+  return height
+do
+
+// A parameter on the stack is the fn's own copy, which it can change
+fn clamp_fn n_i32 ret clamped_i32
+di
+  if n_i32 gt 9_i32
+  di
+    n_i32 to 9_i32
+  do
+  return n_i32
+do
+
+main
+di
+  assert tile expect 16_i32
+  assert row expect 128_i32
+  assert rows_fn of 2_i32 expect 256_i32
+  assert name expect "corela"_str
+  var n to 12_i32
+  assert clamp_fn of n expect 9_i32
+  assert n expect 12_i32
+do

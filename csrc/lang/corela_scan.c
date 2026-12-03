@@ -1,25 +1,49 @@
 #include "corela_interp.h"
 #include "corela_lega.h"
 
+static const gchar WITH_EXAMPLE[] = "fn fill_fn value_i32 with values_i32_ara";
+
+// The parameters of a fn are on the stack first, copies that the fn can
+// change for itself, then after with on the heap, the caller's own, which the
+// fn can always change, as in 'fn fill_fn value_i32 with values_i32_ara'
 static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
                             const gchar *what, GArray *slots) {
   gboolean params = g_str_equal(what, "parameter");
+  gboolean heap = FALSE;
   for (gsize i = 0; i < n; i++) {
-    const gchar *by = NULL;
     if (g_str_equal(joules[i], "set_val") ||
         g_str_equal(joules[i], "set_var")) {
-      by = g_str_equal(joules[i], "set_val") ? "set_val" : "set_var";
-      if (!params) {
-        return fail(in,
-                    "a ret value can't be %s; to keep heap memory after the "
-                    "fn ends, the caller passes a %s parameter",
-                    by, by);
-      }
-      if (++i == n) {
-        return fail(in, "'%s' needs a parameter name, as in '%s total_i32'", by,
-                    by);
-      }
+      return params ? fail(in,
+                           "a fn line has no %s: its parameters on the "
+                           "stack come first, then with and those on the "
+                           "heap, which the fn can always change, as in '%s'",
+                           joules[i], WITH_EXAMPLE)
+                    : fail(in,
+                           "a ret value is a value, so it has no %s; to "
+                           "change the caller's own, the fn gets it after "
+                           "with, as in '%s'",
+                           joules[i], WITH_EXAMPLE);
     }
+    if (g_str_equal(joules[i], "with")) {
+      if (!params) {
+        return fail(in, "with is of the parameters, before ret, as in '%s'",
+                    WITH_EXAMPLE);
+      }
+      if (heap) {
+        return fail(in,
+                    "with comes once, before every parameter on the heap, as "
+                    "in '%s'",
+                    WITH_EXAMPLE);
+      }
+      if (i + 1 == n) {
+        return fail(in,
+                    "with needs a parameter on the heap after it, as in '%s'",
+                    WITH_EXAMPLE);
+      }
+      heap = TRUE;
+      continue;
+    }
+    const gchar *by = heap ? "with" : NULL;
     const gchar *name = joules[i];
     const gchar *underscore = strrchr(name, '_');
     CorelaType found;
@@ -65,14 +89,14 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
     if (ara && !params) {
       return fail(in,
                   "ret value '%s' is an ara, and a fn can't return an "
-                  "array; the caller passes it in, as in 'set_var %s'",
-                  name, name);
+                  "array; the caller passes it in, after with, as in '%s'",
+                  name, WITH_EXAMPLE);
     }
-    if (ara && (by == NULL || !g_str_equal(by, "set_var"))) {
+    if (ara && by == NULL) {
       return fail(in,
-                  "parameter '%s' is an ara, which is passed as 'set_var "
-                  "%s'",
-                  name, name);
+                  "parameter '%s' is an ara, which is on the heap, so it "
+                  "comes after with, as in '%s'",
+                  name, WITH_EXAMPLE);
     }
     Aka *aka = NULL;
     const gchar *tail = aka_tail(name);
@@ -122,8 +146,8 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
     if (aka != NULL && by != NULL) {
       return fail(in,
                   "parameter '%s' is %s, an aka_i32, which is passed as a "
-                  "copy, so it can't be %s",
-                  name, aka->name, by);
+                  "copy, so it comes before with",
+                  name, aka->name);
     }
     if (aka != NULL) {
       aka->used = TRUE;
@@ -236,9 +260,10 @@ static gboolean aka_check_edges(Interp *in, const Aka *aka) {
 
 static gboolean pub_check(Interp *in, gchar **joules, gsize n) {
   if (n == 1 ||
-      (!g_str_equal(joules[1], "fn") && !g_str_equal(joules[1], "aka_i32"))) {
+      (!g_str_equal(joules[1], "fn") && !g_str_equal(joules[1], "aka_i32") &&
+       !g_str_equal(joules[1], "val"))) {
     return fail(in,
-                "pub goes before fn or aka_i32, as in 'pub fn area_fn "
+                "pub goes before fn, aka_i32 or val, as in 'pub fn area_fn "
                 "side_i32 ret area_i32'");
   }
   if (scope_at(in, in->line) == 0) {
@@ -729,6 +754,19 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
     if (g_str_equal(head, "aka_i32") || is_reader(head)) {
       continue;
     }
+    // A val of the top level is worked out once the scan knows the program
+    if (g_str_equal(head, "val")) {
+      g_array_append_val(in->top_val_lines, i);
+      continue;
+    }
+    if (g_str_equal(head, "var") || g_str_equal(head, "set_var") ||
+        g_str_equal(head, "set_val")) {
+      return fail(in,
+                  "a %s at the top level would be global, and corela has "
+                  "no mutable globals; a value there is a val, which never "
+                  "changes, as in 'val speed to 2d5_f32'",
+                  head);
+    }
     if (g_str_equal(head, "expect_fail")) {
       if (in->line == in->expect_at && !pub) {
         continue;
@@ -744,8 +782,8 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
     }
     if (!is_main && !g_str_equal(head, "fn")) {
       return fail(in,
-                  "expected 'aka_i32', 'fn', 'main', 'gfx_main', 'pub', 'mod' "
-                  "or 'io_raw_import' at the top level, got '%s'",
+                  "expected 'aka_i32', 'val', 'fn', 'main', 'gfx_main', "
+                  "'pub', 'mod' or 'io_raw_import' at the top level, got '%s'",
                   head);
     }
     if (is_main && scope_at(in, in->line) != 0) {
@@ -823,6 +861,111 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
   if (*main_line == 0) {
     in->line = 1;
     return fail(in, "no 'main' or 'gfx_main' block");
+  }
+  return TRUE;
+}
+
+// What a val of the top level can't be: it is worked out before main, so it
+// calls no fn and is of no frame, and an ara is a set_var of a block
+static gboolean top_val_value(Interp *in, gchar **joules, gsize n) {
+  for (gsize k = 0; k < n; k++) {
+    if (g_str_has_suffix(joules[k], "_fn")) {
+      return fail(in,
+                  "a val of the top level is worked out before main, so it "
+                  "calls no fn, as '%s'",
+                  joules[k]);
+    }
+  }
+  if (is_ara_type(joules[0])) {
+    return fail(in,
+                "an ara is a set_var of a block, as in '%s'; a val of the "
+                "top level is one value",
+                ARA_EXAMPLE);
+  }
+  if (g_str_equal(joules[0], "gfx_next_frame") ||
+      g_str_has_prefix(joules[0], "gfx_key_")) {
+    return fail(in,
+                "'%s' is of a frame of gfx_main, and a val of the top level "
+                "is worked out before it",
+                joules[0]);
+  }
+  return TRUE;
+}
+
+// Each val of the top level, in the order of its lines, so a val can read
+// the vals above it
+gboolean eval_top_vals(Interp *in) {
+  for (guint v = 0; v < in->top_val_lines->len; v++) {
+    gsize i = g_array_index(in->top_val_lines, gsize, v);
+    in->line = i + 1;
+    g_autofree gchar *copy = g_strdup(in->lines[i]);
+    g_autoptr(GPtrArray) joule_list = g_ptr_array_new();
+    if (!split_joules(in, copy, joule_list)) {
+      return FALSE;
+    }
+    gchar **joules = (gchar **)joule_list->pdata;
+    gsize n = joule_list->len;
+    gboolean pub = g_str_equal(joules[0], "pub");
+    if (pub) {
+      joules++;
+      n--;
+    }
+    if (n < 4 || !g_str_equal(joules[2], "to")) {
+      return fail(in,
+                  "expected 'val NAME to VALUE', as in 'val speed to "
+                  "2d5_f32'");
+    }
+    const gchar *name = joules[1];
+    if (!check_identifier(in, name, "val")) {
+      return FALSE;
+    }
+    if (g_str_has_suffix(name, "_fn")) {
+      return fail(in, "'%s': names ending in '_fn' are reserved for fns", name);
+    }
+    const TopVal *other = find_top_val(in, name);
+    if (other != NULL) {
+      return fail(in,
+                  "'%s' is already a val of the top level, at line "
+                  "%" G_GSIZE_FORMAT,
+                  name, local_line(in, other->line));
+    }
+    if (find_aka(in, name) != NULL) {
+      return fail(in, "'%s' is already an aka_i32", name);
+    }
+    if (!top_val_value(in, joules + 3, n - 3)) {
+      return FALSE;
+    }
+    CorelaValue value;
+    body_open(in, name, NULL, FRAME_MAIN, in->line, TRUE);
+    gboolean ok = eval_expr(in, joules + 3, n - 3, &value);
+    body_close(in);
+    if (!ok) {
+      return FALSE;
+    }
+    TopVal top = {
+        .value = value,
+        .line = in->line,
+        .scope = scope_at(in, in->line),
+        .pub = pub,
+    };
+    g_strlcpy(top.name, name, sizeof top.name);
+    g_array_append_val(in->top_vals, top);
+  }
+  return TRUE;
+}
+
+// The check pass reads every fn, so a val of the top level that none of them
+// reads is never read
+gboolean check_top_vals_read(Interp *in) {
+  for (guint v = 0; v < in->top_vals->len; v++) {
+    const TopVal *top = &g_array_index(in->top_vals, TopVal, v);
+    if (!top->read && !g_str_has_prefix(top->name, UNE_PREFIX)) {
+      in->line = top->line;
+      return fail(in,
+                  "'%s' is never read; a name that starts with %s can go "
+                  "unread, as in %s%s",
+                  top->name, UNE_PREFIX, UNE_PREFIX, top->name);
+    }
   }
   return TRUE;
 }

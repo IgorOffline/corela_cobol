@@ -1,0 +1,17 @@
+// with_set_val.corela
+
+expect_fail 15_u32 "but 'fixed' is a set_val and can't be changed"_str
+
+// A fn can change every parameter it gets after with, so the caller passes a
+// set_var, and a set_val goes only as a copy
+fn add_to_fn amount_i32 with total_i32
+di
+  total_i32 to math_add total_i32 amount_i32
+do
+
+main
+di
+  set_val fixed to 1_i32
+  call add_to_fn of 4_i32 fixed
+  assert fixed expect 1_i32
+do

@@ -1,0 +1,11 @@
+// key_not_in_regina.corela
+
+expect_fail 9_u32 "'key_jump' is not in [key] of regina.ini"_str
+
+// A key is named in [key] of regina.ini before a program reads it
+gfx_main
+di
+  gfx_next_frame
+  val jumping to gfx_key_held key_jump
+  assert jumping expect false_bool
+do

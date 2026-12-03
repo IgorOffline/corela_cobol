@@ -34,6 +34,7 @@ lega from
 lega if
 lega pass
 lega return
+lega sleep_ms
 lega to
 lega val
 lega var

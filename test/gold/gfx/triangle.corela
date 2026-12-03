@@ -1,0 +1,26 @@
+// triangle.corela
+
+// gfx_main runs while its window is open, and the window closes when it
+// ends; gfx_next_frame shows what was drawn, and sleep_ms keeps it on
+// screen for 2 seconds, then the test ends by itself
+// draw_triangle: its corners in f32
+// pixels from the top left of the window, then its color
+
+fn arrow_fn x_f32 y_f32 color_hex8_str
+di
+  val right to math_add x_f32 40d0_f32
+  val low to math_add y_f32 40d0_f32
+  gfx_draw_triangle x_f32 y_f32 right y_f32 x_f32 low color_hex8_str
+do
+
+gfx_main
+di
+  gfx_clear "1E1E2E"_hex_str
+  gfx_draw_triangle 256d0_f32 40d0_f32 96d0_f32 248d0_f32 416d0_f32 248d0_f32 "FF8800"_hex_str
+  // A hex8_str has its alpha last, so 80 lets half of what is under it show
+  call arrow_fn of 236d0_f32 140d0_f32 "00FF0080"_hex8_str
+  assert gfx_width expect 512d0_f32
+  gfx_next_frame
+  sleep_ms 2_000_u32
+  return exit_success
+do

@@ -95,6 +95,7 @@ lega pass
 lega return
 lega set_val
 lega set_var
+lega sleep_ms
 lega then
 lega to
 lega val
@@ -158,7 +159,20 @@ lega str_trim
 lega str_trim_left
 lega str_trim_right
 
-// arrays, as set_var flags to bool_ara max_len 8_u32
+// gfx, in the window of gfx_main
+lega gfx_clear
+lega gfx_draw_triangle
+lega gfx_height
+lega gfx_key_held
+lega gfx_key_pressed
+lega gfx_key_released
+lega gfx_next_frame
+lega gfx_width
+
+// prefix of the keys of regina.ini
+lega key_
+
+// arrays
 lega _bool_ara
 lega _f32_ara
 lega _f64_ara

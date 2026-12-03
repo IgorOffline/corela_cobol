@@ -1,0 +1,9 @@
+// gfx_in_main.corela
+
+expect_fail 8_u32 "gfx_draw_triangle is of the window, which a program of gfx_main has, and this one has main"_str
+
+// Only gfx_main has a window to draw in
+main
+di
+  gfx_draw_triangle 0d0_f32 0d0_f32 8d0_f32 0d0_f32 0d0_f32 8d0_f32 "FF8800"_hex_str
+do

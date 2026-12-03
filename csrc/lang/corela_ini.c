@@ -11,6 +11,19 @@
 //   name = "shapes"
 //   version = "0.1.0"
 //
+// An application of gfx_main has the group gfx too, the size of its window
+// in pixels and, if not 60, the most frames it shows a second; and it can
+// have the group key, which names the keys its programs read, as key_walk
+//
+//   [gfx]
+//   width = 512
+//   height = 288
+//   fps_max = 30
+//
+//   [key]
+//   walk = "W"
+//   quit = "ESCAPE"
+//
 // mono.ini is the application's own, with the groups and keys it chooses,
 // and an application has one or none. Each value is a corela value with its
 // type, which the programs read as mono_GROUP_KEY, as mono_player_walk_speed
@@ -122,6 +135,7 @@ static gboolean ini_file(Interp *in, const gchar *file, gboolean required,
 
 typedef struct {
   gsize meta;
+  gsize gfx;
   gchar *name;
   gchar *version;
   gsize version_line;
@@ -130,11 +144,15 @@ typedef struct {
 
 static gboolean regina_group(Interp *in, const gchar *group, gpointer data) {
   Regina *regina = data;
-  if (!g_str_equal(group, "meta")) {
-    return fail(in, "%s has only the group meta for now, not '%s'", REGINA_FILE,
-                group);
+  if (g_str_equal(group, "meta")) {
+    regina->meta = in->line;
+  } else if (g_str_equal(group, "gfx")) {
+    regina->gfx = in->line;
+    in->has_gfx = TRUE;
+  } else if (!g_str_equal(group, "key")) {
+    return fail(in, "%s has the groups meta, gfx and key for now, not '%s'",
+                REGINA_FILE, group);
   }
-  regina->meta = in->line;
   return TRUE;
 }
 
@@ -150,10 +168,74 @@ static gboolean regina_text(Interp *in, const gchar *key, const gchar *value,
   return TRUE;
 }
 
+// A whole number, digits grouped as in a corela number, as 1_920
+static gboolean regina_number(Interp *in, const gchar *key, const gchar *value,
+                              guint32 min, guint32 max, const gchar *range,
+                              guint32 *out) {
+  g_autofree gchar *digits = ungrouped(value);
+  guint64 n;
+  if (digits == NULL || !all_digits(digits) ||
+      !g_ascii_string_to_unsigned(digits, 10, min, max, &n, NULL)) {
+    return fail(in, "%s is a whole number from %s, not '%s'", key, range,
+                value);
+  }
+  *out = (guint32)n;
+  return TRUE;
+}
+
+static gboolean gfx_key(Interp *in, const gchar *key, const gchar *value) {
+  if (g_str_equal(key, "width")) {
+    return regina_number(in, key, value, 16, 8192, "16 to 8_192",
+                         &in->window.width);
+  }
+  if (g_str_equal(key, "height")) {
+    return regina_number(in, key, value, 16, 8192, "16 to 8_192",
+                         &in->window.height);
+  }
+  if (g_str_equal(key, "fps_max")) {
+    return regina_number(in, key, value, 1, 240, "1 to 240",
+                         &in->window.fps_max);
+  }
+  return fail(in,
+              "the group gfx has only the keys width, height and fps_max, "
+              "not '%s'",
+              key);
+}
+
+static gboolean mono_word(Interp *in, const gchar *what, const gchar *word);
+
+// A key of the group key is a word, and the program reads it as key_WORD
+static gboolean key_key(Interp *in, const gchar *key, const gchar *value) {
+  if (!mono_word(in, "key", key)) {
+    return FALSE;
+  }
+  g_autofree gchar *name = g_strconcat(KEY_PREFIX, key, NULL);
+  if (strlen(name) >= CORELA_NAME_MAX) {
+    return fail(in, "%s is longer than the %d bytes of a name", name,
+                CORELA_NAME_MAX - 1);
+  }
+  gsize len = strlen(value);
+  g_autofree gchar *text = len >= 2 && value[0] == '"' && value[len - 1] == '"'
+                               ? g_strndup(value + 1, len - 2)
+                               : NULL;
+  guint code;
+  if (text == NULL || !key_code(text, &code)) {
+    return fail(in, "%s names a key in quotes, as in %s = \"W\": %s", key, key,
+                key_names());
+  }
+  g_hash_table_insert(in->keys, g_steal_pointer(&name), GUINT_TO_POINTER(code));
+  return TRUE;
+}
+
 static gboolean regina_key(Interp *in, const gchar *group, const gchar *key,
                            const gchar *value, gpointer data) {
-  (void)group;
   Regina *regina = data;
+  if (g_str_equal(group, "gfx")) {
+    return gfx_key(in, key, value);
+  }
+  if (g_str_equal(group, "key")) {
+    return key_key(in, key, value);
+  }
   if (g_str_equal(key, "name")) {
     return regina_text(in, key, value, &regina->name);
   }
@@ -178,8 +260,17 @@ static gboolean regina_step(Interp *in) {
   g_autofree gchar *path = NULL;
   g_autofree gchar *text = NULL;
   Regina regina = {0};
+  in->window.fps_max = 60;
   gboolean ok = ini_file(in, REGINA_FILE, TRUE, &path, &text) &&
                 ini_read(in, text, regina_group, regina_key, &regina);
+  if (ok && regina.gfx != 0 &&
+      (in->window.width == 0 || in->window.height == 0)) {
+    in->line = regina.gfx;
+    ok = fail(in, "the group gfx needs the key %s, as in %s = %s",
+              in->window.width == 0 ? "width" : "height",
+              in->window.width == 0 ? "width" : "height",
+              in->window.width == 0 ? "512" : "288");
+  }
   if (ok && regina.meta == 0) {
     in->line = 0;
     ok = fail(in,
@@ -203,6 +294,9 @@ static gboolean regina_step(Interp *in) {
               "'%s' is written for corela %s, but this is corela %s; "
               "skip_version_check = true runs it all the same",
               regina.name, regina.version, CORELA_VERSION);
+  }
+  if (ok) {
+    in->window.title = g_string_chunk_insert_const(in->strings, regina.name);
   }
   g_free(regina.name);
   g_free(regina.version);

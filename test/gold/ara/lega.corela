@@ -85,7 +85,7 @@ lega math_multiply
 // str
 lega str_add
 
-// arrays, as set_var flags to bool_ara max_len 8_u32
+// arrays
 lega _bool_ara
 lega _f64_ara
 lega _i32_ara
