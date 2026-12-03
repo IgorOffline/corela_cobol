@@ -1,5 +1,5 @@
 ---
-# C11 sources in csrc/ use Google style; build.sh applies it on every build
+# C11 sources in csrc/ use Google style; rbuild applies it on every build
 Language: Cpp
 BasedOnStyle: Google
 # Every if/else/for/while/do body gets braces: no brace-less bodies

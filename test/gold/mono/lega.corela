@@ -1,0 +1,54 @@
+// lega.corela
+//
+// Only what the programs of this directory use
+
+// suffixes of types
+lega _i32
+lega _u32
+lega _f32
+lega _f64
+lega _bool
+lega _str
+lega _hex_str
+lega _hex8_str
+
+// suffix of fns
+lega _fn
+
+// prefix of the values of mono.ini
+lega mono_
+
+// values
+lega false_bool
+lega true_bool
+
+// sections
+lega main
+
+// blocks
+lega di
+lega do
+
+// items
+lega fn
+lega ret
+
+// tests
+lega expect_fail
+
+// statements
+lega assert
+lega expect
+lega if
+lega of
+lega return
+lega to
+lega val
+lega var
+
+// math
+lega math_add
+lega math_subtract
+
+// str
+lega str_add

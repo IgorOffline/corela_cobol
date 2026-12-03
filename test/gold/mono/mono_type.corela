@@ -1,0 +1,10 @@
+// mono_type.corela
+
+expect_fail 8_u32 "math_add works on one type"_str
+
+// A value of mono.ini has the type of its literal, as walk_speed is an f32
+main
+di
+  val faster to math_add mono_player_walk_speed 1d0_f64
+  assert faster expect 3d5_f64
+do

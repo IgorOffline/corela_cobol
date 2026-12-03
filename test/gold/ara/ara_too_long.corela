@@ -1,0 +1,12 @@
+// ara_too_long.corela
+
+expect_fail 10_u32 "an ara holds at most 65_536"_str
+
+// An ara holds at most 65_536 values
+main
+di
+  set_var widest to bool_ara max_len 65_536_u32
+  assert ara_len widest expect 65_536_u32
+  set_var wider to bool_ara max_len 65_537_u32
+  assert ara_len wider expect 65_537_u32
+do

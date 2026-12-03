@@ -12,6 +12,9 @@ enum {
   CORELA_CALL_DEPTH = 200,
   CORELA_NAME_MAX = 64,
   CORELA_SHIFT_BITS = 32,
+  CORELA_ARA_MAX = 65536,
+  CORELA_PARAMS_MAX = 64,
+  CORELA_FILE_MAX = 1024 * 1024,
 };
 
 static const gfloat CORELA_F32_EQ_EPSILON = 1e-5f;
@@ -27,6 +30,8 @@ typedef enum {
   CORELA_TYPE_SHIFT,
   CORELA_TYPE_BOOL,
   CORELA_TYPE_STR,
+  CORELA_TYPE_HEX,
+  CORELA_TYPE_HEX8,
   CORELA_TYPE_OPTIONAL_BOOL,
   CORELA_TYPE_OPTIONAL_I32,
   CORELA_TYPE_OPTIONAL_I64,
@@ -60,6 +65,8 @@ static const struct {
     [CORELA_TYPE_SHIFT] = {"shift", "a shift", KIND_SHIFT},
     [CORELA_TYPE_BOOL] = {"bool", "a bool", KIND_BOOL},
     [CORELA_TYPE_STR] = {"str", "a str", KIND_STR},
+    [CORELA_TYPE_HEX] = {"hex_str", "a hex_str", KIND_STR},
+    [CORELA_TYPE_HEX8] = {"hex8_str", "a hex8_str", KIND_STR},
     [CORELA_TYPE_OPTIONAL_BOOL] = {"optional_bool", "an optional_bool",
                                    KIND_OPTIONAL},
     [CORELA_TYPE_OPTIONAL_I32] = {"optional_i32", "an optional_i32",
@@ -252,6 +259,11 @@ typedef struct {
 } Body;
 
 typedef struct {
+  CorelaValue value;
+  gsize line;
+} MonoValue;
+
+typedef struct {
   const gchar *path;
   const gchar *raw_path;
   gsize line;
@@ -272,13 +284,12 @@ typedef struct {
   guint depth;
   gboolean assert_stopped;
   gboolean checking;
+  GHashTable *mono;
+  gboolean has_mono;
 
-  // expect_fail: the program passes when it fails on expect_line with a
-  // message that has expect_text in it. expect_at is the line of expect_fail
   gsize expect_at;
   gsize expect_line;
   gchar *expect_text;
-  // The first failure, kept instead of printed when there is an expect_fail
   gchar *failure_path;
   gsize failure_line;
   gchar *failure_msg;
@@ -374,6 +385,7 @@ static const gchar ARA_SUFFIX[] = "_ara";
 static const gchar OPTIONAL_MARK[] = "_optional_";
 static const gchar NONE_PREFIX[] = "none_";
 static const gchar UNE_PREFIX[] = "une_";
+static const gchar MONO_PREFIX[] = "mono_";
 static const gchar ARA_EXAMPLE[] = "set_var flags to bool_ara max_len 8_u32";
 
 typedef enum {
@@ -431,6 +443,7 @@ void report_failure(Interp *in, const gchar *msg);
 const gchar *type_name(CorelaType type);
 CorelaValue *value_of(CorelaVar *var);
 gboolean is_number(CorelaType type);
+gboolean type_suffix(const gchar *name, CorelaType *out);
 CorelaValue blank_value(CorelaType type);
 gboolean is_real(CorelaType type);
 Wide int_get(const CorelaValue *v);
@@ -464,6 +477,9 @@ CorelaType element_type(CorelaVar *ara);
 CorelaVar *ara_ending(Interp *in, const gchar *joule);
 gint element_of(Interp *in, const gchar *joule, CorelaVar **out, guint *index);
 gboolean is_literal(const gchar *joule);
+const gchar *number_end(const gchar *joule);
+gchar *ungrouped(const gchar *number);
+gboolean is_index(const gchar *s);
 gboolean parse_literal(Interp *in, const gchar *joule, CorelaValue *out);
 gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out);
 gboolean check_arity(Interp *in, const MathEntry *m, gboolean then,
@@ -496,6 +512,13 @@ gboolean check_aka_literals(Interp *in);
 gboolean check_akas_used(Interp *in);
 gboolean lega_step(Interp *in);
 gboolean read_expect(Interp *in, const gchar *source);
+gboolean ini_step(Interp *in);
+gboolean mono_value(Interp *in, const gchar *joule, CorelaValue *out);
+gboolean parse_ini_value(Interp *in, const gchar *key, const gchar *value,
+                         CorelaValue *out);
+gboolean check_text(Interp *in, const gchar *path, const gchar *text,
+                    gsize len);
+gint find_file(Interp *in, const gchar *dir, const gchar *name);
 gboolean expect_end(Interp *in, gboolean ok);
 gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line);
 gboolean read_sources(Interp *in, const gchar *source, GPtrArray *all);

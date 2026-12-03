@@ -10,7 +10,9 @@ typedef struct {
   gboolean exit_failure;
 } CorelaResult;
 
-gboolean corela_run(const gchar *path, const gchar *source,
+#define CORELA_VERSION "0.1.0"
+
+gboolean corela_run(const gchar *path, const gchar *source, gsize length,
                     CorelaResult *result);
 
 #endif

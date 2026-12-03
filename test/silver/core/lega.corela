@@ -10,6 +10,8 @@ lega _u64
 lega _f32
 lega _f64
 lega _str
+lega _hex_str
+lega _hex8_str
 
 // prefix of shifts, shift_0 to shift_31
 lega shift_
@@ -29,6 +31,9 @@ lega main
 // blocks
 lega di
 lega do
+
+// tests: a program that passes by failing
+lega expect_fail
 
 // statements
 lega assert

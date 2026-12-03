@@ -1,0 +1,5 @@
+# Run from the root of the repo: cargo rbuild builds corela,
+# cargo rtest builds it and runs the tests
+[alias]
+rbuild = "run -q --manifest-path rbuild/Cargo.toml --"
+rtest = "run -q --manifest-path rtest/Cargo.toml --"

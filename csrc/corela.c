@@ -2,21 +2,24 @@
 #include <stdlib.h>
 
 #include "corela_lang.h"
+#ifdef CORELA_GFX
 #include "corela_report.h"
 #include "corela_window.h"
+#endif
 
 int main(int argc, char **argv) {
   const char *path = argc > 1 ? argv[1] : "src/input.corela";
   g_autofree gchar *contents = NULL;
+  gsize length = 0;
   g_autoptr(GError) error = NULL;
 
-  if (!g_file_get_contents(path, &contents, NULL, &error)) {
+  if (!g_file_get_contents(path, &contents, &length, &error)) {
     g_printerr("corela: %s\n", error->message);
     return EXIT_FAILURE;
   }
 
   CorelaResult result;
-  if (!corela_run(path, contents, &result)) {
+  if (!corela_run(path, contents, length, &result)) {
     return EXIT_FAILURE;
   }
 
@@ -28,7 +31,10 @@ int main(int argc, char **argv) {
     return EXIT_SUCCESS;
   }
 
+  // Without a window, as on Windows for now, corela_run refuses gfx_main
+#ifdef CORELA_GFX
   corela_report_print();
   corela_window_run();
+#endif
   return EXIT_SUCCESS;
 }

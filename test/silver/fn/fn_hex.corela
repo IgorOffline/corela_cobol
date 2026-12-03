@@ -1,0 +1,19 @@
+// fn_hex.corela
+
+// A parameter ends in its type, and hex_str goes whole, so tint_hex_str is a
+// hex_str and not a str
+fn keep_fn tint_hex_str ret kept_hex_str
+di
+  return tint_hex_str
+do
+
+fn glass_fn ret glass_hex8_str
+di
+  return "FF8800CC"_hex8_str
+do
+
+main
+di
+  assert keep_fn of "0A1B2C"_hex_str expect "0A1B2C"_hex_str
+  assert glass_fn expect "FF8800CC"_hex8_str
+do

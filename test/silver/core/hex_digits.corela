@@ -1,0 +1,8 @@
+// hex_digits.corela
+
+expect_fail 7_u32 "has 'G', and a hex_str has only 0 to 9 and A to F"_str
+
+main
+di
+  val green to "00GG00"_hex_str
+do

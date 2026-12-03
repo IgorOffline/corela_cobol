@@ -8,6 +8,8 @@ lega _i64
 lega _u32
 lega _f64
 lega _str
+lega _hex_str
+lega _hex8_str
 
 // suffix of fns
 lega _fn
@@ -29,6 +31,9 @@ lega do
 lega fn
 lega ret
 
+// tests: a program that passes by failing
+lega expect_fail
+
 // statements
 lega assert
 lega call
@@ -38,6 +43,7 @@ lega for
 lega from
 lega if
 lega of
+lega pass
 lega return
 lega set_val
 lega set_var

@@ -1,0 +1,9 @@
+// hex_length.corela
+
+expect_fail 8_u32 "has 6 hex digits, and a hex8_str has 8"_str
+
+// A hex8_str has alpha too, so 6 digits are a hex_str
+main
+di
+  val glass to "FF8800"_hex8_str
+do

@@ -35,6 +35,12 @@ gboolean check_identifier(Interp *in, const gchar *name, const gchar *what) {
                 "none_bool",
                 name, NONE_PREFIX);
   }
+  if (g_str_has_prefix(name, MONO_PREFIX)) {
+    return fail(in,
+                "'%s': names starting with '%s' are the values of mono.ini, "
+                "as in mono_player_walk_speed",
+                name, MONO_PREFIX);
+  }
   if (g_str_has_prefix(name, ARA_PREFIX)) {
     return fail(in,
                 "'%s': names starting with '%s' are reserved, as in ara_len",
@@ -167,6 +173,11 @@ static gboolean declare_ara(Interp *in, gchar **joules, gsize n) {
     max_len.u = 0;
   } else if (max_len.u < 1) {
     return fail(in, "max_len is at least 1_u32, but is 0_u32");
+  } else if (max_len.u > CORELA_ARA_MAX) {
+    return fail(in,
+                "'%s' would hold %" G_GUINT64_FORMAT
+                " values, and an ara holds at most 65_536",
+                joules[1], max_len.u);
   }
   CorelaVar *var = g_new0(CorelaVar, 1);
   g_ptr_array_add(in->heap, var);
@@ -814,6 +825,12 @@ static gboolean exec_assign(Interp *in, gchar **joules, gsize n) {
   CorelaVar *var = find_stack(in, name);
   if (var == NULL) {
     var = find_heap(in, name, NULL);
+  }
+  if (var == NULL && g_str_has_prefix(name, MONO_PREFIX)) {
+    return fail(in,
+                "'%s' is a value of mono.ini, which programs read and don't "
+                "change",
+                name);
   }
   if (var == NULL) {
     if (g_hash_table_contains(in->body.out_of_scope_at, name)) {
@@ -1733,7 +1750,7 @@ gboolean check_program(Interp *in, gsize main_di, gsize main_line) {
   return ok;
 }
 
-gboolean corela_run(const gchar *path, const gchar *source,
+gboolean corela_run(const gchar *path, const gchar *source, gsize length,
                     CorelaResult *result) {
   g_autofree CorelaVar *stack = g_new0(CorelaVar, CORELA_STACK_SLOTS);
   g_autoptr(GPtrArray) heap = g_ptr_array_new_with_free_func(heap_var_free);
@@ -1741,6 +1758,8 @@ gboolean corela_run(const gchar *path, const gchar *source,
   g_autoptr(GPtrArray) akas = g_ptr_array_new_with_free_func(aka_free);
   g_autoptr(GStringChunk) strings = g_string_chunk_new(256);
   g_autoptr(GPtrArray) lines = g_ptr_array_new_with_free_func(g_free);
+  g_autoptr(GHashTable) mono =
+      g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 
   *result = (CorelaResult){0};
   Interp in = {
@@ -1752,16 +1771,17 @@ gboolean corela_run(const gchar *path, const gchar *source,
       .strings = strings,
       .fns = fns,
       .akas = akas,
+      .mono = mono,
   };
 
   gsize main_di = 0, main_line = 0, end = 0;
-  if (!read_expect(&in, source)) {
+  if (!check_text(&in, path, source, length) || !read_expect(&in, source)) {
     return FALSE;
   }
-  if (!read_sources(&in, source, lines) || !lega_step(&in) || !scan_akas(&in) ||
-      !scan_program(&in, &main_di, &main_line) || !check_akas_used(&in) ||
-      !check_fns_visible(&in) || !check_aka_literals(&in) ||
-      !check_program(&in, main_di, main_line)) {
+  if (!ini_step(&in) || !read_sources(&in, source, lines) || !lega_step(&in) ||
+      !scan_akas(&in) || !scan_program(&in, &main_di, &main_line) ||
+      !check_akas_used(&in) || !check_fns_visible(&in) ||
+      !check_aka_literals(&in) || !check_program(&in, main_di, main_line)) {
     sources_free(&in);
     return expect_end(&in, FALSE);
   }

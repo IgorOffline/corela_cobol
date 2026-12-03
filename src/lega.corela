@@ -12,6 +12,8 @@ lega _f64
 lega _shift
 lega _bool
 lega _str
+lega _hex_str
+lega _hex8_str
 lega _optional_bool
 lega _optional_i32
 lega _optional_i64
@@ -28,6 +30,9 @@ lega shift_
 
 // prefix of names that can go unread or uncalled
 lega une_
+
+// prefix of the values of mono.ini
+lega mono_
 
 // values
 lega exit_failure

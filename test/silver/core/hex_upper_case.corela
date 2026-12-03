@@ -1,0 +1,8 @@
+// hex_upper_case.corela
+
+expect_fail 7_u32 "as a hex_str is upper case, with no #"_str
+
+main
+di
+  val orange to "ff8800"_hex_str
+do

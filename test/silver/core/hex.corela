@@ -1,0 +1,20 @@
+// hex.corela
+
+// A color is a hex_str of 6 hex digits, red, green and blue, or a hex8_str of
+// 8, with alpha at the end; both are upper case, with no #
+main
+di
+  val orange to "FF8800"_hex_str
+  assert orange expect "FF8800"_hex_str
+  val glass to "FF8800CC"_hex8_str
+  assert glass expect "FF8800CC"_hex8_str
+  var tint to "000000"_hex_str
+  tint to "0A1B2C"_hex_str
+  assert tint expect "0A1B2C"_hex_str
+  if orange eq "FF8800"_hex_str
+    and orange not_eq tint
+  di
+    return exit_success
+  do
+  return exit_failure
+do

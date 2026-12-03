@@ -22,12 +22,8 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
     }
     const gchar *name = joules[i];
     const gchar *underscore = strrchr(name, '_');
-    guint t = 0;
-    while (underscore != NULL && underscore != name &&
-           t < G_N_ELEMENTS(types) &&
-           !g_str_equal(underscore + 1, types[t].suffix)) {
-      t++;
-    }
+    CorelaType found;
+    guint t = type_suffix(name, &found) ? (guint)found : G_N_ELEMENTS(types);
     const gchar *mark = g_strrstr(name, OPTIONAL_MARK);
     if (mark != NULL) {
       t = G_N_ELEMENTS(types);
@@ -103,10 +99,11 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
     if ((underscore == NULL || underscore == name ||
          t == G_N_ELEMENTS(types)) &&
         aka == NULL) {
-      return fail(in,
-                  "%s '%s' needs its type at the end, as in count_i32 (i32, "
-                  "i64, u32, u64, f32, f64, bool, str or shift)",
-                  what, name);
+      return fail(
+          in,
+          "%s '%s' needs its type at the end, as in count_i32 (i32, "
+          "i64, u32, u64, f32, f64, bool, str, hex_str, hex8_str or shift)",
+          what, name);
     }
     if (aka != NULL && !params) {
       return fail(in,
@@ -443,11 +440,15 @@ static gsize lega_needed(GHashTable *language, const gchar *joule, gchar *buf,
     return needed[0][0] != '\0';
   }
   if (joule[0] == '-' || g_ascii_isdigit(joule[0])) {
-    const gchar *rest = strchr(joule, '_');
+    const gchar *end = number_end(joule);
+    while (end[0] == '_' && end[1] == '_') {
+      end++;
+    }
+    const gchar *rest = *end == '_' ? end : NULL;
     g_autofree gchar *index =
         rest == NULL ? NULL : g_strndup(joule, rest - joule);
     if (rest == NULL || g_hash_table_contains(language, rest) ||
-        !all_digits(index) || !g_ascii_isalpha(rest[1]) ||
+        !is_index(index) || !g_ascii_isalpha(rest[1]) ||
         looks_like_type(rest + 1)) {
       needed[0] = rest;
       return rest != NULL;
@@ -623,10 +624,11 @@ gboolean lega_step(Interp *in) {
     return FALSE;
   }
   g_autofree gchar *dir = g_path_get_dirname(in->path);
-  g_autofree gchar *path = g_build_filename(dir, LEGA_FILE, NULL);
+  g_autofree gchar *path = g_build_path("/", dir, LEGA_FILE, NULL);
   g_autofree gchar *text = NULL;
+  gsize len = 0;
   g_autoptr(GError) error = NULL;
-  if (!g_file_get_contents(path, &text, NULL, &error)) {
+  if (!g_file_get_contents(path, &text, &len, &error)) {
     g_printerr(
         "corela: %s: %s, and every corela application has a %s in its "
         "directory\n",
@@ -636,7 +638,8 @@ gboolean lega_step(Interp *in) {
         LEGA_FILE);
     return FALSE;
   }
-  return lega_read(in, path, text, language, words) &&
+  return check_text(in, path, text, len) &&
+         lega_read(in, path, text, language, words) &&
          lega_check(in, language, words);
 }
 
@@ -681,6 +684,12 @@ static Fn *parse_fn_header(Interp *in, gchar **joules, gsize n, gboolean pub) {
   if (!parse_slots(in, joules + 2, k - 2, "parameter", fn->params) ||
       (k < n &&
        !parse_slots(in, joules + k + 1, n - k - 1, "ret value", fn->rets))) {
+    fn_free(fn);
+    return NULL;
+  }
+  if (fn->params->len > CORELA_PARAMS_MAX) {
+    fail(in, "'%s' takes %u parameters, and a fn takes at most %d", name,
+         fn->params->len, CORELA_PARAMS_MAX);
     fn_free(fn);
     return NULL;
   }
@@ -761,6 +770,13 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
     } else {
       in->result->gfx_main = g_str_equal(head, "gfx_main");
       *main_line = in->line;
+#ifndef CORELA_GFX
+      if (in->result->gfx_main) {
+        return fail(in,
+                    "gfx_main opens a window, and this corela has none, as on "
+                    "Windows for now");
+      }
+#endif
     }
     const gchar *name = fn != NULL             ? fn->name
                         : in->result->gfx_main ? "gfx_main"

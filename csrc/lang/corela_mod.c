@@ -188,13 +188,26 @@ static gboolean read_one(Interp *in, GPtrArray *all, gchar **joules, gsize n,
   }
   gchar *path = g_str_equal(dir, ".") && !g_str_has_prefix(in->path, "./")
                     ? g_strdup(name)
-                    : g_build_filename(dir, name, NULL);
+                    : g_build_path("/", dir, name, NULL);
+  gint found = find_file(in, dir, name);
+  if (found <= 0) {
+    if (found == 0) {
+      fail(in, "can't read %s: No such file or directory", path);
+    }
+    g_free(path);
+    return FALSE;
+  }
   g_autofree gchar *text = NULL;
+  gsize len = 0;
   g_autoptr(GError) error = NULL;
-  if (!g_file_get_contents(path, &text, NULL, &error)) {
+  if (!g_file_get_contents(path, &text, &len, &error)) {
     fail(in, "can't read %s: %s", path,
          error->code == G_FILE_ERROR_NOENT ? "No such file or directory"
                                            : error->message);
+    g_free(path);
+    return FALSE;
+  }
+  if (!check_text(in, path, text, len)) {
     g_free(path);
     return FALSE;
   }
@@ -212,6 +225,80 @@ static gboolean read_one(Interp *in, GPtrArray *all, gchar **joules, gsize n,
   }
   add_source(in, all, path, text, scope);
   return TRUE;
+}
+
+// 1 when dir has the file name, 0 when it hasn't, and -1 after a failure.
+// It is there once and in that case, as Windows ignores case: there, mod
+// "shape.corela"_str would read Shape.corela, and of shape.corela and
+// Shape.corela, only one is seen
+gint find_file(Interp *in, const gchar *dir, const gchar *name) {
+  g_autoptr(GError) error = NULL;
+  GDir *listing = g_dir_open(dir, 0, &error);
+  if (listing == NULL) {
+    fail(in, "can't read the directory %s: %s", dir, error->message);
+    return -1;
+  }
+  g_autoptr(GPtrArray) found = g_ptr_array_new_with_free_func(g_free);
+  for (const gchar *entry; (entry = g_dir_read_name(listing)) != NULL;) {
+    if (g_ascii_strcasecmp(entry, name) == 0) {
+      g_ptr_array_add(found, g_strdup(entry));
+    }
+  }
+  g_dir_close(listing);
+  if (found->len > 1) {
+    g_ptr_array_sort(found, (GCompareFunc)g_strcmp0);
+    g_ptr_array_add(found, NULL);
+    g_autofree gchar *names = g_strjoinv(", ", (gchar **)found->pdata);
+    fail(in,
+         "the directory has %u files named %s in any case, %s, and Windows, "
+         "which ignores case, sees one",
+         found->len - 1, name, names);
+    return -1;
+  }
+  if (found->len == 1 && !g_str_equal(g_ptr_array_index(found, 0), name)) {
+    fail(in, "the file is %s, not %s, and only Windows ignores the difference",
+         (const gchar *)g_ptr_array_index(found, 0), name);
+    return -1;
+  }
+  return (gint)found->len;
+}
+
+// The line of a byte of text
+static gsize line_at(const gchar *text, gsize offset) {
+  gsize line = 1;
+  for (gsize i = 0; i < offset; i++) {
+    line += text[i] == '\n';
+  }
+  return line;
+}
+
+// A file corela reads is UTF-8 text up to 1 MiB, without NUL bytes
+gboolean check_text(Interp *in, const gchar *path, const gchar *text,
+                    gsize len) {
+  const gchar *raw_path = in->raw_path;
+  gsize line = in->line;
+  in->raw_path = path;
+  const gchar *nul = memchr(text, '\0', len);
+  const gchar *end = NULL;
+  gboolean ok = TRUE;
+  if (len > CORELA_FILE_MAX) {
+    in->line = 0;
+    ok = fail(in,
+              "the file has %" G_GSIZE_FORMAT
+              " bytes, and corela reads at most 1 MiB, 1_048_576 bytes",
+              len);
+  } else if (nul != NULL) {
+    in->line = line_at(text, (gsize)(nul - text));
+    ok = fail(in, "this line has a NUL byte, which text has none of");
+  } else if (!g_utf8_validate_len(text, len, &end)) {
+    in->line = line_at(text, (gsize)(end - text));
+    ok = fail(in, "this line is not UTF-8, and corela reads UTF-8 text");
+  }
+  if (ok) {
+    in->raw_path = raw_path;
+    in->line = line;
+  }
+  return ok;
 }
 
 gboolean read_sources(Interp *in, const gchar *source, GPtrArray *all) {
