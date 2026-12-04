@@ -1,7 +1,7 @@
 // mod.corela
 
 // mod reads a file of this directory as a module. Its fn and aka_i32 items
-// are its own, and only the pub ones are seen by the file that reads it
+// are its own, and only the pub ones are seen by the files that read it
 mod "shape.corela"_str
 
 // io_raw_import reads a file as if its lines were written here, so its items

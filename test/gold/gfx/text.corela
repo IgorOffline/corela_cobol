@@ -1,0 +1,48 @@
+// text.corela
+
+// gfx_draw_rectangle draws a rectangle from its left and top, its width
+// and height in f32 pixels, then its color; gfx_draw_text draws a line of
+// text with its x at its left, center or right, and the y of its baseline,
+// in a font of regina.ini, so a str of every letter the font has, as ≈ and
+// ×, shows as it is
+// draw_text: x, y, align, font, size, color, text
+
+// The pixels from an edge of the window
+aka_f32 pixels from 0d0_f32 to 8_192d0_f32
+
+// What a label says, which is never nothing
+aka_str words except str_empty
+
+fn label_fn left_pixels_aka_f32 top_pixels_aka_f32 text_words_aka_str
+di
+  val width to 200d0_f32
+  val height to 28d0_f32
+  gfx_draw_rectangle left_pixels_aka_f32 top_pixels_aka_f32 width height mono_color_panel
+  val x to left_pixels_aka_f32 as f32
+    then math_add 8d0_f32
+  val baseline to top_pixels_aka_f32 as f32
+    then math_add 20d0_f32
+  val size to 18d0_f32
+  gfx_draw_text x baseline gfx_align_left font_label size mono_color_paper text_words_aka_str
+do
+
+gfx_main
+di
+  gfx_clear mono_color_sky
+  val cubes to "cubes "_str str_add 1_i32
+  call label_fn of 16d0_f32 16d0_f32 cubes
+  call label_fn of 16d0_f32 52d0_f32 "≈ 2 × 3"_str
+  val baseline to 272d0_f32
+  val middle to gfx_width
+    then math_multiply 0d5_f32
+  val big to 20d0_f32
+  val middle_words to "the middle"_str
+  gfx_draw_text middle baseline gfx_align_center font_label big mono_color_ink middle_words
+  val right to math_subtract gfx_width 16d0_f32
+  val small to 14d0_f32
+  val right_words to "right"_str
+  gfx_draw_text right baseline gfx_align_right font_label small mono_color_ink right_words
+  gfx_next_frame
+  sleep_ms 1_000_u32
+  return exit_success
+do

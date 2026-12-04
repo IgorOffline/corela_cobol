@@ -1,0 +1,9 @@
+// gate.corela
+
+// Read by mod_loop.corela with mod
+mod "lane.corela"_str
+
+pub fn gate_fn ret gate_i32
+di
+  return 1_i32
+do

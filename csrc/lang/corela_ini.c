@@ -12,17 +12,33 @@
 //   version = "0.1.0"
 //
 // An application of gfx_main has the group gfx too, the size of its window
-// in pixels and, if not 60, the most frames it shows a second; and it can
+// in pixels and, if not 30, the most frames it shows a second, and if not
+// 60, how many degrees gfx_camera_3d sees from top to bottom; and it can
 // have the group key, which names the keys its programs read, as key_walk
 //
 //   [gfx]
 //   width = 512
 //   height = 288
-//   fps_max = 30
+//   fps_max = 60
+//   fov = 75
 //
 //   [key]
 //   walk = "W"
 //   quit = "ESCAPE"
+//
+// It can have the group font, which names the TrueType fonts of
+// gfx_draw_text, each a file in the directory of the application or below
+// it, as font_label; and the group mouse, how far gfx_mouse_move_x and
+// gfx_mouse_move_y say the locked mouse moved, in percent of its pixels if
+// not 100, and whether either way is turned around
+//
+//   [font]
+//   label = "font/IntelOneMono-Medium.ttf"
+//
+//   [mouse]
+//   sensitivity = 25
+//   invert_x = false
+//   invert_y = true
 //
 // mono.ini is the application's own, with the groups and keys it chooses,
 // and an application has one or none. Each value is a corela value with its
@@ -149,8 +165,11 @@ static gboolean regina_group(Interp *in, const gchar *group, gpointer data) {
   } else if (g_str_equal(group, "gfx")) {
     regina->gfx = in->line;
     in->has_gfx = TRUE;
-  } else if (!g_str_equal(group, "key")) {
-    return fail(in, "%s has the groups meta, gfx and key for now, not '%s'",
+  } else if (!g_str_equal(group, "key") && !g_str_equal(group, "font") &&
+             !g_str_equal(group, "mouse")) {
+    return fail(in,
+                "%s has the groups meta, gfx, key, font and mouse for now, "
+                "not '%s'",
                 REGINA_FILE, group);
   }
   return TRUE;
@@ -196,9 +215,12 @@ static gboolean gfx_key(Interp *in, const gchar *key, const gchar *value) {
     return regina_number(in, key, value, 1, 240, "1 to 240",
                          &in->window.fps_max);
   }
+  if (g_str_equal(key, "fov")) {
+    return regina_number(in, key, value, 1, 179, "1 to 179", &in->window.fov);
+  }
   return fail(in,
-              "the group gfx has only the keys width, height and fps_max, "
-              "not '%s'",
+              "the group gfx has only the keys width, height, fps_max and "
+              "fov, not '%s'",
               key);
 }
 
@@ -227,6 +249,98 @@ static gboolean key_key(Interp *in, const gchar *key, const gchar *value) {
   return TRUE;
 }
 
+// A TrueType file starts with the version of its outlines
+static gboolean is_font(GBytes *bytes) {
+  gsize len;
+  const guint8 *data = g_bytes_get_data(bytes, &len);
+  return len >= 12 &&
+         (memcmp(data, "\x00\x01\x00\x00", 4) == 0 ||
+          memcmp(data, "true", 4) == 0 || memcmp(data, "OTTO", 4) == 0);
+}
+
+// A key of the group font is a word, and the program reads it as font_WORD;
+// its file is in the directory of the application or below it
+static gboolean font_key(Interp *in, const gchar *key, const gchar *value) {
+  static const gchar EXAMPLE[] = "font/IntelOneMono-Medium.ttf";
+  if (!mono_word(in, "font", key)) {
+    return FALSE;
+  }
+  g_autofree gchar *name = g_strconcat(FONT_PREFIX, key, NULL);
+  if (strlen(name) >= CORELA_NAME_MAX) {
+    return fail(in, "%s is longer than the %d bytes of a name", name,
+                CORELA_NAME_MAX - 1);
+  }
+  if (in->window.fonts == CORELA_FONTS_MAX) {
+    G_STATIC_ASSERT(CORELA_FONTS_MAX == 16);
+    return fail(in, "[font] has 16 fonts at most");
+  }
+  gsize len = strlen(value);
+  g_autofree gchar *file = len >= 3 && value[0] == '"' &&
+                                   value[len - 1] == '"' &&
+                                   memchr(value + 1, '"', len - 2) == NULL
+                               ? g_strndup(value + 1, len - 2)
+                               : NULL;
+  if (file == NULL) {
+    return fail(in, "%s names a font file in quotes, as in %s = \"%s\"", key,
+                key, EXAMPLE);
+  }
+  g_auto(GStrv) parts = g_strsplit(file, "/", -1);
+  gboolean below = !g_path_is_absolute(file) && strchr(file, '\\') == NULL;
+  for (gsize i = 0; below && parts[i] != NULL; i++) {
+    below = parts[i][0] != '\0' && !g_str_equal(parts[i], ".") &&
+            !g_str_equal(parts[i], "..");
+  }
+  if (!below) {
+    return fail(in,
+                "a font is in the directory of the application or below it, "
+                "with / between its folders, as in %s = \"%s\", so not \"%s\"",
+                key, EXAMPLE, file);
+  }
+  g_autofree gchar *dir = g_path_get_dirname(in->path);
+  g_autofree gchar *path = g_build_filename(dir, file, NULL);
+  g_autofree gchar *data = NULL;
+  gsize size = 0;
+  g_autoptr(GError) error = NULL;
+  if (!g_file_get_contents(path, &data, &size, &error)) {
+    return fail(in, "%s: %s", file, error->message);
+  }
+  GBytes *bytes = g_bytes_new_take(g_steal_pointer(&data), size);
+  if (size > G_MAXINT || !is_font(bytes)) {
+    g_bytes_unref(bytes);
+    return fail(in, "%s is not a TrueType font, as a .ttf file is", file);
+  }
+  in->window.font_data[in->window.fonts++] = bytes;
+  g_hash_table_insert(in->fonts, g_steal_pointer(&name),
+                      GUINT_TO_POINTER(in->window.fonts));
+  return TRUE;
+}
+
+static gboolean regina_bool(Interp *in, const gchar *key, const gchar *value,
+                            gboolean *out) {
+  if (!g_str_equal(value, "true") && !g_str_equal(value, "false")) {
+    return fail(in, "%s is true or false, not '%s'", key, value);
+  }
+  *out = g_str_equal(value, "true");
+  return TRUE;
+}
+
+static gboolean mouse_key(Interp *in, const gchar *key, const gchar *value) {
+  if (g_str_equal(key, "sensitivity")) {
+    return regina_number(in, key, value, 1, 1000, "1 to 1_000",
+                         &in->mouse_sensitivity);
+  }
+  if (g_str_equal(key, "invert_x")) {
+    return regina_bool(in, key, value, &in->mouse_invert_x);
+  }
+  if (g_str_equal(key, "invert_y")) {
+    return regina_bool(in, key, value, &in->mouse_invert_y);
+  }
+  return fail(in,
+              "the group mouse has only the keys sensitivity, invert_x and "
+              "invert_y, not '%s'",
+              key);
+}
+
 static gboolean regina_key(Interp *in, const gchar *group, const gchar *key,
                            const gchar *value, gpointer data) {
   Regina *regina = data;
@@ -236,6 +350,12 @@ static gboolean regina_key(Interp *in, const gchar *group, const gchar *key,
   if (g_str_equal(group, "key")) {
     return key_key(in, key, value);
   }
+  if (g_str_equal(group, "font")) {
+    return font_key(in, key, value);
+  }
+  if (g_str_equal(group, "mouse")) {
+    return mouse_key(in, key, value);
+  }
   if (g_str_equal(key, "name")) {
     return regina_text(in, key, value, &regina->name);
   }
@@ -244,11 +364,7 @@ static gboolean regina_key(Interp *in, const gchar *group, const gchar *key,
     return regina_text(in, key, value, &regina->version);
   }
   if (g_str_equal(key, "skip_version_check")) {
-    if (!g_str_equal(value, "true") && !g_str_equal(value, "false")) {
-      return fail(in, "skip_version_check is true or false, not '%s'", value);
-    }
-    regina->skip = g_str_equal(value, "true");
-    return TRUE;
+    return regina_bool(in, key, value, &regina->skip);
   }
   return fail(in,
               "the group meta has only the keys name, version and "
@@ -260,7 +376,9 @@ static gboolean regina_step(Interp *in) {
   g_autofree gchar *path = NULL;
   g_autofree gchar *text = NULL;
   Regina regina = {0};
-  in->window.fps_max = 60;
+  in->window.fps_max = 30;
+  in->window.fov = 60;
+  in->mouse_sensitivity = 100;
   gboolean ok = ini_file(in, REGINA_FILE, TRUE, &path, &text) &&
                 ini_read(in, text, regina_group, regina_key, &regina);
   if (ok && regina.gfx != 0 &&

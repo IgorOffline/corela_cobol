@@ -126,21 +126,26 @@ typedef struct {
 
 __extension__ typedef __int128 Wide;
 
+// An aka of a type, as aka_i32 fov: that type by another name, which a
+// parameter ends in, as view_fov_aka_i32, with the values from its range,
+// if it has one, but those of its except
 typedef struct {
   gchar name[CORELA_NAME_MAX];
   gsize line;
+  CorelaType type;
   gboolean ranged;
-  gint32 from;
-  gint32 to;
+  CorelaValue from;
+  CorelaValue to;
   GArray *except;
   gboolean used;
   guint scope;
   gboolean pub;
 } Aka;
 
-// A val of the top level: worked out once, before
-// main, then read in its file, and in the file that reads it with mod when
-// it is pub; it never changes, so nothing of it is global
+// A val of the top level: worked out once, before main, and in a module
+// before the files that read it; then read in its file, and in every file
+// that reads it with mod when it is pub; it never changes,
+// so nothing of it is global
 typedef struct {
   gchar name[CORELA_NAME_MAX];
   CorelaValue value;
@@ -185,6 +190,7 @@ typedef enum {
   FRAME_ELSE,
   FRAME_WHILE,
   FRAME_FOR,
+  FRAME_CAMERA,
 } FrameKind;
 
 typedef enum {
@@ -211,6 +217,8 @@ typedef struct {
   gboolean returns;
   gboolean chain_ends;
   gboolean chain_returns;
+  // The block of gfx_camera_3d ran, so the camera is open until its do
+  gboolean camera;
 } Frame;
 
 typedef enum {
@@ -219,6 +227,7 @@ typedef enum {
   HEAD_ELSE,
   HEAD_WHILE,
   HEAD_FOR,
+  HEAD_CAMERA,
 } HeadKind;
 
 typedef struct {
@@ -240,6 +249,8 @@ typedef struct {
   CorelaValue end;
   gchar binding[CORELA_NAME_MAX];
   CorelaValue bound;
+  // gfx_camera_3d: its eye, then its target
+  gfloat camera[6];
 } Head;
 
 typedef struct {
@@ -268,10 +279,18 @@ typedef struct {
   guint scope;
 } Source;
 
+// A scope is a file read with mod, or the program,
+// with the files it reads with io_raw_import
 typedef struct {
-  guint parent;
   guint source;
 } Scope;
+
+// A file that reads a module with mod: each module is read once,
+// and seen by every file that reads it
+typedef struct {
+  guint reader;
+  guint module;
+} Read;
 
 typedef struct {
   const gchar *name;
@@ -285,6 +304,12 @@ typedef struct {
   gboolean chain_assign;
   CorelaType chain_type;
   gsize chain_line;
+  // An element goes on in a copy of its value, which
+  // the end of the chain stores in the element of chain_ara at chain_index
+  CorelaVar chain_element;
+  gchar chain_element_name[2 * CORELA_NAME_MAX];
+  CorelaVar *chain_ara;
+  guint chain_index;
 
   GArray *frames;
   gboolean returned;
@@ -320,6 +345,15 @@ typedef struct {
   // The frame gfx_main draws, and the input of the frame it is in
   CorelaScene scene;
   CorelaInput input;
+  // A block of gfx_camera_3d runs, in this fn or one that called it
+  gboolean camera;
+  // The fonts of regina.ini, font_NAME to its number plus 1
+  GHashTable *fonts;
+  // The group mouse of regina.ini: the moves are in percent of the pixels
+  // the mouse moved, and either way can be turned around
+  guint32 mouse_sensitivity;
+  gboolean mouse_invert_x;
+  gboolean mouse_invert_y;
 
   CorelaVar *stack;
   guint stack_len;
@@ -336,6 +370,7 @@ typedef struct {
   GString *printed;
   GArray *sources;
   GArray *scopes;
+  GArray *reads;
   GArray *line_source;
   guint depth;
   gboolean assert_stopped;
@@ -355,8 +390,20 @@ typedef struct {
 static const gchar *const keywords[] = {
     "main",
     "gfx_main",
+    "gfx_camera_3d",
     "gfx_clear",
+    "gfx_draw_cube",
+    "gfx_draw_rectangle",
+    "gfx_draw_text",
     "gfx_draw_triangle",
+    "gfx_align_left",
+    "gfx_align_center",
+    "gfx_align_right",
+    "gfx_mouse_lock",
+    "gfx_mouse_unlock",
+    "gfx_mouse_locked",
+    "gfx_mouse_move_x",
+    "gfx_mouse_move_y",
     "gfx_next_frame",
     "gfx_key_held",
     "gfx_key_pressed",
@@ -419,11 +466,22 @@ static const gchar *const keywords[] = {
     "f32_eq",
     "f64_eq",
     "aka_i32",
+    "aka_i64",
+    "aka_u32",
+    "aka_u64",
+    "aka_f32",
+    "aka_f64",
+    "aka_bool",
+    "aka_str",
+    "aka_hex_str",
+    "aka_hex8_str",
     "except",
     "expect_fail",
     "expected_output",
     "bool_ara",
     "max_len",
+    "filled",
+    "some_or",
     "ara_len",
     "some",
     "none_bool",
@@ -447,7 +505,9 @@ static const gchar *const keywords[] = {
     "io_raw_import",
 };
 
-static const gchar AKA_SUFFIX[] = "_aka_i32";
+// An aka is declared as aka_TYPE, and a parameter of it ends in _aka_TYPE
+static const gchar AKA_PREFIX[] = "aka_";
+static const gchar AKA_MARK[] = "_aka_";
 static const gchar LEGA_FILE[] = "lega.corela";
 static const gchar CORELA_SUFFIX[] = ".corela";
 static const gchar LEGA_LANGUAGE_PATH[] = "corela_lega/lega.corela";
@@ -460,12 +520,19 @@ static const gchar NONE_PREFIX[] = "none_";
 static const gchar UNE_PREFIX[] = "une_";
 static const gchar MONO_PREFIX[] = "mono_";
 static const gchar KEY_PREFIX[] = "key_";
+static const gchar FONT_PREFIX[] = "font_";
+static const gchar ALIGN_PREFIX[] = "gfx_align_";
+static const gchar TEXT_EXAMPLE[] =
+    "gfx_draw_text x baseline gfx_align_left font_label size ink greeting";
 static const gchar ARA_EXAMPLE[] =
-    "set_var flags_ara to bool_ara max_len 8_u32";
+    "set_var flags_ara to bool_ara max_len 8_u32 filled false_bool";
+static const gchar OPTIONAL_ARA_EXAMPLE[] =
+    "set_var picks_ara to optional_u32_ara max_len 8_u32";
+static const gchar SOME_OR_EXAMPLE[] = "val count to picked some_or 0_u32";
 static const gchar TOP_ARA_EXAMPLE[] =
     "set_val letters_ara to str_ara with \"A\"_str \"B\"_str \"C\"_str";
 static const gchar ARA_WITH_EXAMPLE[] =
-    "set_val primes_ara to u32_ara with 2_u32 3_u32 5_u32 none_u32";
+    "set_val primes_ara to u32_ara with 2_u32 3_u32 5_u32";
 
 typedef enum {
   MATH_ADD,
@@ -536,6 +603,12 @@ gboolean join_text(Interp *in, gchar **joules, gsize n, const gchar *what,
 gboolean check_top_vals_read(Interp *in);
 gboolean exec_sleep(Interp *in, gchar **joules, gsize n);
 gboolean exec_gfx_clear(Interp *in, gchar **joules, gsize n);
+gboolean exec_gfx_cube(Interp *in, gchar **joules, gsize n);
+gboolean exec_gfx_rectangle(Interp *in, gchar **joules, gsize n);
+gboolean exec_gfx_text(Interp *in, gchar **joules, gsize n);
+gboolean exec_gfx_mouse(Interp *in, gchar **joules, gsize n);
+gboolean begin_camera(Interp *in, gchar **joules, gsize n);
+gboolean in_camera_block(Interp *in);
 gboolean exec_gfx_triangle(Interp *in, gchar **joules, gsize n);
 gboolean exec_gfx_next_frame(Interp *in, gchar **joules, gsize n);
 gboolean is_gfx_value(const gchar *joule);
@@ -556,18 +629,23 @@ CorelaVar *find_heap(Interp *in, const gchar *name, guint *index);
 Fn *find_fn(Interp *in, const gchar *name);
 CorelaVar *find_var(Interp *in, const gchar *name);
 Aka *find_aka(Interp *in, const gchar *name);
-gboolean aka_has(const Aka *aka, gint64 value);
+gboolean aka_type(const gchar *joule, CorelaType *type);
+gboolean aka_has(const Aka *aka, const CorelaValue *value);
 gboolean aka_refusal(Interp *in, const gchar *fn_name, const Aka *aka,
-                     gint64 value);
+                     const CorelaValue *value);
 gboolean has_aka_word(const gchar *name, gsize len);
 const gchar *aka_tail(const gchar *name);
 gboolean has_une_inside(const gchar *name, gsize len);
 gchar *aka_tail_name(const gchar *tail);
+CorelaType aka_tail_type(const gchar *tail);
+gboolean values_same(const CorelaValue *a, const CorelaValue *b);
 gboolean aka_reserved(Interp *in, const gchar *name);
 int aka_base_len(const CorelaVar *var);
 CorelaVar *owner_of(CorelaVar *var);
 gboolean is_ara_type(const gchar *joule);
-gboolean ara_base(const gchar *joule, CorelaType *out);
+gboolean ara_element(const gchar *joule, CorelaType *out);
+gboolean is_optional_ara(CorelaVar *ara);
+gboolean some_or_step(Interp *in, const gchar *fallback, CorelaValue *acc);
 gboolean is_ara(CorelaVar *var);
 gboolean looks_like_type(const gchar *s);
 gboolean all_digits(const gchar *s);
@@ -628,6 +706,10 @@ gchar *line_name(Interp *in, gsize line);
 guint scope_at(Interp *in, gsize line);
 gboolean same_source(Interp *in, gsize index, gsize home);
 gboolean is_visible(Interp *in, guint scope, gboolean pub);
+gboolean is_continuation(const gchar *head);
+gboolean exec_top_chain(Interp *in, const gchar *name, gsize at,
+                        CorelaValue *value);
+guint *scope_order(Interp *in);
 gboolean check_visible(Interp *in, const gchar *name, guint scope,
                        gboolean pub);
 gboolean check_fns_visible(Interp *in);

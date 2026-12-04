@@ -14,7 +14,7 @@ do
 
 main
 di
-  set_var flags_ara to bool_ara max_len 4_u32
+  set_var flags_ara to optional_bool_ara max_len 4_u32
   1_flags_ara to true_bool
   3_flags_ara to false_bool
   var visits to 0_i32
@@ -35,14 +35,14 @@ di
     flag to none_bool
   do
   assert 1_flags_ara expect none_bool
-  set_var squares_ara to u32_ara max_len 5_u32
+  set_var squares_ara to u32_ara max_len 5_u32 filled 0_u32
   for square with i in squares_ara
   di
     square to math_multiply i i
   do
   assert 4_squares_ara expect 16_u32
   // An element set ahead of the loop is seen when the loop reaches it
-  set_var steps_ara to i32_ara max_len 3_u32
+  set_var steps_ara to optional_i32_ara max_len 3_u32
   var seen to 0_i32
   for step with i in steps_ara
   di
@@ -68,14 +68,11 @@ di
     di
       break
     do
-    if some square to value
-    di
-      sum to math_add sum value
-    do
+    sum to math_add sum square
   do
   // 0, 4 and 9, as 1 is skipped and the loop ends before 16
   assert sum expect 13_u32
-  set_var counts_ara to i32_ara max_len 2_u32
+  set_var counts_ara to i32_ara max_len 2_u32 filled 0_i32
   call fill_fn of 7_i32 counts_ara
   assert 1_counts_ara expect 7_i32
   var pairs to 0_i32

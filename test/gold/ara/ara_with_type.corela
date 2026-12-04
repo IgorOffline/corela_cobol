@@ -1,6 +1,6 @@
 // ara_with_type.corela
 
-expect_fail "'primes_ara' is an i32_ara, so each element is an i32 or none_i32, but '3_i64' is an i64"_str
+expect_fail "'primes_ara' is an i32_ara, so each element is an i32, always there, but '3_i64' is an i64"_str
 
 // Each element after with is of the type of the ara
 main

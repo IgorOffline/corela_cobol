@@ -5,11 +5,16 @@
 // Nothing is global: what one frame keeps for the next, a var of gfx_main
 // keeps, and a fn gets it as a parameter
 
-fn ship_fn x_f32 y_f32
+// The pixels from an edge of the window
+aka_f32 pixels from -8_192d0_f32 to 8_192d0_f32
+
+fn ship_fn x_pixels_aka_f32 y_pixels_aka_f32
 di
-  val tip to math_add x_f32 30d0_f32
-  val low to math_add y_f32 20d0_f32
-  gfx_draw_triangle x_f32 y_f32 tip low x_f32 low "FFFFFF"_hex_str
+  val tip to x_pixels_aka_f32 as f32
+    then math_add 30d0_f32
+  val low to y_pixels_aka_f32 as f32
+    then math_add 20d0_f32
+  gfx_draw_triangle x_pixels_aka_f32 y_pixels_aka_f32 tip low x_pixels_aka_f32 low mono_color_white
 do
 
 gfx_main
@@ -19,7 +24,7 @@ di
   var frames to 0_u32
   while frames lt 30_u32
   di
-    gfx_clear "102030"_hex_str
+    gfx_clear mono_color_night
     call ship_fn of x 134d0_f32
     // 120 pixels a second, however long a frame takes
     val delta to gfx_next_frame
@@ -28,8 +33,8 @@ di
     seconds to math_add seconds delta
     frames to math_add frames 1_u32
   do
-  // 30 frames at 60 a second take half a second, give or take
-  if seconds lt 0d2_f32
+  // 30 frames at 30 a second take a second, give or take
+  if seconds lt 0d5_f32
   di
     return exit_failure
   do

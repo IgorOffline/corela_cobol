@@ -55,20 +55,39 @@ gboolean same_source(Interp *in, gsize index, gsize home) {
              g_array_index(in->line_source, guint, home);
 }
 
-static guint parent_of(Interp *in, guint scope) {
-  return g_array_index(in->scopes, Scope, scope).parent;
-}
-
 static const gchar *scope_path(Interp *in, guint scope) {
   guint source = g_array_index(in->scopes, Scope, scope).source;
   return g_array_index(in->sources, Source, source).path;
 }
 
+static gboolean reads(Interp *in, guint reader, guint module) {
+  for (guint r = 0; r < in->reads->len; r++) {
+    const Read *read = &g_array_index(in->reads, Read, r);
+    if (read->reader == reader && read->module == module) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
+// Whether scope reads module with mod,
+// itself or through the modules it reads
+static gboolean reaches(Interp *in, guint scope, guint module) {
+  for (guint r = 0; r < in->reads->len; r++) {
+    const Read *read = &g_array_index(in->reads, Read, r);
+    if (read->reader == scope &&
+        (read->module == module || reaches(in, read->module, module))) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
 // Whether an item of scope is seen at the current line: in its own file,
-// and when pub in the file that reads it with mod
+// and when pub in every file that reads it with mod
 gboolean is_visible(Interp *in, guint scope, gboolean pub) {
   guint at = scope_at(in, in->line);
-  return at == scope || (pub && at == parent_of(in, scope));
+  return at == scope || (pub && reads(in, at, scope));
 }
 
 gboolean check_visible(Interp *in, const gchar *name, guint scope,
@@ -80,11 +99,33 @@ gboolean check_visible(Interp *in, const gchar *name, guint scope,
     return fail(in, "'%s' is private to %s, as it isn't pub", name,
                 scope_path(in, scope));
   }
+  g_autofree gchar *base = g_path_get_basename(scope_path(in, scope));
   return fail(in,
-              "'%s' is pub in %s, so only %s, which reads it with mod, sees "
-              "it",
-              name, scope_path(in, scope),
-              scope_path(in, parent_of(in, scope)));
+              "'%s' is pub in %s, which this file doesn't read; a file sees "
+              "it once it reads it, as with 'mod \"%s\"_str'",
+              name, base, base);
+}
+
+// The scopes in the order their vals of the top level are evaluated:
+// a module before every file that reads it
+static void order_from(Interp *in, guint scope, gboolean *seen, guint *rank,
+                       guint *next) {
+  seen[scope] = TRUE;
+  for (guint r = 0; r < in->reads->len; r++) {
+    const Read *read = &g_array_index(in->reads, Read, r);
+    if (read->reader == scope && !seen[read->module]) {
+      order_from(in, read->module, seen, rank, next);
+    }
+  }
+  rank[scope] = (*next)++;
+}
+
+guint *scope_order(Interp *in) {
+  g_autofree gboolean *seen = g_new0(gboolean, in->scopes->len);
+  guint *rank = g_new0(guint, in->scopes->len);
+  guint next = 0;
+  order_from(in, 0, seen, rank, &next);
+  return rank;
 }
 
 gboolean check_fns_visible(Interp *in) {
@@ -129,24 +170,67 @@ static gboolean has_item(const gchar *text) {
   for (gsize i = 0; lines[i] != NULL; i++) {
     g_strstrip(lines[i]);
     gsize len = strcspn(lines[i], " \t\r");
-    if ((len == 2 && g_str_has_prefix(lines[i], "fn")) ||
-        (len == 3 && g_str_has_prefix(lines[i], "pub")) ||
-        (len == 7 && g_str_has_prefix(lines[i], "aka_i32"))) {
+    g_autofree gchar *head = g_strndup(lines[i], len);
+    if (g_str_equal(head, "fn") || g_str_equal(head, "pub") ||
+        aka_type(head, &(CorelaType){0})) {
       return TRUE;
     }
   }
   return FALSE;
 }
 
-static gboolean already_read(Interp *in, const gchar *name) {
+// The source of a file already read, or 0 when it isn't read yet
+static guint read_before(Interp *in, const gchar *name) {
   for (guint s = 1; s < in->sources->len; s++) {
     g_autofree gchar *base =
         g_path_get_basename(g_array_index(in->sources, Source, s).path);
     if (g_str_equal(base, name)) {
-      return TRUE;
+      return s;
     }
   }
-  return FALSE;
+  return 0;
+}
+
+// The scope of a source read with mod, or 0 when io_raw_import read it
+static guint module_of(Interp *in, guint source) {
+  guint scope = g_array_index(in->sources, Source, source).scope;
+  return scope != 0 && g_array_index(in->scopes, Scope, scope).source == source
+             ? scope
+             : 0;
+}
+
+// A module read before is read again by one more file, and is still read once;
+// io_raw_import reads a file once, as its lines are written there
+static gboolean read_again(Interp *in, const gchar *word, const gchar *name,
+                           guint source, guint scope) {
+  guint module = module_of(in, source);
+  if (!g_str_equal(word, "mod") || module == 0) {
+    return fail(in,
+                "%s is already read, with %s, and a file that io_raw_import "
+                "reads is read once, as its lines are written there; files "
+                "that share one read it with mod, as in 'mod \"%s\"_str'",
+                name, module == 0 ? "io_raw_import" : "mod", name);
+  }
+  g_autofree gchar *reader = g_path_get_basename(scope_path(in, scope));
+  if (module == scope) {
+    return fail(in, "%s can't read itself with mod", reader);
+  }
+  if (reads(in, scope, module)) {
+    return fail(in,
+                "%s already reads %s with mod, and one 'mod \"%s\"_str' is "
+                "enough",
+                reader, name, name);
+  }
+  if (reaches(in, module, scope)) {
+    return fail(in,
+                "%s can't read %s with mod, as %s reads %s, itself or "
+                "through the modules it reads; what both use goes in a "
+                "module that both read",
+                reader, name, name, reader);
+  }
+  Read read = {.reader = scope, .module = module};
+  g_array_append_val(in->reads, read);
+  return TRUE;
 }
 
 static gchar *file_name(Interp *in, gchar **joules, gsize n) {
@@ -189,8 +273,9 @@ static gboolean read_one(Interp *in, GPtrArray *all, gchar **joules, gsize n,
   if (g_str_equal(name, program)) {
     return fail(in, "a program can't read itself with %s", word);
   }
-  if (already_read(in, name)) {
-    return fail(in, "%s is already read, with mod or io_raw_import", name);
+  guint before = read_before(in, name);
+  if (before != 0) {
+    return read_again(in, word, name, before, scope);
   }
   gchar *path = g_str_equal(dir, ".") && !g_str_has_prefix(in->path, "./")
                     ? g_strdup(name)
@@ -218,16 +303,17 @@ static gboolean read_one(Interp *in, GPtrArray *all, gchar **joules, gsize n,
     return FALSE;
   }
   if (!has_item(text)) {
-    fail(in,
-         "%s has no fn or aka_i32, and a file read with %s has at least one",
+    fail(in, "%s has no fn or aka, and a file read with %s has at least one",
          name, word);
     g_free(path);
     return FALSE;
   }
   if (g_str_equal(word, "mod")) {
-    Scope module = {.parent = scope, .source = in->sources->len};
-    scope = in->scopes->len;
+    Scope module = {.source = in->sources->len};
+    Read read = {.reader = scope, .module = in->scopes->len};
     g_array_append_val(in->scopes, module);
+    g_array_append_val(in->reads, read);
+    scope = read.module;
   }
   add_source(in, all, path, text, scope);
   return TRUE;
@@ -310,6 +396,7 @@ gboolean check_text(Interp *in, const gchar *path, const gchar *text,
 gboolean read_sources(Interp *in, const gchar *source, GPtrArray *all) {
   in->sources = g_array_new(FALSE, TRUE, sizeof(Source));
   in->scopes = g_array_new(FALSE, TRUE, sizeof(Scope));
+  in->reads = g_array_new(FALSE, TRUE, sizeof(Read));
   in->line_source = g_array_new(FALSE, FALSE, sizeof(guint));
   Scope top = {0};
   g_array_append_val(in->scopes, top);
@@ -353,5 +440,6 @@ void sources_free(Interp *in) {
   }
   g_clear_pointer(&in->sources, g_array_unref);
   g_clear_pointer(&in->scopes, g_array_unref);
+  g_clear_pointer(&in->reads, g_array_unref);
   g_clear_pointer(&in->line_source, g_array_unref);
 }

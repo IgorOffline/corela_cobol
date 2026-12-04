@@ -1,18 +1,27 @@
 // str_ara.corela
 
-// An ara holds str, hex_str and hex8_str too, each element an optional_str,
-// optional_hex_str or optional_hex8_str that starts as none
+// An ara holds str, hex_str and hex8_str too, and an optional_str_ara,
+// optional_hex_str_ara or optional_hex8_str_ara one whose elements may be
+// none
 
-// Joins the words that are there, and skips the none_str ones
-fn join_fn with words_str_ara ret line_str
+fn join_fn with_val words_str_ara ret line_str
 di
-  var line to ""_str
+  var line to str_empty
   for word in words_str_ara
   di
-    if some word to text
-    di
-      line to line str_add text
-    do
+    line to line str_add word
+  do
+  return line
+do
+
+// Joins the words that are there, and skips the none_str ones
+fn join_set_fn with_val words_optional_str_ara ret line_str
+di
+  var line to str_empty
+  for word in words_optional_str_ara
+  di
+    val text to word some_or str_empty
+    line to line str_add text
   do
   return line
 do
@@ -27,19 +36,23 @@ do
 
 main
 di
-  set_var words_ara to str_ara max_len 4_u32
-  assert 0_words_ara expect none_str
+  set_var words_ara to str_ara max_len 3_u32 filled "-"_str
   0_words_ara to "Hello"_str
-  1_words_ara to ", "_str
-  3_words_ara to "world"_str
-  assert join_fn of words_ara expect "Hello, world"_str
+  2_words_ara to "world"_str
+  assert join_fn of words_ara expect "Hello-world"_str
+  set_var gaps_ara to optional_str_ara max_len 4_u32
+  assert 0_gaps_ara expect none_str
+  0_gaps_ara to "Hello"_str
+  1_gaps_ara to ", "_str
+  3_gaps_ara to "world"_str
+  assert join_set_fn of gaps_ara expect "Hello, world"_str
   // none_str empties an element again
-  1_words_ara to none_str
-  assert join_fn of words_ara expect "Helloworld"_str
-  set_var tints_ara to hex_str_ara max_len 3_u32
+  1_gaps_ara to none_str
+  assert join_set_fn of gaps_ara expect "Helloworld"_str
+  set_var tints_ara to hex_str_ara max_len 3_u32 filled "000000"_hex_str
   call paint_fn of "00FF00"_hex_str tints_ara
   assert 2_tints_ara expect "00FF00"_hex_str
-  set_var glass_ara to hex8_str_ara max_len 2_u32
+  set_var glass_ara to optional_hex8_str_ara max_len 2_u32
   0_glass_ara to "FF8800CC"_hex8_str
   assert 0_glass_ara expect "FF8800CC"_optional_hex8_str
   assert 1_glass_ara expect none_hex8_str

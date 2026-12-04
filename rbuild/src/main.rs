@@ -7,6 +7,9 @@ use std::thread;
 const GLIB: &str = "../glib-2.91.0";
 const GLIB_VERSION: &str = "2.91.0";
 const SOKOL: &str = "../sokol";
+const FONTSTASH: &str = "../gfx/fontstash/src/fontstash.h";
+const STB_TRUETYPE: &str = "../gfx/stb/stb_truetype.h";
+const FONT_DIR: &str = "build/font";
 const CSRC: &str = "csrc";
 const BUILD: &str = "build";
 const LANG: [&str; 6] = [
@@ -40,6 +43,8 @@ enum Platform {
 struct Build {
     root: PathBuf,
     platform: Platform,
+    // The window of gfx_main, with sokol on X11; on Linux, unless --no-gfx
+    gfx: bool,
     cc: String,
     cflags: Vec<String>,
     ldflags: Vec<String>,
@@ -314,8 +319,27 @@ fn embed_lega(root: &Path) {
     fs::write(&header, c).unwrap_or_else(|e| fail(&format!("{}: {e}", header.display())));
 }
 
-fn configure(root: PathBuf, sanitize: bool) -> Build {
+fn configure(root: PathBuf, sanitize: bool, no_gfx: bool) -> Build {
     let platform = platform();
+    // Windows has no window for now, so --no-gfx changes nothing there
+    let gfx = matches!(platform, Platform::Linux) && !no_gfx;
+    if gfx && !root.join(SOKOL).join("sokol_app.h").is_file() {
+        fail(&format!(
+            "the window of gfx_main is built with sokol, and {SOKOL} has no \
+             sokol_app.h; cargo rbuild --no-gfx builds corela without it"
+        ));
+    }
+    for header in [FONTSTASH, STB_TRUETYPE] {
+        if gfx && !root.join(header).is_file() {
+            fail(&format!(
+                "the window of gfx_main draws text with {header}, which isn't \
+                 there; cargo rbuild --no-gfx builds corela without it"
+            ));
+        }
+    }
+    if no_gfx {
+        note("--no-gfx (no window, so no gfx_main)");
+    }
     let cc = std::env::var("CC").unwrap_or_else(|_| "clang".to_string());
     let mut cflags = strings(&["-std=c11", "-Wall", "-Wextra", "-O2"]);
     let mut ldflags = Vec::new();
@@ -352,16 +376,12 @@ fn configure(root: PathBuf, sanitize: bool) -> Build {
             ] {
                 includes.push(format!("-I{}", include.display()));
             }
-            cflags.push("-DCORELA_GFX".to_string());
             let mut libs = vec![out.join("libglib-2.0.a").display().to_string()];
-            libs.extend(strings(&[
-                "-lX11",
-                "-lXi",
-                "-lXcursor",
-                "-lGL",
-                "-ldl",
-                "-lm",
-            ]));
+            if gfx {
+                cflags.push("-DCORELA_GFX".to_string());
+                libs.extend(strings(&["-lX11", "-lXi", "-lXcursor", "-lGL"]));
+            }
+            libs.extend(strings(&["-ldl", "-lm"]));
             (includes, libs)
         }
         Platform::Msys2 => {
@@ -377,6 +397,7 @@ fn configure(root: PathBuf, sanitize: bool) -> Build {
     Build {
         root,
         platform,
+        gfx,
         cc,
         cflags,
         ldflags,
@@ -389,7 +410,7 @@ fn object(build: &Build, name: &str) -> PathBuf {
     build.root.join(BUILD).join(format!("{name}.o"))
 }
 
-// corela.c and the language in csrc/lang, and on Linux the window and its
+// corela.c and the language in csrc/lang, and with gfx the window and its
 // report, compiled into build/, then linked into corela
 fn build_corela(build: &Build) {
     let root = &build.root;
@@ -403,7 +424,7 @@ fn build_corela(build: &Build) {
             root.join(CSRC).join("lang").join(format!("{name}.c")),
         ));
     }
-    if matches!(build.platform, Platform::Linux) {
+    if build.gfx {
         sources.push((
             "corela_report".to_string(),
             root.join(CSRC).join("corela_report.c"),
@@ -425,10 +446,19 @@ fn build_corela(build: &Build) {
         objects.push(object(build, &name).display().to_string());
         jobs.push(args);
     }
-    if matches!(build.platform, Platform::Linux) {
+    if build.gfx {
+        let font_dir = root.join(FONT_DIR);
+        fs::create_dir_all(&font_dir).unwrap_or_else(|e| fail(&format!("{FONT_DIR}: {e}")));
+        for header in [FONTSTASH, STB_TRUETYPE] {
+            let source = root.join(header);
+            let name = source.file_name().expect("a header is a file");
+            fs::copy(&source, font_dir.join(name))
+                .unwrap_or_else(|e| fail(&format!("{header}: {e}")));
+        }
         let mut args = build.cflags.clone();
         args.push("-pthread".to_string());
         args.push(format!("-I{}", root.join(SOKOL).display()));
+        args.push(format!("-I{}", font_dir.display()));
         // The window runs the program, so it sees corela_lang.h and GLib
         args.push(format!("-I{}", root.join(CSRC).display()));
         args.extend(build.glib_cflags.clone());
@@ -466,11 +496,13 @@ fn build_corela(build: &Build) {
 
 fn main() {
     let mut sanitize = false;
+    let mut no_gfx = false;
     for argument in std::env::args().skip(1) {
         match argument.as_str() {
             "--sanitize" => sanitize = true,
+            "--no-gfx" => no_gfx = true,
             _ => fail(&format!(
-                "usage: cargo rbuild [--sanitize], not '{argument}'"
+                "usage: cargo rbuild [--sanitize] [--no-gfx], not '{argument}'"
             )),
         }
     }
@@ -478,7 +510,7 @@ fn main() {
         .parent()
         .expect("rbuild/ lives inside the repo")
         .to_path_buf();
-    let build = configure(root, sanitize);
+    let build = configure(root, sanitize, no_gfx);
     if !found(&build.cc) {
         fail(&format!(
             "the C compiler {} isn't there; CC names another",

@@ -1,0 +1,14 @@
+// rectangle_size.corela
+
+expect_fail "a rectangle is 0 or more wide and high, as in 160d0_f32, but 'width' is -4"_str
+
+// An empty bar is 0 wide, and none is less, as the program finds out as it
+// runs
+gfx_main
+di
+  val left to 16d0_f32
+  val top to 16d0_f32
+  val width to -4d0_f32
+  val height to 40d0_f32
+  gfx_draw_rectangle left top width height mono_color_ink
+do

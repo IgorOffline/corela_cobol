@@ -5,10 +5,25 @@
 // that frame is asked with gfx_key_held, gfx_key_pressed and
 // gfx_key_released. Nothing is global: what a frame keeps for the next,
 // a variable of gfx_main keeps, and a fn gets it as a parameter
+//
+// A frame draws in 2D, in pixels of the window, and in 3D in the block of
+// gfx_camera_3d, which sees from its eye to its target with y up; what is
+// drawn later is drawn over what is drawn before, and in 3D the nearer cube
+// hides the farther
+//
+// A gfx statement takes its values by name, never as literals, so its line
+// says what each one is; a parameter of an aka, as x_place_aka_f32, is its
+// value as it is, and the aka says what it is and checks it
 
 static const gchar TRIANGLE_EXAMPLE[] =
-    "gfx_draw_triangle 256d0_f32 40d0_f32 96d0_f32 248d0_f32 416d0_f32 "
-    "248d0_f32 \"FF8800\"_hex_str";
+    "gfx_draw_triangle x1 y1 x2 y2 x3 y3 ink";
+static const gchar CAMERA_EXAMPLE[] =
+    "gfx_camera_3d eye_x eye_y eye_z target_x target_y target_z";
+static const gchar RECTANGLE_EXAMPLE[] =
+    "gfx_draw_rectangle left top width height shade";
+static const gchar FONT_EXAMPLE[] = "label = \"font/IntelOneMono-Medium.ttf\"";
+static const gchar CUBE_EXAMPLE[] =
+    "gfx_draw_cube x y z width height depth leaves";
 
 // The keys that [key] of regina.ini names, as walk = "W", with the codes of
 // sokol_app
@@ -60,9 +75,35 @@ static guint32 rgba_of(const CorelaValue *color) {
   return color->type == CORELA_TYPE_HEX ? rgba << 8 | 0xFF : rgba;
 }
 
-static gboolean eval_typed(Interp *in, const gchar *joule, CorelaType type,
+// A value of a gfx statement, its role: a val or var, a parameter, a val of
+// the top level, a value of mono.ini or of the window, as gfx_width,
+// but no literal; a parameter of an aka is its value as it is
+static gboolean eval_named(Interp *in, const gchar *head, const gchar *role,
+                           const gchar *joule, CorelaValue *out) {
+  if (is_literal(joule)) {
+    return fail(in,
+                "%s takes its values by name, so its line says what each one "
+                "is, and its %s, '%s', is a literal; name it first, as in "
+                "'val %s to %s'",
+                head, role, joule, role, joule);
+  }
+  CorelaVar *var = find_var(in, joule);
+  if (var != NULL && var->aka != NULL) {
+    var->read = TRUE;
+    *out = *value_of(var);
+    return TRUE;
+  }
+  return eval_atom(in, joule, out);
+}
+
+// A value of the type a statement takes; a gfx statement gives the role of
+// the value, and takes it by name, and sleep_ms gives none
+static gboolean eval_typed(Interp *in, const gchar *head, const gchar *role,
+                           const gchar *joule, CorelaType type,
                            const gchar *what, CorelaValue *out) {
-  if (!eval_atom(in, joule, out)) {
+  gboolean ok = role != NULL ? eval_named(in, head, role, joule, out)
+                             : eval_atom(in, joule, out);
+  if (!ok) {
     return FALSE;
   }
   if (out->type != type) {
@@ -74,13 +115,13 @@ static gboolean eval_typed(Interp *in, const gchar *joule, CorelaType type,
 static gboolean eval_color(Interp *in, const gchar *head, const gchar *joule,
                            guint32 *out) {
   CorelaValue color;
-  if (!eval_atom(in, joule, &color)) {
+  if (!eval_named(in, head, "color", joule, &color)) {
     return FALSE;
   }
   if (color.type != CORELA_TYPE_HEX && color.type != CORELA_TYPE_HEX8) {
     return fail(in,
-                "%s takes its color as a hex_str or a hex8_str, as in "
-                "\"FF8800\"_hex_str, but '%s' is %s",
+                "%s takes its color as a hex_str or a hex8_str, as in 'val "
+                "color to \"FF8800\"_hex_str', but '%s' is %s",
                 head, joule, type_name(color.type));
   }
   *out = rgba_of(&color);
@@ -98,12 +139,46 @@ static gboolean needs_window(Interp *in, const gchar *head) {
   return TRUE;
 }
 
+// The block of gfx_camera_3d is open: as the program runs, around this line
+// or around a call that led to it; in the check pass, which checks a fn
+// apart from its calls, around this line
+gboolean in_camera_block(Interp *in) {
+  if (!in->checking) {
+    return in->camera;
+  }
+  for (guint f = 0; f < in->body.frames->len; f++) {
+    if (g_array_index(in->body.frames, Frame, f).kind == FRAME_CAMERA) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
+// 2D, and the start and end of a frame,
+// are outside the block of gfx_camera_3d
+static gboolean outside_camera(Interp *in, const gchar *head, const gchar *why,
+                               const gchar *where) {
+  if (in_camera_block(in)) {
+    return fail(in, "%s %s, so it is outside the block of gfx_camera_3d, %s",
+                head, why, where);
+  }
+  return TRUE;
+}
+
+static void scene_clear(CorelaScene *scene) {
+  g_array_set_size(scene->draws, 0);
+  g_string_truncate(scene->text, 0);
+  scene->triangles = 0;
+  scene->cubes = 0;
+  scene->cameras = 0;
+}
+
 gboolean exec_sleep(Interp *in, gchar **joules, gsize n) {
   if (n != 2) {
     return fail(in, "expected 'sleep_ms MS', as in 'sleep_ms 2_000_u32'");
   }
   CorelaValue ms;
-  if (!eval_typed(in, joules[1], CORELA_TYPE_U32,
+  if (!eval_typed(in, joules[0], NULL, joules[1], CORELA_TYPE_U32,
                   "sleep_ms takes its milliseconds as a u32, as in "
                   "'sleep_ms 2_000_u32'",
                   &ms)) {
@@ -134,12 +209,13 @@ gboolean exec_gfx_clear(Interp *in, gchar **joules, gsize n) {
                 "\"1E1E2E\"_hex_str'");
   }
   guint32 rgba;
-  if (!eval_color(in, joules[0], joules[1], &rgba)) {
+  if (!eval_color(in, joules[0], joules[1], &rgba) ||
+      !outside_camera(in, joules[0], "starts the frame over", "before it")) {
     return FALSE;
   }
   if (!in->checking) {
     in->scene.background = rgba;
-    g_array_set_size(in->scene.triangles, 0);
+    scene_clear(&in->scene);
   }
   return TRUE;
 }
@@ -156,35 +232,343 @@ gboolean exec_gfx_triangle(Interp *in, gchar **joules, gsize n) {
                 "in '%s'",
                 TRIANGLE_EXAMPLE);
   }
-  CorelaTriangle t;
+  static const gchar *const corners[] = {"x1", "y1", "x2", "y2", "x3", "y3"};
+  CorelaDraw t = {.kind = CORELA_DRAW_TRIANGLE};
   for (gsize i = 0; i < 6; i++) {
     CorelaValue v;
-    if (!eval_typed(in, joules[i + 1], CORELA_TYPE_F32,
+    if (!eval_typed(in, joules[0], corners[i], joules[i + 1], CORELA_TYPE_F32,
                     "gfx_draw_triangle takes its corners as f32 pixels, as "
                     "in 256d0_f32",
                     &v)) {
       return FALSE;
     }
-    t.xy[i] = (gfloat)v.f;
+    t.v[i] = (gfloat)v.f;
   }
-  if (!eval_color(in, joules[0], joules[7], &t.rgba)) {
+  if (!eval_color(in, joules[0], joules[7], &t.rgba) ||
+      !outside_camera(in, joules[0], "draws in 2D, in pixels of the window",
+                      "after its do")) {
     return FALSE;
   }
   if (in->checking) {
     return TRUE;
   }
-  if (in->scene.triangles->len == CORELA_TRIANGLES_MAX) {
+  if (in->scene.triangles == CORELA_TRIANGLES_MAX) {
     G_STATIC_ASSERT(CORELA_TRIANGLES_MAX == 65536);
     return fail(in,
                 "a frame holds 65_536 triangles at most; gfx_next_frame "
                 "shows them and begins the next");
   }
-  g_array_append_val(in->scene.triangles, t);
+  g_array_append_val(in->scene.draws, t);
+  in->scene.triangles++;
+  return TRUE;
+}
+
+// draw_rectangle: its left, its top, its width and its height in f32 pixels
+// from the top left of the window, then its color; it is 2 triangles
+gboolean exec_gfx_rectangle(Interp *in, gchar **joules, gsize n) {
+  if (!needs_window(in, joules[0])) {
+    return FALSE;
+  }
+  if (n != 6) {
+    return fail(in,
+                "expected 'gfx_draw_rectangle LEFT TOP WIDTH HEIGHT COLOR', "
+                "as in '%s'",
+                RECTANGLE_EXAMPLE);
+  }
+  static const gchar *const sides[] = {"left", "top", "width", "height"};
+  gfloat v[4];
+  for (gsize i = 0; i < 4; i++) {
+    CorelaValue value;
+    if (!eval_typed(in, joules[0], sides[i], joules[i + 1], CORELA_TYPE_F32,
+                    "gfx_draw_rectangle takes its corner and size as f32 "
+                    "pixels, as in 160d0_f32",
+                    &value)) {
+      return FALSE;
+    }
+    v[i] = (gfloat)value.f;
+  }
+  guint32 rgba;
+  if (!eval_color(in, joules[0], joules[5], &rgba) ||
+      !outside_camera(in, joules[0], "draws in 2D, in pixels of the window",
+                      "after its do")) {
+    return FALSE;
+  }
+  if (in->checking) {
+    return TRUE;
+  }
+  // A bar that is empty is 0 wide, so a rectangle can be
+  for (gsize i = 2; i < 4; i++) {
+    if (!(v[i] >= 0.0f)) {
+      return fail(in,
+                  "a rectangle is 0 or more wide and high, as in 160d0_f32, "
+                  "but '%s' is %g",
+                  joules[i + 1], (gdouble)v[i]);
+    }
+  }
+  if (in->scene.triangles + 2 > CORELA_TRIANGLES_MAX) {
+    return fail(in,
+                "a frame holds 65_536 triangles at most, and a rectangle is "
+                "2; gfx_next_frame shows them and begins the next");
+  }
+  gfloat right = v[0] + v[2], bottom = v[1] + v[3];
+  CorelaDraw upper = {.kind = CORELA_DRAW_TRIANGLE,
+                      .v = {v[0], v[1], right, v[1], right, bottom},
+                      .rgba = rgba};
+  CorelaDraw lower = {.kind = CORELA_DRAW_TRIANGLE,
+                      .v = {v[0], v[1], right, bottom, v[0], bottom},
+                      .rgba = rgba};
+  g_array_append_val(in->scene.draws, upper);
+  g_array_append_val(in->scene.draws, lower);
+  in->scene.triangles += 2;
+  return TRUE;
+}
+
+static gboolean eval_align(Interp *in, const gchar *joule, CorelaAlign *out) {
+  static const gchar *const names[] = {"gfx_align_left", "gfx_align_center",
+                                       "gfx_align_right"};
+  for (gsize i = 0; i < G_N_ELEMENTS(names); i++) {
+    if (g_str_equal(joule, names[i])) {
+      *out = (CorelaAlign)i;
+      return TRUE;
+    }
+  }
+  return fail(in,
+              "gfx_draw_text takes where its x is, gfx_align_left, "
+              "gfx_align_center or gfx_align_right, as in '%s', but '%s' is "
+              "none of them",
+              TEXT_EXAMPLE, joule);
+}
+
+static gboolean eval_font(Interp *in, const gchar *joule, guint8 *out) {
+  if (!g_str_has_prefix(joule, FONT_PREFIX)) {
+    return fail(in,
+                "gfx_draw_text takes a font of regina.ini, as in '%s' of %s "
+                "in [font], but '%s' is none",
+                TEXT_EXAMPLE, FONT_EXAMPLE, joule);
+  }
+  gpointer number = g_hash_table_lookup(in->fonts, joule);
+  if (number == NULL) {
+    return fail(in,
+                "'%s' is not in [font] of regina.ini, where %s is "
+                "font_label",
+                joule, FONT_EXAMPLE);
+  }
+  *out = (guint8)(GPOINTER_TO_UINT(number) - 1);
+  return TRUE;
+}
+
+// draw_text: the x, and the y of the baseline, in f32 pixels from the top
+// left of the window, then which side of the text the x is at, the font of
+// regina.ini, the size in pixels, the color and the str, which is one line
+gboolean exec_gfx_text(Interp *in, gchar **joules, gsize n) {
+  if (!needs_window(in, joules[0])) {
+    return FALSE;
+  }
+  if (n != 8) {
+    return fail(in,
+                "expected 'gfx_draw_text X Y ALIGN FONT SIZE COLOR TEXT', as "
+                "in '%s'",
+                TEXT_EXAMPLE);
+  }
+  static const gchar *const places[] = {"x", "baseline"};
+  CorelaDraw text = {.kind = CORELA_DRAW_TEXT};
+  for (gsize i = 0; i < 2; i++) {
+    CorelaValue v;
+    if (!eval_typed(in, joules[0], places[i], joules[i + 1], CORELA_TYPE_F32,
+                    "gfx_draw_text takes its x and the y of its baseline as "
+                    "f32 pixels, as in 32d0_f32",
+                    &v)) {
+      return FALSE;
+    }
+    text.v[i] = (gfloat)v.f;
+  }
+  CorelaAlign align;
+  CorelaValue size, str;
+  if (!eval_align(in, joules[3], &align) ||
+      !eval_font(in, joules[4], &text.font) ||
+      !eval_typed(in, joules[0], "size", joules[5], CORELA_TYPE_F32,
+                  "gfx_draw_text takes its size as f32 pixels, as in "
+                  "18d0_f32",
+                  &size) ||
+      !eval_color(in, joules[0], joules[6], &text.rgba) ||
+      !eval_typed(in, joules[0], "text", joules[7], CORELA_TYPE_STR,
+                  "gfx_draw_text draws a str, as in 'val text to "
+                  "\"Hello\"_str'",
+                  &str) ||
+      !outside_camera(in, joules[0], "draws in 2D, in pixels of the window",
+                      "after its do")) {
+    return FALSE;
+  }
+  if (in->checking) {
+    return TRUE;
+  }
+  text.align = (guint8)align;
+  text.v[2] = (gfloat)size.f;
+  if (!(text.v[2] > 0.0f)) {
+    return fail(in,
+                "a text is more than 0 pixels in size, as in 18d0_f32, but "
+                "'%s' is %g",
+                joules[5], (gdouble)text.v[2]);
+  }
+  if (strpbrk(str.s, "\n\t") != NULL) {
+    return fail(in,
+                "gfx_draw_text draws one line, so its text has no "
+                "str_new_line or str_tab; the next line is another "
+                "gfx_draw_text");
+  }
+  gsize len = strlen(str.s);
+  if (in->scene.text->len + len > CORELA_TEXT_MAX) {
+    G_STATIC_ASSERT(CORELA_TEXT_MAX == 16384);
+    return fail(in,
+                "a frame holds 16_384 bytes of text at most; gfx_next_frame "
+                "shows them and begins the next");
+  }
+  text.text = (guint32)in->scene.text->len;
+  text.text_len = (guint32)len;
+  g_string_append_len(in->scene.text, str.s, (gssize)len);
+  g_array_append_val(in->scene.draws, text);
+  return TRUE;
+}
+
+// gfx_mouse_lock hides the mouse and keeps it in the window, so it can move
+// on and on, as gfx_mouse_move_x and gfx_mouse_move_y tell; gfx_mouse_unlock
+// lets it go, and so does the window as it loses the focus. The window does
+// either as it shows the frame, so gfx_mouse_locked tells of it from a frame
+// or two later
+gboolean exec_gfx_mouse(Interp *in, gchar **joules, gsize n) {
+  if (!needs_window(in, joules[0])) {
+    return FALSE;
+  }
+  if (n != 1) {
+    return fail(in, "'%s' is on a line of its own", joules[0]);
+  }
+  if (!in->checking) {
+    in->scene.mouse = g_str_equal(joules[0], "gfx_mouse_lock")
+                          ? CORELA_MOUSE_LOCK
+                          : CORELA_MOUSE_UNLOCK;
+  }
+  return TRUE;
+}
+
+// gfx_camera_3d: the eye, then the target it looks at, and its block draws
+// what that eye sees; y is up, so the target is beside the eye. The block
+// opens in open_block, and the cubes after its camera are seen from there
+gboolean begin_camera(Interp *in, gchar **joules, gsize n) {
+  Head *h = &in->body.head;
+  if (!needs_window(in, joules[0])) {
+    return FALSE;
+  }
+  if (n != 7) {
+    return fail(in,
+                "expected 'gfx_camera_3d EYE_X EYE_Y EYE_Z TARGET_X TARGET_Y "
+                "TARGET_Z', as in '%s'",
+                CAMERA_EXAMPLE);
+  }
+  if (!h->live) {
+    return TRUE;
+  }
+  static const gchar *const ends[] = {"eye_x",    "eye_y",    "eye_z",
+                                      "target_x", "target_y", "target_z"};
+  for (gsize i = 0; i < 6; i++) {
+    CorelaValue v;
+    if (!eval_typed(in, joules[0], ends[i], joules[i + 1], CORELA_TYPE_F32,
+                    "gfx_camera_3d takes its eye and target as f32 units, as "
+                    "in 8d0_f32",
+                    &v)) {
+      return FALSE;
+    }
+    h->camera[i] = (gfloat)v.f;
+  }
+  if (in_camera_block(in)) {
+    return fail(in,
+                "gfx_camera_3d sees from one eye at a time, so its block "
+                "holds no other gfx_camera_3d");
+  }
+  if (in->checking) {
+    return TRUE;
+  }
+  if (h->camera[3] == h->camera[0] && h->camera[5] == h->camera[2]) {
+    return fail(in,
+                "gfx_camera_3d keeps y up, so its target is beside its eye, "
+                "not at it or straight above or below it, as in '%s'",
+                CAMERA_EXAMPLE);
+  }
+  if (in->scene.cameras == CORELA_CAMERAS_MAX) {
+    G_STATIC_ASSERT(CORELA_CAMERAS_MAX == 256);
+    return fail(in,
+                "a frame holds 256 blocks of gfx_camera_3d at most; "
+                "gfx_next_frame shows them and begins the next");
+  }
+  CorelaDraw camera = {.kind = CORELA_DRAW_CAMERA};
+  memcpy(camera.v, h->camera, sizeof camera.v);
+  g_array_append_val(in->scene.draws, camera);
+  in->scene.cameras++;
+  return TRUE;
+}
+
+// draw_cube: the center, then the width, height and depth, then the color,
+// in 3D units with y up, in the block of gfx_camera_3d
+gboolean exec_gfx_cube(Interp *in, gchar **joules, gsize n) {
+  if (!needs_window(in, joules[0])) {
+    return FALSE;
+  }
+  if (n != 8) {
+    return fail(in,
+                "expected 'gfx_draw_cube X Y Z WIDTH HEIGHT DEPTH COLOR', as "
+                "in '%s'",
+                CUBE_EXAMPLE);
+  }
+  static const gchar *const parts[] = {"x",     "y",      "z",
+                                       "width", "height", "depth"};
+  CorelaDraw cube = {.kind = CORELA_DRAW_CUBE};
+  for (gsize i = 0; i < 6; i++) {
+    CorelaValue v;
+    if (!eval_typed(in, joules[0], parts[i], joules[i + 1], CORELA_TYPE_F32,
+                    "gfx_draw_cube takes its center and size as f32 units, as "
+                    "in 1d0_f32",
+                    &v)) {
+      return FALSE;
+    }
+    cube.v[i] = (gfloat)v.f;
+  }
+  if (!eval_color(in, joules[0], joules[7], &cube.rgba)) {
+    return FALSE;
+  }
+  // The check pass checks a fn apart from its calls,
+  // so a fn that draws a cube is called in the block as the program runs
+  if (!in_camera_block(in) && !(in->checking && in->body.fn != NULL)) {
+    return fail(in,
+                "gfx_draw_cube draws in 3D, so it is in the block of "
+                "gfx_camera_3d, between its di and do");
+  }
+  if (in->checking) {
+    return TRUE;
+  }
+  for (gsize i = 3; i < 6; i++) {
+    if (!(cube.v[i] > 0.0f)) {
+      return fail(in,
+                  "a cube is more than 0 wide, high and deep, as in 1d0_f32, "
+                  "but '%s' is %g",
+                  joules[i + 1], (gdouble)cube.v[i]);
+    }
+  }
+  if (in->scene.cubes == CORELA_CUBES_MAX) {
+    G_STATIC_ASSERT(CORELA_CUBES_MAX == 8192);
+    return fail(in,
+                "a frame holds 8_192 cubes at most; gfx_next_frame shows "
+                "them and begins the next");
+  }
+  g_array_append_val(in->scene.draws, cube);
+  in->scene.cubes++;
   return TRUE;
 }
 
 // Shows the frame, waits for the next, and gives the seconds between them
 static gboolean next_frame(Interp *in, gfloat *delta) {
+  if (!outside_camera(in, "gfx_next_frame", "shows the frame once it is drawn",
+                      "after its do")) {
+    return FALSE;
+  }
   if (in->checking) {
     *delta = 1.0f / (gfloat)in->window.fps_max;
     return TRUE;
@@ -194,7 +578,8 @@ static gboolean next_frame(Interp *in, gfloat *delta) {
     return FALSE;
   }
   in->scene.background = CORELA_BACKGROUND;
-  g_array_set_size(in->scene.triangles, 0);
+  in->scene.mouse = CORELA_MOUSE_KEEP;
+  scene_clear(&in->scene);
   *delta = in->input.delta_time;
   return TRUE;
 }
@@ -218,6 +603,9 @@ gboolean is_gfx_value(const gchar *joule) {
          g_str_equal(joule, "gfx_key_held") ||
          g_str_equal(joule, "gfx_key_pressed") ||
          g_str_equal(joule, "gfx_key_released") ||
+         g_str_equal(joule, "gfx_mouse_locked") ||
+         g_str_equal(joule, "gfx_mouse_move_x") ||
+         g_str_equal(joule, "gfx_mouse_move_y") ||
          g_str_equal(joule, "gfx_width") || g_str_equal(joule, "gfx_height");
 }
 
@@ -263,6 +651,22 @@ gboolean eval_gfx(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
       return FALSE;
     }
     *out = (CorelaValue){.type = CORELA_TYPE_F32, .f = delta};
+    return TRUE;
+  }
+  if (g_str_equal(head, "gfx_mouse_locked")) {
+    *out = (CorelaValue){.type = CORELA_TYPE_BOOL,
+                         .b = !in->checking && in->input.mouse_locked};
+    return TRUE;
+  }
+  // How far the locked mouse moved since the frame before, in pixels right
+  // and down, times the sensitivity of [mouse] in regina.ini
+  if (g_str_has_prefix(head, "gfx_mouse_move_")) {
+    gboolean x = g_str_equal(head, "gfx_mouse_move_x");
+    gdouble moved = x ? in->input.mouse_x : in->input.mouse_y;
+    gboolean invert = x ? in->mouse_invert_x : in->mouse_invert_y;
+    gdouble scale = (gdouble)in->mouse_sensitivity / 100.0;
+    gfloat f = in->checking ? 0.0f : (gfloat)(moved * scale);
+    *out = (CorelaValue){.type = CORELA_TYPE_F32, .f = invert ? -f : f};
     return TRUE;
   }
   // The size of the window, in [gfx] of regina.ini, as f32 pixels

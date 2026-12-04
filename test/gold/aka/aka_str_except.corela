@@ -1,0 +1,18 @@
+// aka_str_except.corela
+
+expect_fail "'title_fn' needs label, a str except"_str
+
+// A value that isn't known before the program runs is checked by the call
+aka_str label except str_empty
+
+fn title_fn text_label_aka_str ret title_str
+di
+  val title to text_label_aka_str as str
+  return title
+do
+
+main
+di
+  val empty to str_empty
+  assert title_fn of empty expect ""_str
+do

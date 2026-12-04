@@ -1,0 +1,9 @@
+// font_alone.corela
+
+expect_fail "'font_label' names a font of regina.ini, which gfx_draw_text takes"_str
+
+// A font is no value of its own; gfx_draw_text draws with it
+gfx_main
+di
+  val font to font_label
+do

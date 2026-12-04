@@ -1,0 +1,11 @@
+// lane.corela
+
+// Read by gate.corela with mod, and reads it back, which mod_loop.corela
+// shows is refused
+mod "gate.corela"_str
+
+pub fn lane_fn ret lane_i32
+di
+  val gate to gate_fn
+  return gate
+do

@@ -1,0 +1,18 @@
+// cube_fn_outside_camera.corela
+
+expect_fail "gfx_draw_cube draws in 3D, so it is in the block of gfx_camera_3d"_str
+
+// A fn that draws a cube is called in the block of gfx_camera_3d; the check
+// pass checks the fn apart from its calls, so the program finds out as it
+// runs
+fn crate_fn
+di
+  val origin to 0d0_f32
+  val side to 1d0_f32
+  gfx_draw_cube origin origin origin side side side mono_color_stone
+do
+
+gfx_main
+di
+  call crate_fn
+do

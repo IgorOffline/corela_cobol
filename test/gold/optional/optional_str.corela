@@ -15,16 +15,6 @@ di
   return "Hi"_str
 do
 
-// A tint that is missing falls back to the given one
-fn tint_fn tint_optional_hex_str fallback_hex_str ret tint_hex_str
-di
-  if some tint_optional_hex_str to tint
-  di
-    return tint
-  do
-  return fallback_hex_str
-do
-
 main
 di
   var name to none_str
@@ -34,8 +24,11 @@ di
   assert name expect "Ada"_optional_str
   assert greet_fn of name expect "Hi, Ada"_str
   assert greet_fn of "Bo"_str expect "Hi, Bo"_str
-  assert tint_fn of none_hex_str "000000"_hex_str expect "000000"_hex_str
-  assert tint_fn of "FF8800"_optional_hex_str "000000"_hex_str expect "FF8800"_hex_str
+  // A tint that is missing falls back to the one after some_or
+  val black to none_hex_str some_or "000000"_hex_str
+  assert black expect "000000"_hex_str
+  val orange to "FF8800"_optional_hex_str some_or "000000"_hex_str
+  assert orange expect "FF8800"_hex_str
   var glass to none_hex8_str
   if not some glass
   di

@@ -26,6 +26,7 @@ lega une_
 
 // values
 lega false_bool
+lega str_empty
 lega none_bool
 lega none_f32
 lega none_hex8_str
@@ -78,6 +79,7 @@ lega some
 
 // operations
 lega as
+lega some_or
 
 // math
 lega math_add
@@ -89,21 +91,31 @@ lega str_add
 
 // arrays
 lega _bool_ara
+lega _f32_ara
 lega _f64_ara
 lega _i32_ara
 lega _u32_ara
 lega _u64_ara
 lega _str_ara
 lega _hex_str_ara
+lega _optional_bool_ara
+lega _optional_i32_ara
+lega _optional_str_ara
 lega ara_len
 lega bool_ara
 lega f32_ara
 lega f64_ara
 lega i32_ara
 lega i64_ara
+lega filled
 lega max_len
 lega u32_ara
 lega u64_ara
 lega str_ara
 lega hex_str_ara
 lega hex8_str_ara
+lega optional_bool_ara
+lega optional_hex8_str_ara
+lega optional_i32_ara
+lega optional_str_ara
+lega optional_u32_ara

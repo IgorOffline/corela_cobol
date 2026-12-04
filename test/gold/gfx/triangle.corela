@@ -5,20 +5,31 @@
 // screen for 2 seconds, then the test ends by itself
 // draw_triangle: its corners in f32
 // pixels from the top left of the window, then its color
+// A gfx statement takes its values by name, so its line says what each one
+// is: a val, a parameter of an aka, or a value of mono.ini
 
-fn arrow_fn x_f32 y_f32 color_hex8_str
+// The pixels from an edge of the window
+aka_f32 pixels from 0d0_f32 to 8_192d0_f32
+
+fn arrow_fn x_pixels_aka_f32 y_pixels_aka_f32 color_hex8_str
 di
-  val right to math_add x_f32 40d0_f32
-  val low to math_add y_f32 40d0_f32
-  gfx_draw_triangle x_f32 y_f32 right y_f32 x_f32 low color_hex8_str
+  val right to x_pixels_aka_f32 as f32
+    then math_add 40d0_f32
+  val low to y_pixels_aka_f32 as f32
+    then math_add 40d0_f32
+  gfx_draw_triangle x_pixels_aka_f32 y_pixels_aka_f32 right y_pixels_aka_f32 x_pixels_aka_f32 low color_hex8_str
 do
 
 gfx_main
 di
-  gfx_clear "1E1E2E"_hex_str
-  gfx_draw_triangle 256d0_f32 40d0_f32 96d0_f32 248d0_f32 416d0_f32 248d0_f32 "FF8800"_hex_str
-  // A hex8_str has its alpha last, so 80 lets half of what is under it show
-  call arrow_fn of 236d0_f32 140d0_f32 "00FF0080"_hex8_str
+  gfx_clear mono_color_night
+  val tip_x to 256d0_f32
+  val tip_y to 40d0_f32
+  val left to 96d0_f32
+  val right to 416d0_f32
+  val base to 248d0_f32
+  gfx_draw_triangle tip_x tip_y left base right base mono_color_orange
+  call arrow_fn of 236d0_f32 140d0_f32 mono_color_glass
   assert gfx_width expect 512d0_f32
   gfx_next_frame
   sleep_ms 2_000_u32

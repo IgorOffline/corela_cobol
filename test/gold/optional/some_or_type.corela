@@ -1,0 +1,11 @@
+// some_or_type.corela
+
+expect_fail "some_or gives an i32, the type inside an optional_i32, when it is none, but '0_u32' is a u32"_str
+
+// The value after some_or stands in for the one inside, so it is of its type
+main
+di
+  val picked to none_i32
+  val shown to picked some_or 0_u32
+  assert shown expect 0_i32
+do

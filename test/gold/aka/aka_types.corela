@@ -1,0 +1,76 @@
+// aka_types.corela
+
+// An aka is a type by another name, of any type of one value but shift and
+// the optionals: a number can have a range, from FIRST to END, and any type
+// the values it doesn't have, after except; with neither, it is only the
+// name, which says what the value is
+
+// The pixels from an edge of the window, which is at most 8_192 wide
+aka_f32 pixels from 0d0_f32 to 8_192d0_f32
+
+// A size in units, more than 0, as a cube's
+aka_f32 units from 0d001_f32 to 1_000d0_f32
+
+// The frames of a run, every u64 but 0
+aka_u64 frames except 0_u64
+
+// A label shows some text
+aka_str label except str_empty
+
+// A switch is on or off, and says so by its name
+aka_bool switch
+
+// A color without its alpha, but black
+aka_hex_str tint except "000000"_hex_str
+
+// A parameter ends in its aka and that aka's type, as left_pixels_aka_f32,
+// and becomes a value of that type with 'as f32' before its other uses
+fn width_fn left_pixels_aka_f32 right_pixels_aka_f32 ret width_f32
+di
+  val left to left_pixels_aka_f32 as f32
+  val right to right_pixels_aka_f32 as f32
+  val width to math_subtract right left
+  return width
+do
+
+fn volume_fn side_units_aka_f32 ret volume_f32
+di
+  val side to side_units_aka_f32 as f32
+  val volume to math_multiply side side
+    then math_multiply side
+  return volume
+do
+
+fn seconds_fn count_frames_aka_u64 ret seconds_u64
+di
+  val count to count_frames_aka_u64 as u64
+  val seconds to math_divide count 30_u64
+  return seconds
+do
+
+fn shown_fn title_label_aka_str sound_switch_aka_bool ret shown_str
+di
+  val title to title_label_aka_str as str
+  var shown to title
+  if sound_switch_aka_bool as bool
+  di
+    shown to title str_add " (sound)"_str
+  do
+  return shown
+do
+
+fn tinted_fn paint_tint_aka_hex_str ret tinted_str
+di
+  val tinted to paint_tint_aka_hex_str as hex_str as str
+  return tinted
+do
+
+main
+di
+  assert width_fn of 16d0_f32 1_136d0_f32 expect 1_120d0_f32
+  assert volume_fn of 2d0_f32 expect 8d0_f32
+  assert seconds_fn of 90_u64 expect 3_u64
+  assert shown_fn of "Corela"_str true_bool expect "Corela (sound)"_str
+  assert shown_fn of "Corela"_str false_bool expect "Corela"_str
+  assert tinted_fn of "FF8800"_hex_str expect "FF8800"_str
+do
