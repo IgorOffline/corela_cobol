@@ -7,7 +7,7 @@ di
   assert str_trim_left padded expect "two  words  "_str
   assert str_trim_right padded expect "  two  words"_str
   // Tabs, spaces and the ideographic space (U+3000) are all trimmed
-  val mixed to "	 　x y　 	"_str
+  val mixed to str_tab str_add " 　x y　 "_str str_add str_tab
   assert str_trim mixed expect "x y"_str
   assert str_trim "   "_str expect ""_str
   assert str_trim_left ""_str expect ""_str

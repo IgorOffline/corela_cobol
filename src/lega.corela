@@ -52,7 +52,11 @@ lega none_hex_str
 lega none_hex8_str
 lega none_str
 lega none_u64
+lega str_backslash
+lega str_double_quote
 lega str_new_line
+lega str_single_quote
+lega str_tab
 lega true_bool
 lega true_optional_bool
 

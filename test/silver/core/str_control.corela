@@ -1,0 +1,11 @@
+// str_control.corela
+
+expect_fail "a str holds no control characters, and this one has U+001B"_str
+
+// The str below holds an escape character, U+001B, which a terminal would
+// read as the start of a command, and which can't be seen
+main
+di
+  val line to "a[2Jb"_str
+  assert line expect "a"_str
+do

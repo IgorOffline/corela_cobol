@@ -1,0 +1,29 @@
+// str_constants.corela
+
+// A str has no escapes: what a literal can't hold, or would hold unseen, is
+// a constant, as math_pi is a number, and each is a str of one character
+// that str_add joins
+
+main
+di
+  assert str_single_quote expect "'"_str
+  val padded to "a"_str
+    str_add str_tab
+  val trimmed to padded
+    then str_trim_right
+  assert trimmed expect "a"_str
+  if padded eq "a"_str
+    or str_double_quote eq str_single_quote
+    or str_backslash eq str_double_quote
+  di
+    return exit_failure
+  do
+  print "say "_str str_add str_double_quote str_add "hi"_str str_add str_double_quote str_add str_new_line
+  print "C:"_str str_add str_backslash str_add "corela"_str str_add str_tab str_add str_single_quote str_add str_new_line
+do
+
+expected_output
+di
+  "say "_str str_add str_double_quote str_add "hi"_str str_add str_double_quote str_add str_new_line
+  "C:"_str str_add str_backslash str_add "corela"_str str_add str_tab str_add str_single_quote str_add str_new_line
+do

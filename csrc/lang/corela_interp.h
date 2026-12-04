@@ -366,6 +366,10 @@ static const gchar *const keywords[] = {
     "sleep_ms",
     "print",
     "str_new_line",
+    "str_tab",
+    "str_single_quote",
+    "str_double_quote",
+    "str_backslash",
     "di",
     "do",
     "val",
@@ -455,7 +459,6 @@ static const gchar NONE_PREFIX[] = "none_";
 static const gchar UNE_PREFIX[] = "une_";
 static const gchar MONO_PREFIX[] = "mono_";
 static const gchar KEY_PREFIX[] = "key_";
-static const gchar NEW_LINE[] = "str_new_line";
 static const gchar ARA_EXAMPLE[] =
     "set_var flags_ara to bool_ara max_len 8_u32";
 static const gchar TOP_ARA_EXAMPLE[] =
