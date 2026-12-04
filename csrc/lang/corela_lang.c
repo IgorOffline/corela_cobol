@@ -1,3 +1,5 @@
+#include <stdio.h>
+
 #include "corela_interp.h"
 
 static Frame *top_frame(Interp *in);
@@ -97,9 +99,9 @@ static gboolean check_new_name(Interp *in, const gchar *name,
   const TopVal *top = find_top_val(in, name);
   if (top != NULL) {
     return fail(in,
-                "'%s' is already a val of the top level, at line "
+                "'%s' is already a %s of the top level, at line "
                 "%" G_GSIZE_FORMAT,
-                name, local_line(in, top->line));
+                name, top_kind(top), local_line(in, top->line));
   }
   CorelaVar *ara = ara_ending(in, name);
   if (ara != NULL) {
@@ -141,15 +143,17 @@ static CorelaVar *push_var(Interp *in, const gchar *name, gsize line,
   return var;
 }
 
-// An ara of the elements after with, as many as its max_len
-static gboolean declare_listed(Interp *in, gchar **joules, gsize n,
-                               CorelaType base, gboolean fixed) {
+// An ara of the elements after with, as many as its max_len, which is on
+// no heap yet
+static CorelaVar *make_listed(Interp *in, gchar **joules, gsize n,
+                              CorelaType base, gboolean fixed) {
   gsize count = n - 5;
   if (count > CORELA_ARA_MAX) {
-    return fail(in,
-                "'%s' would hold %" G_GSIZE_FORMAT
-                " values, and an ara holds at most 65_536",
-                joules[1], count);
+    fail(in,
+         "'%s' would hold %" G_GSIZE_FORMAT
+         " values, and an ara holds at most 65_536",
+         joules[1], count);
+    return NULL;
   }
   CorelaVar probe = {.value = {.type = base}};
   CorelaType want = element_type(&probe);
@@ -158,20 +162,18 @@ static gboolean declare_listed(Interp *in, gchar **joules, gsize n,
   for (gsize k = 5; k < n; k++) {
     CorelaValue value;
     if (!eval_atom(in, joules[k], &value)) {
-      return FALSE;
+      return NULL;
     }
     fit_optional(want, &value);
     if (value.type != want) {
-      return fail(in,
-                  "'%s' is %s_ara, so each element is %s or %s%s, but '%s' "
-                  "is %s",
-                  joules[1], type_name(inner), type_name(inner), NONE_PREFIX,
-                  types[inner].suffix, joules[k], type_name(value.type));
+      fail(in, "'%s' is %s_ara, so each element is %s or %s%s, but '%s' is %s",
+           joules[1], type_name(inner), type_name(inner), NONE_PREFIX,
+           types[inner].suffix, joules[k], type_name(value.type));
+      return NULL;
     }
     g_array_append_val(elements, value);
   }
   CorelaVar *var = g_new0(CorelaVar, 1);
-  g_ptr_array_add(in->heap, var);
   g_strlcpy(var->name, joules[1], sizeof var->name);
   var->line = in->line;
   var->value = (CorelaValue){.type = base};
@@ -179,6 +181,16 @@ static gboolean declare_listed(Interp *in, gchar **joules, gsize n,
   var->declared_by = fixed ? "set_val" : "set_var";
   var->ara = g_steal_pointer(&elements);
   var->max_len = (guint32)count;
+  return var;
+}
+
+static gboolean declare_listed(Interp *in, gchar **joules, gsize n,
+                               CorelaType base, gboolean fixed) {
+  CorelaVar *var = make_listed(in, joules, n, base, fixed);
+  if (var == NULL) {
+    return FALSE;
+  }
+  g_ptr_array_add(in->heap, var);
   g_hash_table_remove(in->body.out_of_scope_at, var->name);
   if (in->trace) {
     g_printerr("trace: %s %s = %s with %u elements -> heap @ %p\n",
@@ -186,6 +198,48 @@ static gboolean declare_listed(Interp *in, gchar **joules, gsize n,
                (void *)var);
   }
   return TRUE;
+}
+
+static gboolean ara_name_ok(Interp *in, const gchar *name) {
+  if (g_str_equal(name, ARA_SUFFIX)) {
+    return fail(in, "an ara has a name before %s, as in '%s'", ARA_SUFFIX,
+                ARA_EXAMPLE);
+  }
+  if (!g_str_has_suffix(name, ARA_SUFFIX)) {
+    return fail(in,
+                "the name of an ara ends in %s, as in '%s', so '%s' is "
+                "written %s%s",
+                ARA_SUFFIX, ARA_EXAMPLE, name, name, ARA_SUFFIX);
+  }
+  if (is_ara_type(name)) {
+    return fail(in,
+                "'%s' is a type, so an ara is named otherwise, as in "
+                "'%s'",
+                name, ARA_EXAMPLE);
+  }
+  return TRUE;
+}
+
+// A set_val ara of the top level, 'set_val NAME_ara to TYPE_ara with ...',
+// which never changes, so it is no global; it is on no heap, and the
+// program frees it at its end
+CorelaVar *make_top_ara(Interp *in, gchar **joules, gsize n) {
+  CorelaType base;
+  if (!ara_base(joules[3], &base)) {
+    fail(in, "'%s': an ara is of %s for now", joules[3], OPTIONAL_TYPES);
+    return NULL;
+  }
+  if (n < 6 || !g_str_equal(joules[4], "with")) {
+    fail(in,
+         "a set_val ara never changes, so it gets its elements after with, "
+         "as in '%s'",
+         ARA_WITH_EXAMPLE);
+    return NULL;
+  }
+  if (!ara_name_ok(in, joules[1])) {
+    return NULL;
+  }
+  return make_listed(in, joules, n, base, TRUE);
 }
 
 // An ara is declared with its max_len, its elements none until set on the
@@ -226,22 +280,8 @@ static gboolean declare_ara(Interp *in, gchar **joules, gsize n) {
                 "'... with ELEMENT ...', as in '%s'",
                 ARA_EXAMPLE, ARA_WITH_EXAMPLE);
   }
-  const gchar *name = joules[1];
-  if (g_str_equal(name, ARA_SUFFIX)) {
-    return fail(in, "an ara has a name before %s, as in '%s'", ARA_SUFFIX,
-                ARA_EXAMPLE);
-  }
-  if (!g_str_has_suffix(name, ARA_SUFFIX)) {
-    return fail(in,
-                "the name of an ara ends in %s, as in '%s', so '%s' is "
-                "written %s%s",
-                ARA_SUFFIX, ARA_EXAMPLE, name, name, ARA_SUFFIX);
-  }
-  if (is_ara_type(name)) {
-    return fail(in,
-                "'%s' is a type, so an ara is named otherwise, as in "
-                "'%s'",
-                name, ARA_EXAMPLE);
+  if (!ara_name_ok(in, joules[1])) {
+    return FALSE;
   }
   for (guint i = in->body.stack_base; i < in->stack_len; i++) {
     const gchar *other = in->stack[i].name;
@@ -376,6 +416,22 @@ static gboolean exec_then(Interp *in, gchar **joules, gsize n) {
   if (n >= 2 && g_str_equal(joules[1], "as")) {
     CorelaValue acc = *value_of(var);
     if (!as_tail(in, joules + 1, n - 1, &acc)) {
+      return FALSE;
+    }
+    *value_of(var) = acc;
+    trace_chain(in, "then", var);
+    return TRUE;
+  }
+  // As in 'then str_add " "_str str_add name': the value so far is the str
+  // the values after it join
+  if (n >= 2 && g_str_equal(joules[1], "str_add")) {
+    CorelaValue acc = *value_of(var);
+    if (acc.type != CORELA_TYPE_STR) {
+      return fail(in, "'then str_add' joins to a str, but '%s' is %s",
+                  var->name, type_name(acc.type));
+    }
+    if (!join_rest(in, joules + 1, n - 1, "then str_add",
+                   "then str_add \" \"_str str_add name", &acc)) {
       return FALSE;
     }
     *value_of(var) = acc;
@@ -551,6 +607,13 @@ static void heap_var_free(gpointer p) {
   g_free(var);
 }
 
+static void top_val_clear(gpointer p) {
+  TopVal *top = p;
+  if (top->ara != NULL) {
+    heap_var_free(top->ara);
+  }
+}
+
 static void free_heap(Interp *in, guint mark) {
   while (in->heap->len > mark) {
     guint last = in->heap->len - 1;
@@ -586,6 +649,10 @@ static gboolean take_ref(Interp *in, const Fn *fn, const Slot *slot,
   gboolean on_heap = var != NULL && var->target != NULL;
   if (var == NULL) {
     var = find_heap(in, joule, NULL);
+    on_heap = var != NULL;
+  }
+  if (var == NULL) {
+    var = top_ara(in, joule);
     on_heap = var != NULL;
   }
   if (var == NULL) {
@@ -964,9 +1031,9 @@ static gboolean exec_assign(Interp *in, gchar **joules, gsize n) {
   const TopVal *top = var == NULL ? find_top_val(in, name) : NULL;
   if (top != NULL) {
     return fail(in,
-                "'%s' is a val of the top level (line %" G_GSIZE_FORMAT
+                "'%s' is a %s of the top level (line %" G_GSIZE_FORMAT
                 "), which never changes",
-                name, local_line(in, top->line));
+                name, top_kind(top), local_line(in, top->line));
   }
   if (var == NULL) {
     if (g_hash_table_contains(in->body.out_of_scope_at, name)) {
@@ -1080,10 +1147,9 @@ static gboolean fixed_ara(Interp *in, const CorelaVar *named) {
                 named->name);
   }
   return fail(in,
-              "'%s' is a set_val (line %" G_GSIZE_FORMAT
-              "), so its elements never change; an ara whose elements "
-              "change is a set_var",
-              named->name, local_line(in, named->line));
+              "'%s' is a set_val, so its elements never change; an ara whose "
+              "elements change is a set_var",
+              named->name);
 }
 
 static gboolean exec_element_assign(Interp *in, gchar **joules, gsize n,
@@ -1111,6 +1177,27 @@ static gboolean exec_element_assign(Interp *in, gchar **joules, gsize n,
   if (in->trace) {
     g_autofree gchar *shown = value_to_string(&value);
     g_printerr("trace: %s = %s @ %p\n", joules[0], shown, (void *)ara);
+  }
+  return TRUE;
+}
+
+// Writes its values to stdout as join_text joins them. It ends no line of
+// its own, so a line ends with str_new_line, as in 'print "loaded "_str
+// str_add name str_add str_new_line'
+static gboolean exec_print(Interp *in, gchar **joules, gsize n) {
+  CorelaValue text;
+  if (!join_text(in, joules + 1, n - 1, "print",
+                 "print \"slot \"_str str_add 3_u32 str_add str_new_line",
+                 &text)) {
+    return FALSE;
+  }
+  if (!in->checking && *text.s != '\0') {
+    g_print("%s", text.s);
+    fflush(stdout);
+    in->result->line_open = !g_str_has_suffix(text.s, "\n");
+    if (in->printed != NULL) {
+      g_string_append(in->printed, text.s);
+    }
   }
   return TRUE;
 }
@@ -1156,6 +1243,9 @@ static gboolean exec_statement(Interp *in, gchar **joules, gsize n,
   }
   if (g_str_equal(head, "sleep_ms")) {
     return exec_sleep(in, joules, n);
+  }
+  if (g_str_equal(head, "print")) {
+    return exec_print(in, joules, n);
   }
   if (g_str_equal(head, "gfx_clear")) {
     return exec_gfx_clear(in, joules, n);
@@ -1961,6 +2051,7 @@ gboolean corela_run(const gchar *path, const gchar *source, gsize length,
   g_autoptr(GHashTable) mono =
       g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
   g_autoptr(GArray) top_vals = g_array_new(FALSE, FALSE, sizeof(TopVal));
+  g_array_set_clear_func(top_vals, top_val_clear);
   g_autoptr(GArray) top_val_lines = g_array_new(FALSE, FALSE, sizeof(gsize));
   g_autoptr(GHashTable) keys =
       g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
@@ -1991,9 +2082,11 @@ gboolean corela_run(const gchar *path, const gchar *source, gsize length,
   }
   if (!ini_step(&in) || !read_sources(&in, source, lines) || !lega_step(&in) ||
       !scan_akas(&in) || !scan_program(&in, &main_di, &main_line) ||
-      !eval_top_vals(&in) || !check_akas_used(&in) || !check_fns_visible(&in) ||
+      !eval_top_vals(&in) || !eval_expected_output(&in) ||
+      !check_akas_used(&in) || !check_fns_visible(&in) ||
       !check_gfx(&in, main_line) || !check_aka_literals(&in) ||
       !check_program(&in, main_di, main_line) || !check_top_vals_read(&in)) {
+    g_free(in.expected_output.text);
     sources_free(&in);
     return expect_end(&in, FALSE);
   }
@@ -2005,6 +2098,13 @@ gboolean corela_run(const gchar *path, const gchar *source, gsize length,
   gboolean ok = walk_body(&in, main_di, &end);
   free_heap(&in, 0);
   body_close(&in);
+  if (in.printed != NULL && (ok || in.assert_stopped || in.window_closed)) {
+    check_expected_output(&in);
+  }
+  if (in.printed != NULL) {
+    g_string_free(in.printed, TRUE);
+  }
+  g_free(in.expected_output.text);
   sources_free(&in);
   return expect_end(&in, ok || in.assert_stopped || in.window_closed);
 }

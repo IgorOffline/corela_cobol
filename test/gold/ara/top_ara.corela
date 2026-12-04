@@ -1,0 +1,44 @@
+// top_ara.corela
+
+// A set_val ara can stand at the top level, as a val can: its elements are
+// given after with, and it never changes, so it is no global. A fn and main
+// read it, a for ... in goes through it, and a fn gets it after with_val
+
+set_val letters_ara to str_ara with "A"_str "B"_str "C"_str "D"_str "E"_str
+set_val primes_ara to i32_ara with 2_i32 3_i32 5_i32 7_i32
+// A val of the top level can read an element of an ara above it
+val third to 2_primes_ara
+
+// The name of a chunk, as C1
+fn chunk_name_fn column_u32 rank_i32 ret name_str
+di
+  val number to math_add rank_i32 1_i32
+  if some column_u32_letters_ara to letter
+  di
+    val name to letter str_add number
+    return name
+  do
+  return "?"_str
+do
+
+fn sum_fn with_val values_i32_ara ret sum_i32
+di
+  var sum to 0_i32
+  for value in values_i32_ara
+  di
+    if some value to set
+    di
+      sum to math_add sum set
+    do
+  do
+  return sum
+do
+
+main
+di
+  assert chunk_name_fn of 2_u32 0_i32 expect "C1"_str
+  assert chunk_name_fn of 4_u32 3_i32 expect "E4"_str
+  assert ara_len letters_ara expect 5_u32
+  assert sum_fn of primes_ara expect 17_i32
+  assert third expect 5_optional_i32
+do

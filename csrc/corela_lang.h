@@ -8,6 +8,8 @@ typedef struct {
   guint asserts_passed;
   gboolean gfx_main;
   gboolean exit_failure;
+  // print left a line open, so the counts of the asserts start a new one
+  gboolean line_open;
 } CorelaResult;
 
 #define CORELA_VERSION "0.1.0"

@@ -1,0 +1,11 @@
+// top_set_val_scalar.corela
+
+expect_fail "a set_val of the top level is an ara"_str
+
+// One value of the top level is a val, and a set_val there is an ara
+set_val speed to 25_i32
+
+main
+di
+  assert speed expect 25_i32
+do

@@ -1,0 +1,10 @@
+// str_add_number_first.corela
+
+expect_fail "str_add starts with a str, then joins strs, numbers and bools to it"_str
+
+// A number joins as text only after a str
+main
+di
+  val text to 15_i32 str_add "Lorem"_str
+  assert text expect "15Lorem"_str
+do

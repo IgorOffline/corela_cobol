@@ -40,7 +40,9 @@ lega if
 lega of
 lega return
 lega to
+lega set_val
 lega val
+lega with
 
 // conditions
 lega gt
@@ -52,3 +54,6 @@ lega as
 lega math_add
 lega math_multiply
 lega math_divide
+
+// aras
+lega i32_ara

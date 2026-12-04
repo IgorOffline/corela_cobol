@@ -15,7 +15,7 @@ main
 di
   assert speed_fn of false_bool expect 2d5_f32
   assert speed_fn of true_bool expect 5d0_f32
-  val greeting to str_add "hello "_str mono_player_name
+  val greeting to "hello "_str str_add mono_player_name
   assert greeting expect "hello MonoCorela"_str
   var lives to mono_player_lives
   lives to math_subtract lives 1_i32

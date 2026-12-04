@@ -1,0 +1,14 @@
+// expected_output_number.corela
+
+expect_fail "a line of expected_output starts with a str, then joins strs, numbers and bools to it"_str
+
+// A line of expected_output joins as print does, so it starts with a str
+main
+di
+  print "3"_str
+do
+
+expected_output
+di
+  3_u32
+do

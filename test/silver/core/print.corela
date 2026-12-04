@@ -1,0 +1,30 @@
+// print.corela
+
+// print writes its values to stdout, joined as "Lorem " + 15 of Java: a str
+// first, then str_add and a str, a number or a bool, as many times as it
+// takes, and it ends no line of its own: str_new_line ends one
+// The counts of the asserts start a line of their own after a print that
+// left one open
+// The expected_output ends the program, and there is at most one: it is an
+// assert that what the program prints is the text of its lines, which join
+// as print joins its values, so its last line can be left open, as the
+// print of it was
+
+main
+di
+  val slot to 3_u32
+  print "loaded B2 into slot "_str str_add slot str_add ", "_str str_add 247_i32 str_add " cubes"_str str_add str_new_line
+  print "half a line, "_str
+  print "and the rest of it"_str str_add str_new_line
+  print "ready: "_str str_add true_bool str_add str_new_line
+  print "a line left open"_str
+  assert slot expect 3_u32
+do
+
+expected_output
+di
+  "loaded B2 into slot "_str str_add 3_u32 str_add ", 247 cubes"_str str_add str_new_line
+  "half a line, and the rest of it"_str str_add str_new_line
+  "ready: true"_str str_add str_new_line
+  "a line left open"_str
+do
