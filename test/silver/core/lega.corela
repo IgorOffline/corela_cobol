@@ -23,7 +23,11 @@ lega une_
 lega exit_failure
 lega exit_success
 lega false_bool
+lega str_backslash
+lega str_double_quote
 lega str_new_line
+lega str_single_quote
+lega str_tab
 lega true_bool
 
 // sections

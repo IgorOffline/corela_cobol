@@ -879,7 +879,37 @@ static gboolean check_hex(Interp *in, const gchar *text, CorelaType type,
   return TRUE;
 }
 
-static gboolean parse_str(Interp *in, const gchar *joule, CorelaValue *out) {
+// A str of mono.ini is one literal, so what a str of a program joins
+// with str_add, as str_tab, is not in it
+static const gchar INI_STR[] =
+    "a str of mono.ini is one literal, with no str_add";
+
+// A str shows all it holds: a tab is str_tab, and no
+// other control character, C0, DEL or C1, is in it, as none of them can be seen
+static gboolean check_visible_text(Interp *in, const gchar *text,
+                                   gboolean ini) {
+  for (const gchar *p = text; *p != '\0'; p = g_utf8_next_char(p)) {
+    gunichar c = g_utf8_get_char(p);
+    if (c == '\t' && ini) {
+      return fail(in, "%s, so it holds no tab, which can't be seen", INI_STR);
+    }
+    if (c == '\t') {
+      return fail(in,
+                  "a tab in a str is written str_tab, as in '\"a\"_str "
+                  "str_add str_tab', so the str shows all it holds");
+    }
+    if (c < 0x20 || (c >= 0x7F && c <= 0x9F)) {
+      return fail(in,
+                  "a str holds no control characters, and this one has "
+                  "U+%04" G_GINT32_MODIFIER "X, which can't be seen",
+                  c);
+    }
+  }
+  return TRUE;
+}
+
+static gboolean parse_str(Interp *in, const gchar *joule, gboolean ini,
+                          CorelaValue *out) {
   const gchar *close = strchr(joule + 1, '"');
   if (close == NULL) {
     return fail(in, "unterminated string %s", joule);
@@ -894,6 +924,18 @@ static gboolean parse_str(Interp *in, const gchar *joule, CorelaValue *out) {
          !g_str_equal(suffix, types[text_types[k]].suffix)) {
     k++;
   }
+  if (strchr(close + 1, '"') != NULL && ini) {
+    return fail(in,
+                "%s, so it ends at its second double quote, with none in "
+                "it",
+                INI_STR);
+  }
+  if (strchr(close + 1, '"') != NULL) {
+    return fail(in,
+                "a str ends at its second double quote, so one in it is "
+                "written str_double_quote, as in '\"say \"_str str_add "
+                "str_double_quote'");
+  }
   if (k == G_N_ELEMENTS(text_types) || (!optional && close[1] != '_')) {
     return fail(in,
                 "a string needs the suffix _str, as in \"text\"_str, or "
@@ -902,11 +944,21 @@ static gboolean parse_str(Interp *in, const gchar *joule, CorelaValue *out) {
   }
   CorelaType type = text_types[k];
   g_autofree gchar *text = g_strndup(joule + 1, (gsize)(close - joule - 1));
+  if (strchr(text, '\\') != NULL && ini) {
+    return fail(in, "%s, and has no escapes, so it holds no backslash",
+                INI_STR);
+  }
   if (strchr(text, '\\') != NULL) {
-    return fail(in, "escape sequences are not supported in strings");
+    return fail(in,
+                "a str has no escapes, so a backslash is written "
+                "str_backslash, a new line str_new_line and a tab str_tab, "
+                "as in '\"C:\"_str str_add str_backslash'");
   }
   if (!g_utf8_validate(text, -1, NULL)) {
     return fail(in, "a string must be valid UTF-8");
+  }
+  if (!check_visible_text(in, text, ini)) {
+    return FALSE;
   }
   if (type != CORELA_TYPE_STR && !check_hex(in, text, type, close + 1)) {
     return FALSE;
@@ -941,7 +993,7 @@ gboolean parse_ini_value(Interp *in, const gchar *key, const gchar *value,
   const gchar *close = joule[0] == '"' ? strchr(joule + 1, '"') : NULL;
   if (joule[0] == '"' &&
       (close == NULL || !g_str_has_prefix(close + 1, OPTIONAL_MARK))) {
-    return parse_str(in, joule, out);
+    return parse_str(in, joule, TRUE, out);
   }
   if (is_literal(joule) && joule[0] != '"' && strchr(joule, '_') != NULL &&
       !is_optional_joule(joule)) {
@@ -1060,20 +1112,34 @@ static gboolean parse_shift(Interp *in, const gchar *joule, CorelaValue *out) {
   return TRUE;
 }
 
+// What a literal can't hold, or would hold unseen, as math_pi is a number:
+// each is a str of that one character, which str_add joins, as in
+// '"say "_str str_add str_double_quote'
+static const struct {
+  const gchar *name;
+  const gchar *text;
+} str_constants[] = {
+    {"str_new_line", "\n"},    {"str_tab", "\t"},
+    {"str_single_quote", "'"}, {"str_double_quote", "\""},
+    {"str_backslash", "\\"},
+};
+
 gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
   if (g_str_equal(joule, "true_bool") || g_str_equal(joule, "false_bool")) {
     *out = (CorelaValue){.type = CORELA_TYPE_BOOL,
                          .b = g_str_equal(joule, "true_bool")};
     return TRUE;
   }
-  // A new line, as math_pi is a number: a str that is only that
-  if (g_str_equal(joule, NEW_LINE)) {
-    *out = (CorelaValue){.type = CORELA_TYPE_STR,
-                         .s = g_string_chunk_insert_const(in->strings, "\n")};
-    return TRUE;
+  for (gsize i = 0; i < G_N_ELEMENTS(str_constants); i++) {
+    if (g_str_equal(joule, str_constants[i].name)) {
+      *out = (CorelaValue){
+          .type = CORELA_TYPE_STR,
+          .s = g_string_chunk_insert_const(in->strings, str_constants[i].text)};
+      return TRUE;
+    }
   }
   if (joule[0] == '"') {
-    return parse_str(in, joule, out);
+    return parse_str(in, joule, FALSE, out);
   }
   if (g_str_has_prefix(joule, MONO_PREFIX)) {
     return mono_value(in, joule, out);

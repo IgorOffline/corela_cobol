@@ -418,10 +418,8 @@ static gboolean exec_str_add(Interp *in, gchar **joules, gsize n) {
   }
   CorelaValue acc = *value_of(var);
   if (acc.type != CORELA_TYPE_STR) {
-    return fail(in,
-                "'str_add' joins to a str, but '%s' (line %" G_GSIZE_FORMAT
-                ") is %s",
-                var->name, local_line(in, var->line), type_name(acc.type));
+    return fail(in, "'str_add' joins to a str, but '%s' is %s", var->name,
+                type_name(acc.type));
   }
   if (!join_rest(in, joules, n, "str_add", STR_ADD_LINE_EXAMPLE, &acc)) {
     return FALSE;

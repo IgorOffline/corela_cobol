@@ -1,0 +1,10 @@
+// str_double_quote_inside.corela
+
+expect_fail "a str ends at its second double quote, so one in it is written str_double_quote"_str
+
+// A str ends at its second double quote
+main
+di
+  val line to "say "hi""_str
+  assert line expect "say"_str
+do
