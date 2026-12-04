@@ -1,0 +1,16 @@
+// top_val_then_alone.corela
+
+expect_fail "'then' goes on from a val of the top level, on the lines right after it"_str
+
+// A line of then goes on with the val right above it, and a fn is no val
+fn half_fn width_f64 ret half_f64
+di
+  val half to math_multiply width_f64 0d5_f64
+  return half
+do
+  then math_multiply 2d0_f64
+
+main
+di
+  assert half_fn of 4d0_f64 expect 2d0_f64
+do

@@ -1,0 +1,27 @@
+// mouse.corela
+
+// gfx_mouse_lock hides the mouse and keeps it in the window, and
+// gfx_mouse_unlock lets it go; the window does either as it shows the
+// frame, so gfx_mouse_locked tells of it from a frame or two later, and
+// gfx_mouse_move_x and gfx_mouse_move_y how far the locked mouse moved
+// since the frame before, in pixels right and down, times the sensitivity
+// of [mouse] in regina.ini
+gfx_main
+di
+  gfx_mouse_lock
+  for une_frame from 0_u32 to 3_u32
+  di
+    gfx_next_frame
+    // However the mouse moved, it moved 0 pixels or more
+    val moved to math_hypot gfx_mouse_move_x gfx_mouse_move_y
+    if moved lt 0d0_f32
+    di
+      return exit_failure
+    do
+  do
+  gfx_mouse_unlock
+  gfx_next_frame
+  gfx_next_frame
+  assert gfx_mouse_locked expect false_bool
+  return exit_success
+do

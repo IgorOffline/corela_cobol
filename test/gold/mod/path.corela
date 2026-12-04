@@ -1,0 +1,8 @@
+// path.corela
+
+// Read by mod_unread.corela with mod, without reading park.corela itself
+
+pub fn path_fn ret path_i32
+di
+  return chunk_columns
+do

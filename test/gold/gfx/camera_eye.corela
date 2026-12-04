@@ -1,0 +1,15 @@
+// camera_eye.corela
+
+expect_fail "gfx_camera_3d takes its eye and target as f32 units, as in 8d0_f32, but 'eye_z' is an i32"_str
+
+// An eye and its target are in f32 units, so they can be between two
+gfx_main
+di
+  val origin to 0d0_f32
+  val eye_y to 2d0_f32
+  val eye_z to 8_i32
+  gfx_camera_3d origin eye_y eye_z origin origin origin
+  di
+    pass
+  do
+do

@@ -15,14 +15,15 @@ const MAX_DEPTH: usize = 4;
 struct Case {
     path: PathBuf,
     name: String,
+    gfx_main: bool,
     expect_window: bool,
 }
 
 const REPORT_START: &str = "Corela COBOL - ";
-// corela has a window on Linux, and none on Windows for now; it shows on
-// an X11 display
-fn has_window() -> bool {
-    cfg!(target_os = "linux") && std::env::var_os("DISPLAY").is_some()
+// corela has a window on Linux, unless built with --no-gfx, and none on
+// Windows for now; it shows on an X11 display
+fn has_window(no_gfx: bool) -> bool {
+    !no_gfx && cfg!(target_os = "linux") && std::env::var_os("DISPLAY").is_some()
 }
 const BINARY: &str = if cfg!(windows) {
     "corela.exe"
@@ -124,11 +125,12 @@ fn load_case(root: &Path, path: PathBuf) -> Result<Case, String> {
         .to_string();
     let source = fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))?;
     // A program with an expect_fail ends at its failure, before any window
-    let expect_window = first_joules(&source).any(|a| a == "gfx_main")
-        && !first_joules(&source).any(|a| a == "expect_fail");
+    let gfx_main = first_joules(&source).any(|a| a == "gfx_main");
+    let expect_window = gfx_main && !first_joules(&source).any(|a| a == "expect_fail");
     Ok(Case {
         path,
         name,
+        gfx_main,
         expect_window,
     })
 }
@@ -203,10 +205,14 @@ fn find_cases(root: &Path, suite: &str) -> Result<Vec<PathBuf>, String> {
     Ok(paths)
 }
 
-fn build(root: &Path) -> Result<(), String> {
+fn build(root: &Path, no_gfx: bool) -> Result<(), String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
+    let mut args = vec!["run", "-q", "--manifest-path", "rbuild/Cargo.toml"];
+    if no_gfx {
+        args.extend(["--", "--no-gfx"]);
+    }
     let out = Command::new(cargo)
-        .args(["run", "-q", "--manifest-path", "rbuild/Cargo.toml"])
+        .args(args)
         .current_dir(root)
         .output()
         .map_err(|e| format!("could not run rbuild: {e}"))?;
@@ -257,6 +263,16 @@ fn run_corela(root: &Path, case: &Case) -> Result<Run, String> {
 }
 
 fn main() {
+    let mut no_gfx = false;
+    for argument in std::env::args().skip(1) {
+        match argument.as_str() {
+            "--no-gfx" => no_gfx = true,
+            _ => {
+                eprintln!("usage: cargo rtest [--no-gfx], not '{argument}'");
+                std::process::exit(1);
+            }
+        }
+    }
     let root = repo_root();
     let mut suites = Vec::new();
     for suite in SUITES {
@@ -269,7 +285,7 @@ fn main() {
         }
     }
 
-    let built = match build(&root) {
+    let built = match build(&root, no_gfx) {
         Ok(()) => true,
         Err(e) => {
             eprintln!("FAIL (build): {e}");
@@ -291,7 +307,8 @@ fn main() {
                         continue;
                     }
                 };
-                if case.expect_window && !has_window() {
+                // An expect_fail can fail as gfx_main runs, with its window
+                if case.gfx_main && !has_window(no_gfx) {
                     eprintln!("SKIP {}: corela has no window here", case.name);
                     expected -= 1;
                     continue;

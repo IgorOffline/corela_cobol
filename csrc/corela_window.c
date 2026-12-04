@@ -18,20 +18,32 @@
 #include "sokol_log.h"
 #include "util/sokol_gl.h"
 
+#define FONTSTASH_IMPLEMENTATION
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+#include "fontstash.h"
+#pragma GCC diagnostic pop
+#include "util/sokol_fontstash.h"
+
 /* The program runs in a thread of its own, and the window here in the main
  * thread, as X11 wants. gfx_next_frame hands over the frame the program drew,
  * which each frame of the window shows until the next is handed over, and
  * waits until it was shown; it gets back the keys of that frame */
 static GMutex lock;
 static GCond changed;
-static gboolean opened, program_done, window_closed;
+static gboolean opened, reported, program_done, window_closed;
 static gint closed_flag; /* window_closed, read without the lock */
 static CorelaWindow window;
 static gchar *title;
 
 static uint32_t background = CORELA_BACKGROUND;
-static GArray *handed;    /* the last frame handed over, under the lock */
-static GArray *shown;     /* its copy, which a frame draws outside the lock */
+static GArray *handed; /* the draws of the last frame handed over, under
+                          the lock */
+static GArray *shown;  /* its copy, which a frame draws outside the lock */
+static GString *handed_text, *shown_text; /* the text of those draws */
 static guint64 handed_id; /* frames handed over, and of them shown */
 static guint64 shown_id;
 static gint64 last_frame_us;
@@ -41,26 +53,54 @@ static guint8 held[CORELA_KEYS];
 static guint8 pressed[CORELA_KEYS];
 static guint8 released[CORELA_KEYS];
 
+/* The mouse: what the program asked last, whether it is locked, and how
+ * far it moved locked since the last frame handed over, under the lock */
+static CorelaMouse mouse_request;
+static gboolean mouse_locked;
+static float mouse_x, mouse_y;
+
+/* The fonts of [font], as fontstash numbers them */
+static FONScontext *fons;
+static int font_ids[CORELA_FONTS_MAX];
+
 static int64_t frame_ns;
 static struct timespec next_deadline;
-static sgl_pipeline blend;
+/* 2D draws over all before it; 3D hides what is behind, and shows the faces
+ * of a cube that face the eye */
+static sgl_pipeline flat, depth;
+
+/* How near and far gfx_camera_3d sees, in units */
+#define CAMERA_NEAR 0.1f
+#define CAMERA_FAR 1000.0f
 
 static void host_open(const CorelaWindow *w) {
   g_mutex_lock(&lock);
   window = *w;
+  for (guint f = 0; f < window.fonts; f++) {
+    g_bytes_ref(window.font_data[f]);
+  }
   title = g_strdup(w->title);
   opened = TRUE;
   g_cond_broadcast(&changed);
+  /* The report comes before what gfx_main prints */
+  while (!reported && !window_closed) {
+    g_cond_wait(&changed, &lock);
+  }
   g_mutex_unlock(&lock);
 }
 
 static gboolean host_next_frame(const CorelaScene *scene, CorelaInput *input) {
   g_mutex_lock(&lock);
   background = scene->background;
-  g_array_set_size(handed, scene->triangles->len);
-  if (scene->triangles->len > 0) {
-    memcpy(handed->data, scene->triangles->data,
-           scene->triangles->len * sizeof(CorelaTriangle));
+  g_array_set_size(handed, scene->draws->len);
+  if (scene->draws->len > 0) {
+    memcpy(handed->data, scene->draws->data,
+           scene->draws->len * sizeof(CorelaDraw));
+  }
+  g_string_truncate(handed_text, 0);
+  g_string_append_len(handed_text, scene->text->str, (gssize)scene->text->len);
+  if (scene->mouse != CORELA_MOUSE_KEEP) {
+    mouse_request = scene->mouse;
   }
   guint64 id = ++handed_id;
   while (!window_closed && shown_id < id) {
@@ -72,6 +112,11 @@ static gboolean host_next_frame(const CorelaScene *scene, CorelaInput *input) {
   memcpy(input->released, released, sizeof released);
   memset(pressed, 0, sizeof pressed);
   memset(released, 0, sizeof released);
+  input->mouse_locked = mouse_locked;
+  input->mouse_x = mouse_x;
+  input->mouse_y = mouse_y;
+  mouse_x = 0.0f;
+  mouse_y = 0.0f;
   g_mutex_unlock(&lock);
 
   /* The first frame came a frame after none, as at fps_max */
@@ -162,24 +207,95 @@ static void lock_window_size(void) {
   XFlush(dpy);
 }
 
+static const char *gl_text(GLenum name) {
+  const GLubyte *text = glGetString(name);
+  return text != NULL ? (const char *)text : "unknown";
+}
+
+/* What the window runs on, from the OpenGL context sokol_app made */
+static void report(void) {
+  Display *dpy = (Display *)sapp_x11_get_display();
+  corela_report_print(&(CorelaReport){
+      .display = DisplayString(dpy),
+      .version = gl_text(GL_VERSION),
+      .glsl = gl_text(GL_SHADING_LANGUAGE_VERSION),
+      .vendor = gl_text(GL_VENDOR),
+      .renderer = gl_text(GL_RENDERER),
+  });
+  g_mutex_lock(&lock);
+  reported = TRUE;
+  g_cond_broadcast(&changed);
+  g_mutex_unlock(&lock);
+}
+
+/* The atlas of the glyphs grows as more sizes are drawn, and starts over
+ * when it can't */
+static void atlas_full(void *user, int error, int value) {
+  (void)user;
+  (void)value;
+  if (error != FONS_ATLAS_FULL) {
+    return;
+  }
+  int width, height;
+  fonsGetAtlasSize(fons, &width, &height);
+  if (width < 4096) {
+    fonsExpandAtlas(fons, width * 2, height * 2);
+  } else {
+    fonsResetAtlas(fons, width, height);
+  }
+}
+
+static void init_fonts(void) {
+  fons = sfons_create(&(sfons_desc_t){.width = 512, .height = 512});
+  fonsSetErrorCallback(fons, atlas_full, NULL);
+  for (guint f = 0; f < window.fonts; f++) {
+    gsize size;
+    const void *data = g_bytes_get_data(window.font_data[f], &size);
+    g_autofree gchar *name = g_strdup_printf("%u", f);
+    /* The window keeps the bytes, so fontstash doesn't free them */
+    font_ids[f] =
+        fonsAddFontMem(fons, name, (unsigned char *)data, (int)size, 0);
+    if (font_ids[f] == FONS_INVALID) {
+      g_printerr(
+          "corela: font %u of [font] can't be read, so its text is "
+          "not drawn\n",
+          f + 1);
+    }
+  }
+}
+
 static void init(void) {
   sg_setup(&(sg_desc){
       .environment = sglue_environment(),
       .logger.func = slog_func,
   });
+  /* A cube is 6 faces of 2 triangles, and a glyph of text 2 triangles */
   sgl_setup(&(sgl_desc_t){
-      .max_vertices = 3 * CORELA_TRIANGLES_MAX,
+      .max_vertices = 3 * CORELA_TRIANGLES_MAX + 36 * CORELA_CUBES_MAX +
+                      6 * CORELA_TEXT_MAX,
       .logger.func = slog_func,
   });
-  /* A hex8_str has alpha, so a triangle blends over what is under it */
-  blend = sgl_make_pipeline(&(sg_pipeline_desc){
-      .colors[0].blend =
-          {
-              .enabled = true,
-              .src_factor_rgb = SG_BLENDFACTOR_SRC_ALPHA,
-              .dst_factor_rgb = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
-          },
+  /* A hex8_str has alpha, so what is drawn blends over what is under it */
+  sg_blend_state alpha = {
+      .enabled = true,
+      .src_factor_rgb = SG_BLENDFACTOR_SRC_ALPHA,
+      .dst_factor_rgb = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+  };
+  flat = sgl_make_pipeline(&(sg_pipeline_desc){
+      .colors[0].blend = alpha,
   });
+  depth = sgl_make_pipeline(&(sg_pipeline_desc){
+      .colors[0].blend = alpha,
+      .depth =
+          {
+              .compare = SG_COMPAREFUNC_LESS_EQUAL,
+              .write_enabled = true,
+          },
+      .cull_mode = SG_CULLMODE_BACK,
+      .face_winding = SG_FACEWINDING_CCW,
+  });
+  init_fonts();
+  report();
   lock_window_size();
   frame_ns = 1000000000LL / window.fps_max;
   clock_gettime(CLOCK_MONOTONIC, &next_deadline);
@@ -198,17 +314,151 @@ static void event(const sapp_event *e) {
   } else if (e->type == SAPP_EVENTTYPE_KEY_UP && key) {
     released[code] |= held[code];
     held[code] = 0;
+  } else if (e->type == SAPP_EVENTTYPE_MOUSE_MOVE && sapp_mouse_locked()) {
+    mouse_x += e->mouse_dx;
+    mouse_y += e->mouse_dy;
   } else if (e->type == SAPP_EVENTTYPE_UNFOCUSED) {
     for (int k = 0; k < CORELA_KEYS; k++) {
       released[k] |= held[k];
       held[k] = 0;
     }
+    /* sokol_app would lock it again as the focus comes back, and the
+     * program locks it again when it wants */
+    sapp_lock_mouse(false);
+    mouse_locked = FALSE;
   }
   g_mutex_unlock(&lock);
 }
 
 static float channel(uint32_t rgba, int shift) {
   return (float)((rgba >> shift) & 0xFF) / 255.0f;
+}
+
+/* The faces of a cube, each 4 of its corners counterclockwise as seen from
+ * outside, with -1 and 1 for the low and high side of x, y and z; each face
+ * is shaded by which way it faces, so the edges show where faces meet */
+static const struct {
+  int8_t corner[4][3];
+  float shade;
+} faces[6] = {
+    {{{-1, 1, 1}, {1, 1, 1}, {1, 1, -1}, {-1, 1, -1}}, 1.00f},     /* top */
+    {{{-1, 1, 1}, {-1, -1, 1}, {1, -1, 1}, {1, 1, 1}}, 0.86f},     /* +z */
+    {{{1, -1, 1}, {1, -1, -1}, {1, 1, -1}, {1, 1, 1}}, 0.76f},     /* +x */
+    {{{-1, -1, -1}, {-1, -1, 1}, {-1, 1, 1}, {-1, 1, -1}}, 0.66f}, /* -x */
+    {{{1, -1, -1}, {-1, -1, -1}, {-1, 1, -1}, {1, 1, -1}}, 0.58f}, /* -z */
+    {{{-1, -1, -1}, {1, -1, -1}, {1, -1, 1}, {-1, -1, 1}}, 0.48f}, /* bottom */
+};
+
+static void color(uint32_t rgba, float shade) {
+  sgl_c4b((uint8_t)((float)(rgba >> 24 & 0xFF) * shade),
+          (uint8_t)((float)(rgba >> 16 & 0xFF) * shade),
+          (uint8_t)((float)(rgba >> 8 & 0xFF) * shade), (uint8_t)rgba);
+}
+
+static void draw_cube(const CorelaDraw *d) {
+  for (int f = 0; f < 6; f++) {
+    color(d->rgba, faces[f].shade);
+    float v[4][3];
+    for (int c = 0; c < 4; c++) {
+      for (int axis = 0; axis < 3; axis++) {
+        v[c][axis] =
+            d->v[axis] + 0.5f * d->v[3 + axis] * faces[f].corner[c][axis];
+      }
+    }
+    static const int order[6] = {0, 1, 2, 0, 2, 3};
+    for (int k = 0; k < 6; k++) {
+      sgl_v3f(v[order[k]][0], v[order[k]][1], v[order[k]][2]);
+    }
+  }
+}
+
+/* 2D is in pixels from the top left, over all before it */
+static void begin_2d(void) {
+  sgl_load_pipeline(flat);
+  sgl_matrix_mode_projection();
+  sgl_load_identity();
+  sgl_ortho(0.0f, (float)window.width, (float)window.height, 0.0f, -1.0f, 1.0f);
+  sgl_matrix_mode_modelview();
+  sgl_load_identity();
+}
+
+static void draw_text(const CorelaDraw *d) {
+  int id = font_ids[d->font];
+  if (id == FONS_INVALID) {
+    return;
+  }
+  static const int aligns[] = {FONS_ALIGN_LEFT, FONS_ALIGN_CENTER,
+                               FONS_ALIGN_RIGHT};
+  const char *text = shown_text->str + d->text;
+  fonsClearState(fons);
+  fonsSetFont(fons, id);
+  fonsSetSize(fons, d->v[2]);
+  fonsSetColor(fons,
+               sfons_rgba((uint8_t)(d->rgba >> 24), (uint8_t)(d->rgba >> 16),
+                          (uint8_t)(d->rgba >> 8), (uint8_t)d->rgba));
+  fonsSetAlign(fons, aligns[d->align] | FONS_ALIGN_BASELINE);
+  fonsDrawText(fons, d->v[0], d->v[1], text, text + d->text_len);
+}
+
+/* 3D is seen from the eye of the camera, which looks at its target, y up */
+static void begin_3d(const CorelaDraw *camera) {
+  sgl_load_pipeline(depth);
+  sgl_matrix_mode_projection();
+  sgl_load_identity();
+  sgl_perspective(sgl_rad((float)window.fov),
+                  (float)window.width / (float)window.height, CAMERA_NEAR,
+                  CAMERA_FAR);
+  sgl_matrix_mode_modelview();
+  sgl_load_identity();
+  const float *v = camera->v;
+  sgl_lookat(v[0], v[1], v[2], v[3], v[4], v[5], 0.0f, 1.0f, 0.0f);
+}
+
+static void draw_scene(void) {
+  sgl_defaults();
+  /* The draws in order: a camera begins 3D, and a triangle or text after
+   * it 2D; triangles and cubes go in runs, between which text is drawn */
+  gboolean is_2d = FALSE, run = FALSE;
+  for (guint i = 0; i < shown->len; i++) {
+    const CorelaDraw *d = &g_array_index(shown, CorelaDraw, i);
+    if (d->kind != CORELA_DRAW_CUBE && run &&
+        !(d->kind == CORELA_DRAW_TRIANGLE && is_2d)) {
+      sgl_end();
+      run = FALSE;
+    }
+    if ((d->kind == CORELA_DRAW_TRIANGLE || d->kind == CORELA_DRAW_TEXT) &&
+        !is_2d) {
+      begin_2d();
+      is_2d = TRUE;
+    }
+    switch (d->kind) {
+      case CORELA_DRAW_TRIANGLE:
+        if (!run) {
+          sgl_begin_triangles();
+          run = TRUE;
+        }
+        color(d->rgba, 1.0f);
+        sgl_v2f(d->v[0], d->v[1]);
+        sgl_v2f(d->v[2], d->v[3]);
+        sgl_v2f(d->v[4], d->v[5]);
+        break;
+      case CORELA_DRAW_TEXT:
+        draw_text(d);
+        break;
+      case CORELA_DRAW_CAMERA:
+        begin_3d(d);
+        is_2d = FALSE;
+        sgl_begin_triangles();
+        run = TRUE;
+        break;
+      case CORELA_DRAW_CUBE:
+        draw_cube(d);
+        break;
+    }
+  }
+  if (run) {
+    sgl_end();
+  }
 }
 
 static void frame(void) {
@@ -219,25 +469,22 @@ static void frame(void) {
   uint32_t clear = background;
   g_array_set_size(shown, handed->len);
   if (handed->len > 0) {
-    memcpy(shown->data, handed->data, handed->len * sizeof(CorelaTriangle));
+    memcpy(shown->data, handed->data, handed->len * sizeof(CorelaDraw));
   }
+  g_string_truncate(shown_text, 0);
+  g_string_append_len(shown_text, handed_text->str, (gssize)handed_text->len);
   guint64 id = handed_id;
+  CorelaMouse request = mouse_request;
+  mouse_request = CORELA_MOUSE_KEEP;
   g_mutex_unlock(&lock);
 
-  sgl_defaults();
-  sgl_load_pipeline(blend);
-  sgl_matrix_mode_projection();
-  sgl_ortho(0.0f, (float)window.width, (float)window.height, 0.0f, -1.0f, 1.0f);
-  sgl_begin_triangles();
-  for (guint i = 0; i < shown->len; i++) {
-    const CorelaTriangle *t = &g_array_index(shown, CorelaTriangle, i);
-    sgl_c4b((uint8_t)(t->rgba >> 24), (uint8_t)(t->rgba >> 16),
-            (uint8_t)(t->rgba >> 8), (uint8_t)t->rgba);
-    sgl_v2f(t->xy[0], t->xy[1]);
-    sgl_v2f(t->xy[2], t->xy[3]);
-    sgl_v2f(t->xy[4], t->xy[5]);
+  /* sokol_app locks or unlocks the mouse as it next looks at the window's
+   * events, so the program sees it from the frame after */
+  if (request != CORELA_MOUSE_KEEP) {
+    sapp_lock_mouse(request == CORELA_MOUSE_LOCK);
   }
-  sgl_end();
+  draw_scene();
+  sfons_flush(fons);
 
   sg_begin_pass(&(sg_pass){
       .action =
@@ -247,6 +494,11 @@ static void frame(void) {
                       .load_action = SG_LOADACTION_CLEAR,
                       .clear_value = {channel(clear, 24), channel(clear, 16),
                                       channel(clear, 8), channel(clear, 0)},
+                  },
+              .depth =
+                  {
+                      .load_action = SG_LOADACTION_CLEAR,
+                      .clear_value = 1.0f,
                   },
           },
       .swapchain = sglue_swapchain(),
@@ -258,6 +510,7 @@ static void frame(void) {
   /* The frame handed over is shown, so gfx_next_frame can go on */
   g_mutex_lock(&lock);
   shown_id = id;
+  mouse_locked = sapp_mouse_locked();
   g_cond_broadcast(&changed);
   g_mutex_unlock(&lock);
 
@@ -276,6 +529,7 @@ static void frame(void) {
 
 static void cleanup(void) {
   close_window();
+  sfons_destroy(fons);
   sgl_shutdown();
   sg_shutdown();
 }
@@ -308,16 +562,16 @@ static void show_window(void) {
       .height = (int)window.height,
       .high_dpi = false,
       .window_title = title,
-      .gl = {.major_version = CORELA_GL_MAJOR,
-             .minor_version = CORELA_GL_MINOR},
       .logger.func = slog_func,
   });
 }
 
 gboolean corela_window_main(const gchar *path, const gchar *source,
                             gsize length, CorelaResult *result) {
-  handed = g_array_new(FALSE, FALSE, sizeof(CorelaTriangle));
-  shown = g_array_new(FALSE, FALSE, sizeof(CorelaTriangle));
+  handed = g_array_new(FALSE, FALSE, sizeof(CorelaDraw));
+  shown = g_array_new(FALSE, FALSE, sizeof(CorelaDraw));
+  handed_text = g_string_new(NULL);
+  shown_text = g_string_new(NULL);
   Program program = {path, source, length, result, FALSE};
   GThread *thread = g_thread_new("corela", run_program, &program);
 
@@ -329,13 +583,17 @@ gboolean corela_window_main(const gchar *path, const gchar *source,
   gboolean open = opened;
   g_mutex_unlock(&lock);
   if (open) {
-    corela_report_print();
     show_window();
   }
   close_window();
   g_thread_join(thread);
   g_array_unref(shown);
   g_array_unref(handed);
+  g_string_free(shown_text, TRUE);
+  g_string_free(handed_text, TRUE);
+  for (guint f = 0; f < window.fonts; f++) {
+    g_bytes_unref(window.font_data[f]);
+  }
   g_free(title);
   return program.ok;
 }

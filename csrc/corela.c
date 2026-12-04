@@ -19,7 +19,7 @@ int main(int argc, char **argv) {
 
   CorelaResult result;
   // With a window, the program runs beside it; without one, as on Windows for
-  // now, corela_run refuses gfx_main
+  // now or when built with --no-gfx, corela_run refuses gfx_main
 #ifdef CORELA_GFX
   gboolean ok = corela_window_main(path, contents, length, &result);
 #else

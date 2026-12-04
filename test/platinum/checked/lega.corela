@@ -64,4 +64,5 @@ lega math_add
 
 // arrays
 lega bool_ara
+lega filled
 lega max_len

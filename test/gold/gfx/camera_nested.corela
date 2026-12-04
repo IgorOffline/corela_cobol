@@ -1,0 +1,19 @@
+// camera_nested.corela
+
+expect_fail "gfx_camera_3d sees from one eye at a time, so its block holds no other gfx_camera_3d"_str
+
+// One camera sees a block of cubes, then another the next block
+gfx_main
+di
+  val origin to 0d0_f32
+  val high to 2d0_f32
+  val far to 8d0_f32
+  val side to 1d0_f32
+  gfx_camera_3d origin high far origin origin origin
+  di
+    gfx_camera_3d far high origin origin origin origin
+    di
+      gfx_draw_cube origin origin origin side side side mono_color_grass
+    do
+  do
+do

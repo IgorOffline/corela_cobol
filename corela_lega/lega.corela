@@ -72,7 +72,16 @@ lega di
 lega do
 
 // items
+lega aka_bool
+lega aka_f32
+lega aka_f64
+lega aka_hex_str
+lega aka_hex8_str
 lega aka_i32
+lega aka_i64
+lega aka_str
+lega aka_u32
+lega aka_u64
 lega except
 lega fn
 lega ret
@@ -133,6 +142,7 @@ lega some
 
 // operations
 lega as
+lega some_or
 lega shift_or
 
 // math
@@ -169,17 +179,32 @@ lega str_trim_left
 lega str_trim_right
 
 // gfx, in the window of gfx_main
+lega gfx_align_center
+lega gfx_align_left
+lega gfx_align_right
+lega gfx_camera_3d
 lega gfx_clear
+lega gfx_draw_cube
+lega gfx_draw_rectangle
+lega gfx_draw_text
 lega gfx_draw_triangle
 lega gfx_height
 lega gfx_key_held
 lega gfx_key_pressed
 lega gfx_key_released
+lega gfx_mouse_lock
+lega gfx_mouse_locked
+lega gfx_mouse_move_x
+lega gfx_mouse_move_y
+lega gfx_mouse_unlock
 lega gfx_next_frame
 lega gfx_width
 
 // prefix of the keys of regina.ini
 lega key_
+
+// prefix of the fonts of regina.ini
+lega font_
 
 // arrays
 lega _bool_ara
@@ -192,18 +217,39 @@ lega _u64_ara
 lega _str_ara
 lega _hex_str_ara
 lega _hex8_str_ara
+lega _optional_bool_ara
+lega _optional_f32_ara
+lega _optional_f64_ara
+lega _optional_i32_ara
+lega _optional_i64_ara
+lega _optional_u32_ara
+lega _optional_u64_ara
+lega _optional_str_ara
+lega _optional_hex_str_ara
+lega _optional_hex8_str_ara
 lega ara_len
 lega bool_ara
 lega f32_ara
 lega f64_ara
 lega i32_ara
 lega i64_ara
+lega filled
 lega max_len
 lega u32_ara
 lega u64_ara
 lega str_ara
 lega hex_str_ara
 lega hex8_str_ara
+lega optional_bool_ara
+lega optional_f32_ara
+lega optional_f64_ara
+lega optional_i32_ara
+lega optional_i64_ara
+lega optional_u32_ara
+lega optional_u64_ara
+lega optional_str_ara
+lega optional_hex_str_ara
+lega optional_hex8_str_ara
 
 // reserved, so not lega yet
 // lega aka

@@ -1,0 +1,11 @@
+// cube_outside_camera.corela
+
+expect_fail "gfx_draw_cube draws in 3D, so it is in the block of gfx_camera_3d, between its di and do"_str
+
+// A cube is seen from the eye of a camera, so it is drawn in its block
+gfx_main
+di
+  val origin to 0d0_f32
+  val side to 1d0_f32
+  gfx_draw_cube origin origin origin side side side mono_color_grass
+do

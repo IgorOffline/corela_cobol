@@ -1,0 +1,62 @@
+// optional_ara.corela
+
+// An optional_TYPE_ara may have elements that are not there: each element is
+// an optional that starts as none, is set on the lines after the
+// declaration, and is emptied again with none
+
+// Counts the elements that are true, so not the false or none_bool ones
+fn count_fn with_val flags_optional_bool_ara ret count_i32
+di
+  var count to 0_i32
+  for flag in flags_optional_bool_ara
+  di
+    if some flag to raised
+    di
+      if raised
+      di
+        count to math_add count 1_i32
+      do
+    do
+  do
+  return count
+do
+
+main
+di
+  set_var flags_ara to optional_bool_ara max_len 4_u32
+  assert ara_len flags_ara expect 4_u32
+  assert 0_flags_ara expect none_bool
+  0_flags_ara to true_bool
+  2_flags_ara to false_bool
+  assert 0_flags_ara expect true_optional_bool
+  assert 2_flags_ara expect false_bool
+  assert 3_flags_ara expect none_bool
+  1_flags_ara to true_bool
+  assert count_fn of flags_ara expect 2_i32
+  // none_bool empties an element again
+  0_flags_ara to none_bool
+  assert count_fn of flags_ara expect 1_i32
+  // An ara of a fn's optional results keeps the none ones
+  set_var picks_ara to optional_i32_ara max_len 3_u32
+  1_picks_ara to 7_i32
+  if some 1_picks_ara to pick
+  di
+    assert pick expect 7_i32
+  do
+  assert 2_picks_ara expect none_i32
+  // An element is opened with some_or as well, with a value for none
+  val first to 0_picks_ara some_or -1_i32
+  assert first expect -1_i32
+  // Each pass declares the ara anew, with its elements none again
+  var passes to 0_i32
+  for une_round from 0_i32 to 3_i32
+  di
+    set_var seen_ara to optional_bool_ara max_len 1_u32
+    if not some 0_seen_ara
+    di
+      passes to math_add passes 1_i32
+    do
+    0_seen_ara to true_bool
+  do
+  assert passes expect 3_i32
+do

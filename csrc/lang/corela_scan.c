@@ -58,16 +58,7 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
     CorelaType found;
     guint t = type_suffix(name, &found) ? (guint)found : G_N_ELEMENTS(types);
     const gchar *mark = g_strrstr(name, OPTIONAL_MARK);
-    if (mark != NULL && g_str_has_suffix(name, ARA_SUFFIX)) {
-      g_autofree gchar *plain = g_strdup(name);
-      memmove(plain + (mark - name), mark + strlen(OPTIONAL_MARK) - 1,
-              strlen(mark + strlen(OPTIONAL_MARK) - 1) + 1);
-      return fail(in,
-                  "%s '%s': the elements of an ara are optionals already, so "
-                  "it is written %s",
-                  what, name, plain);
-    }
-    if (mark != NULL) {
+    if (mark != NULL && !g_str_has_suffix(name, ARA_SUFFIX)) {
       t = G_N_ELEMENTS(types);
       for (gsize o = 0; o < G_N_ELEMENTS(optionals); o++) {
         if (g_str_equal(mark + strlen(OPTIONAL_MARK),
@@ -87,9 +78,13 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
           g_strndup(name, strlen(name) - strlen(ARA_SUFFIX));
       CorelaType elem;
       if (type_suffix(stem, &elem)) {
-        if (!optional_of(elem, NULL)) {
-          return fail(in, "%s '%s': an ara is of %s for now", what, name,
-                      OPTIONAL_TYPES);
+        // A TYPE_ara holds TYPE, always there,
+        // and an optional_TYPE_ara optional_TYPE
+        if (!optional_of(elem, NULL) && types[elem].kind != KIND_OPTIONAL) {
+          return fail(in,
+                      "%s '%s': an ara is of %s, or of an optional of one, "
+                      "for now",
+                      what, name, OPTIONAL_TYPES);
         }
         ara = TRUE;
         t = elem;
@@ -114,13 +109,22 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
       tail = NULL;
     } else if (tail != NULL) {
       g_autofree gchar *aka_name = aka_tail_name(tail);
+      const gchar *suffix = types[aka_tail_type(tail)].suffix;
       aka = find_aka(in, aka_name);
       if (aka == NULL) {
-        return fail(in, "%s '%s' ends in _%s%s, but there is no aka_i32 %s",
-                    what, name, aka_name, AKA_SUFFIX, aka_name);
+        return fail(in, "%s '%s' ends in _%s%s%s, but there is no aka_%s %s",
+                    what, name, aka_name, AKA_MARK, suffix, suffix, aka_name);
       }
       if (!check_visible(in, aka->name, aka->scope, aka->pub)) {
         return FALSE;
+      }
+      if (aka->type != aka_tail_type(tail)) {
+        return fail(in,
+                    "%s '%s': %s is an aka_%s, so it is written as "
+                    "'%.*s_%s%s%s'",
+                    what, name, aka->name, types[aka->type].suffix,
+                    (int)(tail - name), name, aka->name, AKA_MARK,
+                    types[aka->type].suffix);
       }
       base_end = tail;
     } else if (underscore != NULL && underscore != name &&
@@ -132,9 +136,10 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
           base[strlen(base) - strlen("_aka")] = '\0';
         }
         return fail(in,
-                    "%s '%s' ends in %s, an aka_i32, so it is written as "
-                    "'%s_%s%s'",
-                    what, name, aka->name, base, aka->name, AKA_SUFFIX);
+                    "%s '%s' ends in %s, an aka_%s, so it is written as "
+                    "'%s_%s%s%s'",
+                    what, name, aka->name, types[aka->type].suffix, base,
+                    aka->name, AKA_MARK, types[aka->type].suffix);
       }
     }
     if ((underscore == NULL || underscore == name ||
@@ -147,20 +152,22 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
           what, name);
     }
     if (aka != NULL && !params) {
+      const gchar *suffix = types[aka->type].suffix;
       return fail(in,
-                  "ret value '%s' ends in %s, an aka_i32, which is only the "
-                  "type of a parameter; return an i32, as in '%.*s_i32'",
-                  name, aka->name, (int)(base_end - name), name);
+                  "ret value '%s' ends in %s, an aka_%s, which is only the "
+                  "type of a parameter; return %s, as in '%.*s_%s'",
+                  name, aka->name, suffix, type_name(aka->type),
+                  (int)(base_end - name), name, suffix);
     }
     if (aka != NULL && by != NULL) {
       return fail(in,
-                  "parameter '%s' is %s, an aka_i32, which is passed as a "
+                  "parameter '%s' is %s, an aka_%s, which is passed as a "
                   "copy, so it comes before with_val and with",
-                  name, aka->name);
+                  name, aka->name, types[aka->type].suffix);
     }
     if (aka != NULL) {
       aka->used = TRUE;
-      t = CORELA_TYPE_I32;
+      t = aka->type;
     }
     if (!check_identifier(in, name, what)) {
       return FALSE;
@@ -189,25 +196,52 @@ void aka_free(gpointer p) {
   g_free(aka);
 }
 
-static gboolean aka_value(Interp *in, const gchar *joule, gint32 *out) {
-  CorelaValue value;
-  if (!is_literal(joule) || joule[0] == '"') {
-    return fail(in,
-                "the values of an aka_i32 are i32 literals, so '%s' can't be "
-                "one",
-                joule);
+// An example of a value of each type of an aka
+static const gchar *aka_example(CorelaType type) {
+  switch (type) {
+    case CORELA_TYPE_I32:
+      return "180_i32";
+    case CORELA_TYPE_I64:
+      return "180_i64";
+    case CORELA_TYPE_U32:
+      return "180_u32";
+    case CORELA_TYPE_U64:
+      return "180_u64";
+    case CORELA_TYPE_F32:
+      return "0d5_f32";
+    case CORELA_TYPE_F64:
+      return "0d5_f64";
+    case CORELA_TYPE_BOOL:
+      return "true_bool";
+    case CORELA_TYPE_HEX:
+      return "\"FF8800\"_hex_str";
+    case CORELA_TYPE_HEX8:
+      return "\"FF880080\"_hex8_str";
+    default:
+      return "\"none\"_str";
   }
-  if (!parse_literal(in, joule, &value)) {
-    return FALSE;
+}
+
+// A value of an aka: a literal of its type, or true_bool, false_bool
+// or a str constant, as str_empty
+static gboolean aka_value(Interp *in, const Aka *aka, const gchar *joule,
+                          CorelaValue *out) {
+  gboolean constant = g_str_equal(joule, "true_bool") ||
+                      g_str_equal(joule, "false_bool") ||
+                      (g_str_has_prefix(joule, "str_") && is_keyword(joule));
+  if (is_literal(joule) || constant) {
+    if (!eval_atom(in, joule, out)) {
+      return FALSE;
+    }
+    if (out->type == aka->type) {
+      return TRUE;
+    }
   }
-  if (value.type != CORELA_TYPE_I32) {
-    return fail(in,
-                "the values of an aka_i32 are i32 literals, so '%s' can't be "
-                "one",
-                joule);
-  }
-  *out = (gint32)value.i;
-  return TRUE;
+  return fail(in,
+              "the values of an aka_%s are %s literals, as in %s, so '%s' "
+              "can't be one",
+              types[aka->type].suffix, types[aka->type].suffix,
+              aka_example(aka->type), joule);
 }
 
 static gboolean aka_name_check(Interp *in, const gchar *name) {
@@ -222,57 +256,74 @@ static gboolean aka_name_check(Interp *in, const gchar *name) {
   }
   if (*word == '\0' || strchr(word, '_') != NULL || g_str_equal(word, "fn")) {
     return fail(in,
-                "the name of an aka_i32 is one word, or one word after %s, as "
+                "the name of an aka is one word, or one word after %s, as "
                 "parameters end with it, like view_fov_aka_i32 of fov, so it "
                 "can't be '%s'",
                 UNE_PREFIX, name);
   }
   if (is_keyword(name)) {
-    return fail(in, "'%s' is a keyword and can't be the name of an aka_i32",
-                name);
+    return fail(in, "'%s' is a keyword and can't be the name of an aka", name);
   }
-  if (!check_identifier(in, name, "aka_i32")) {
+  if (!check_identifier(in, name, "aka")) {
     return FALSE;
   }
   const Aka *other = find_aka(in, name);
   if (other != NULL) {
     g_autofree gchar *where = line_name(in, other->line);
-    return fail(in, "aka_i32 '%s' already exists at %s", name, where);
+    return fail(in, "aka_%s '%s' already exists at %s",
+                types[other->type].suffix, name, where);
   }
   return TRUE;
 }
 
+// An except of a range is inside it, so the range starts and ends at
+// values of the aka; a whole number steps by 1 to its next, and a real
+// number has no next, so its except is only not at from
 static gboolean aka_check_edges(Interp *in, const Aka *aka) {
   if (!aka->ranged || aka->except->len == 0) {
     return TRUE;
   }
-  gint64 first = aka->from;
-  while (first < aka->to && !aka_has(aka, first)) {
-    first++;
+  if (is_real(aka->type)) {
+    if (!aka_has(aka, &aka->from)) {
+      g_autofree gchar *from = value_to_string(&aka->from);
+      return fail(in,
+                  "except is for values inside the range, and %s is where it "
+                  "starts, so from is a value after it",
+                  from);
+    }
+    return TRUE;
   }
-  gint64 end = aka->to;
-  while (end > first && !aka_has(aka, end - 1)) {
-    end--;
+  CorelaValue first = aka->from;
+  while (compare_numbers(&first, &aka->to) < 0 && !aka_has(aka, &first)) {
+    int_set(aka->type, int_get(&first) + 1, &first);
   }
-  if (first == aka->to) {
+  if (compare_numbers(&first, &aka->to) == 0) {
     return fail(in, "%s has no values, as except has them all", aka->name);
   }
-  if (first != aka->from || end != aka->to) {
+  CorelaValue end = aka->to, last;
+  while (int_set(aka->type, int_get(&end) - 1, &last) &&
+         compare_numbers(&last, &first) >= 0 && !aka_has(aka, &last)) {
+    end = last;
+  }
+  if (compare_numbers(&first, &aka->from) != 0 ||
+      compare_numbers(&end, &aka->to) != 0) {
+    g_autofree gchar *from = value_to_string(&first);
+    g_autofree gchar *to = value_to_string(&end);
     return fail(in,
                 "except is for values inside the range, and this one is at "
-                "its edge, so write from %" G_GINT64_FORMAT
-                "_i32 to %" G_GINT64_FORMAT "_i32",
-                first, end);
+                "its edge, so write from %s to %s",
+                from, to);
   }
   return TRUE;
 }
 
 static gboolean pub_check(Interp *in, gchar **joules, gsize n) {
   if (n == 1 ||
-      (!g_str_equal(joules[1], "fn") && !g_str_equal(joules[1], "aka_i32") &&
+      (!g_str_equal(joules[1], "fn") &&
+       !aka_type(joules[1], &(CorelaType){0}) &&
        !g_str_equal(joules[1], "val") && !g_str_equal(joules[1], "set_val"))) {
     return fail(in,
-                "pub goes before fn, aka_i32, val or set_val, as in 'pub fn "
+                "pub goes before fn, an aka, val or set_val, as in 'pub fn "
                 "area_fn side_i32 ret area_i32'");
   }
   if (scope_at(in, in->line) == 0) {
@@ -281,13 +332,19 @@ static gboolean pub_check(Interp *in, gchar **joules, gsize n) {
   return TRUE;
 }
 
+// aka_TYPE NAME, then for a number its range, from FIRST to END, and for
+// any type the values of that range or type it doesn't have, after except;
+// with neither, it is the type by another name
 static gboolean parse_aka(Interp *in, gchar **joules, gsize n, gboolean pub) {
-  static const gchar usage[] =
-      "expected 'aka_i32 NAME from FIRST to END [except VALUE ...]' or "
-      "'aka_i32 NAME except VALUE ...', as in 'aka_i32 fov from 1_i32 to "
-      "180_i32'";
-  if (n < 3) {
-    return fail(in, "%s", usage);
+  CorelaType type = CORELA_TYPE_I32;
+  aka_type(joules[0], &type);
+  const gchar *suffix = types[type].suffix;
+  if (n < 2) {
+    return fail(in,
+                "expected 'aka_%s NAME', then 'from FIRST to END' for a "
+                "number, and 'except VALUE ...', as in 'aka_i32 fov from "
+                "1_i32 to 180_i32'",
+                suffix);
   }
   if (!aka_name_check(in, joules[1])) {
     return FALSE;
@@ -295,55 +352,84 @@ static gboolean parse_aka(Interp *in, gchar **joules, gsize n, gboolean pub) {
   Aka *aka = g_new0(Aka, 1);
   g_strlcpy(aka->name, joules[1], sizeof aka->name);
   aka->line = in->line;
+  aka->type = type;
   aka->scope = scope_at(in, in->line);
   aka->pub = pub;
-  aka->except = g_array_new(FALSE, FALSE, sizeof(gint32));
+  aka->except = g_array_new(FALSE, FALSE, sizeof(CorelaValue));
   g_ptr_array_add(in->akas, aka);
   gsize k = 2;
-  if (g_str_equal(joules[k], "from")) {
-    if (n < 6 || !g_str_equal(joules[4], "to")) {
-      return fail(in, "%s", usage);
+  if (k < n && g_str_equal(joules[k], "from")) {
+    if (!is_number(type)) {
+      return fail(in,
+                  "an aka_%s has no range, as only a number has one; except "
+                  "names the values it doesn't have, as in 'aka_%s %s except "
+                  "%s'",
+                  suffix, suffix, aka->name, aka_example(type));
     }
-    if (!aka_value(in, joules[3], &aka->from) ||
-        !aka_value(in, joules[5], &aka->to)) {
+    if (n < 6 || !g_str_equal(joules[4], "to")) {
+      return fail(in,
+                  "expected 'aka_%s NAME from FIRST to END', as in 'aka_i32 "
+                  "fov from 1_i32 to 180_i32'",
+                  suffix);
+    }
+    if (!aka_value(in, aka, joules[3], &aka->from) ||
+        !aka_value(in, aka, joules[5], &aka->to)) {
       return FALSE;
     }
-    if (aka->from >= aka->to) {
+    if (compare_numbers(&aka->from, &aka->to) >= 0) {
+      g_autofree gchar *from = value_to_string(&aka->from);
+      g_autofree gchar *to = value_to_string(&aka->to);
       return fail(in,
-                  "from %d_i32 to %d_i32 has no values, as from is inclusive "
-                  "and to is exclusive",
-                  aka->from, aka->to);
+                  "from %s to %s has no values, as from is inclusive and to "
+                  "is exclusive",
+                  from, to);
     }
     aka->ranged = TRUE;
     k = 6;
   }
   if (k == n) {
-    return aka->ranged || fail(in, "%s", usage);
+    return TRUE;
   }
   if (!g_str_equal(joules[k], "except") || k + 1 == n) {
-    return fail(in, "%s", usage);
+    return fail(in,
+                "expected 'except VALUE ...' after the name or range of an "
+                "aka, as in 'aka_i32 dice from 1_i32 to 7_i32 except 3_i32', "
+                "not '%s'",
+                joules[k]);
   }
   for (gsize j = k + 1; j < n; j++) {
-    gint32 value;
-    if (!aka_value(in, joules[j], &value)) {
+    CorelaValue value;
+    if (!aka_value(in, aka, joules[j], &value)) {
       return FALSE;
     }
-    if (aka->ranged && (value < aka->from || value >= aka->to)) {
-      return fail(in,
-                  "%d_i32 is not in from %d_i32 to %d_i32, so it needs no "
-                  "except",
-                  value, aka->from, aka->to);
+    g_autofree gchar *text = value_to_string(&value);
+    if (aka->ranged && !aka_has(aka, &value) &&
+        (compare_numbers(&value, &aka->from) < 0 ||
+         compare_numbers(&value, &aka->to) >= 0)) {
+      g_autofree gchar *from = value_to_string(&aka->from);
+      g_autofree gchar *to = value_to_string(&aka->to);
+      return fail(in, "%s is not in from %s to %s, so it needs no except", text,
+                  from, to);
     }
-    if (aka->except->len > 0) {
-      gint32 before = g_array_index(aka->except, gint32, aka->except->len - 1);
-      if (value <= before) {
+    for (guint e = 0; e < aka->except->len; e++) {
+      const CorelaValue *before = &g_array_index(aka->except, CorelaValue, e);
+      // Numbers increase, so the reader finds one as in a sorted list
+      if (is_number(type) ? compare_numbers(&value, before) <= 0
+                          : values_same(&value, before)) {
+        g_autofree gchar *other = value_to_string(before);
         return fail(in,
-                    "the values of except are once each and increase, so "
-                    "%d_i32 can't follow %d_i32",
-                    value, before);
+                    is_number(type)
+                        ? "the values of except are once each and increase, "
+                          "so %s can't follow %s"
+                        : "the values of except are once each, so %s can't "
+                          "follow %s",
+                    text, other);
       }
     }
     g_array_append_val(aka->except, value);
+  }
+  if (type == CORELA_TYPE_BOOL && aka->except->len == 2) {
+    return fail(in, "%s has no values, as except has them all", aka->name);
   }
   return aka_check_edges(in, aka);
 }
@@ -351,7 +437,7 @@ static gboolean parse_aka(Interp *in, gchar **joules, gsize n, gboolean pub) {
 gboolean scan_akas(Interp *in) {
   for (gsize i = 0; in->lines[i] != NULL; i++) {
     in->line = i + 1;
-    if (!g_str_has_prefix(in->lines[i], "aka_i32") &&
+    if (!g_str_has_prefix(in->lines[i], AKA_PREFIX) &&
         !g_str_has_prefix(in->lines[i], "pub")) {
       continue;
     }
@@ -370,7 +456,8 @@ gboolean scan_akas(Interp *in) {
       joules++;
       n--;
     }
-    if (g_str_equal(joules[0], "aka_i32") && !parse_aka(in, joules, n, pub)) {
+    if (aka_type(joules[0], &(CorelaType){0}) &&
+        !parse_aka(in, joules, n, pub)) {
       return FALSE;
     }
   }
@@ -403,15 +490,14 @@ gboolean check_aka_literals(Interp *in) {
            j++, p++) {
         const Slot *slot = &g_array_index(fn->params, Slot, p);
         CorelaValue value;
-        if (slot->aka == NULL || !is_literal(joules[j]) ||
-            joules[j][0] == '"') {
+        if (slot->aka == NULL || !is_literal(joules[j])) {
           continue;
         }
-        if (!parse_literal(in, joules[j], &value)) {
+        if (!eval_atom(in, joules[j], &value)) {
           return FALSE;
         }
-        if (value.type == CORELA_TYPE_I32 && !aka_has(slot->aka, value.i)) {
-          return aka_refusal(in, fn->name, slot->aka, value.i);
+        if (value.type == slot->aka->type && !aka_has(slot->aka, &value)) {
+          return aka_refusal(in, fn->name, slot->aka, &value);
         }
       }
     }
@@ -787,6 +873,7 @@ static gboolean scan_expected(Interp *in, gsize n, gsize i, gsize *end) {
 
 gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
   *main_line = 0;
+  gsize chain_from = G_MAXSIZE;
   for (gsize i = 0; in->lines[i] != NULL; i++) {
     in->line = i + 1;
     if (!is_code(in->lines[i])) {
@@ -805,6 +892,20 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
       n--;
     }
     const gchar *head = joules[0];
+    // A val of the top level goes on, on lines of then,
+    // str_add and shift_or, as one in a body does
+    if (is_continuation(head) && !pub && chain_from != G_MAXSIZE &&
+        same_source(in, i, chain_from)) {
+      continue;
+    }
+    if (is_continuation(head)) {
+      return fail(in,
+                  "'%s' goes on from a val of the top level, on the lines "
+                  "right after it, as in 'val half to 3d0_f32' and then "
+                  "'then math_multiply 0d5_f32'",
+                  head);
+    }
+    chain_from = G_MAXSIZE;
     gboolean is_main =
         g_str_equal(head, "main") || g_str_equal(head, "gfx_main");
     if (g_str_equal(head, "expected_output") && !pub) {
@@ -822,13 +923,14 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
                   "before it",
                   head);
     }
-    if (g_str_equal(head, "aka_i32") || is_reader(head)) {
+    if (aka_type(head, &(CorelaType){0}) || is_reader(head)) {
       continue;
     }
     // A val or set_val ara of the top level is worked out once
     // the scan knows the program
     if (g_str_equal(head, "val") || g_str_equal(head, "set_val")) {
       g_array_append_val(in->top_val_lines, i);
+      chain_from = g_str_equal(head, "val") ? i : G_MAXSIZE;
       continue;
     }
     if (g_str_equal(head, "var") || g_str_equal(head, "set_var")) {
@@ -853,11 +955,12 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
                   "read\"_str'");
     }
     if (!is_main && !g_str_equal(head, "fn")) {
-      return fail(in,
-                  "expected 'aka_i32', 'val', 'set_val', 'fn', 'main', "
-                  "'gfx_main', 'pub', 'mod', 'io_raw_import' or "
-                  "'expected_output' at the top level, got '%s'",
-                  head);
+      return fail(
+          in,
+          "expected an aka, as aka_i32, or 'val', 'set_val', 'fn', 'main', "
+          "'gfx_main', 'pub', 'mod', 'io_raw_import' or "
+          "'expected_output' at the top level, got '%s'",
+          head);
     }
     if (is_main && scope_at(in, in->line) != 0) {
       return fail(in, "'%s' is in the program, not in a file read with mod",
@@ -892,8 +995,9 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
 #ifndef CORELA_GFX
       if (in->result->gfx_main) {
         return fail(in,
-                    "gfx_main opens a window, and this corela has none, as on "
-                    "Windows for now");
+                    "gfx_main opens a window, and this corela was built "
+                    "without one, with --no-gfx or on Windows for now; "
+                    "cargo rbuild builds it with one on Linux");
       }
 #endif
     }
@@ -956,7 +1060,8 @@ static gboolean top_val_value(Interp *in, gchar **joules, gsize n) {
                 TOP_ARA_EXAMPLE);
   }
   if (g_str_equal(joules[0], "gfx_next_frame") ||
-      g_str_has_prefix(joules[0], "gfx_key_")) {
+      g_str_has_prefix(joules[0], "gfx_key_") ||
+      g_str_has_prefix(joules[0], "gfx_mouse_")) {
     return fail(in,
                 "'%s' is of a frame of gfx_main, and a val of the top level "
                 "is worked out before it",
@@ -967,7 +1072,29 @@ static gboolean top_val_value(Interp *in, gchar **joules, gsize n) {
 
 // Each val of the top level, in the order of its lines, so
 // a val can read the vals above it
+typedef struct {
+  Interp *in;
+  const guint *rank;
+} TopOrder;
+
+static gint by_scope(gconstpointer a, gconstpointer b, gpointer data) {
+  const TopOrder *order = data;
+  gsize x = *(const gsize *)a;
+  gsize y = *(const gsize *)b;
+  guint rx = order->rank[scope_at(order->in, x + 1)];
+  guint ry = order->rank[scope_at(order->in, y + 1)];
+  if (rx != ry) {
+    return rx < ry ? -1 : 1;
+  }
+  return x < y ? -1 : x > y;
+}
+
+// The vals of a module come before those of every file that reads it,
+// so a val there can use them; in a file, a val uses the vals above it
 gboolean eval_top_vals(Interp *in) {
+  g_autofree guint *rank = scope_order(in);
+  TopOrder order = {in, rank};
+  g_array_sort_with_data(in->top_val_lines, by_scope, &order);
   for (guint v = 0; v < in->top_val_lines->len; v++) {
     gsize i = g_array_index(in->top_val_lines, gsize, v);
     in->line = i + 1;
@@ -1014,7 +1141,7 @@ gboolean eval_top_vals(Interp *in) {
                   name, top_kind(other), local_line(in, other->line));
     }
     if (find_aka(in, name) != NULL) {
-      return fail(in, "'%s' is already an aka_i32", name);
+      return fail(in, "'%s' is already an aka", name);
     }
     // The elements of a set_val ara come after with,
     // which make_top_ara checks is there
@@ -1026,7 +1153,8 @@ gboolean eval_top_vals(Interp *in) {
     CorelaVar *ara = NULL;
     body_open(in, name, NULL, FRAME_MAIN, in->line, TRUE);
     gboolean ok = set_val ? (ara = make_top_ara(in, joules, n)) != NULL
-                          : eval_expr(in, joules + 3, n - 3, &value);
+                          : eval_expr(in, joules + 3, n - 3, &value) &&
+                                exec_top_chain(in, name, i, &value);
     body_close(in);
     if (!ok) {
       return FALSE;

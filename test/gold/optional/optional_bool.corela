@@ -19,15 +19,6 @@ di
   return none_bool
 do
 
-fn or_fn answer_optional_bool fallback_bool ret answer_bool
-di
-  if some answer_optional_bool to answer
-  di
-    return answer
-  do
-  return fallback_bool
-do
-
 main
 di
   val yes to parse_fn of "yes"_str
@@ -36,10 +27,13 @@ di
   assert yes expect true_optional_bool
   assert no expect false_bool
   assert maybe expect none_bool
-  assert or_fn of yes false_bool expect true_bool
-  assert or_fn of maybe false_bool expect false_bool
-  assert or_fn of maybe true_bool expect true_bool
-  assert or_fn of false_bool true_bool expect false_bool
+  // some_or gives the bool inside, or the one after it for none_bool
+  val agreed to yes some_or false_bool
+  assert agreed expect true_bool
+  val guessed to maybe some_or true_bool
+  assert guessed expect true_bool
+  val refused to no some_or true_bool
+  assert refused expect false_bool
   var count to 0_i32
   var seen to none_bool
   if some seen

@@ -1,0 +1,42 @@
+// some_or.corela
+
+// 'OPTIONAL some_or VALUE' is the value inside an optional when it is there,
+// and VALUE, of the type inside it, when it is none, so a missing value has
+// the one meant for it. A value that goes on with then takes it on a line of
+// its own, as a fn's result does
+
+// Half of an even number, and none_i32 for an odd one
+fn half_fn n_i32 ret half_optional_i32
+di
+  val rest to math_mod n_i32 2_i32
+  if rest not_eq 0_i32
+  di
+    return none_i32
+  do
+  val half to math_divide n_i32 2_i32
+  return half
+do
+
+main
+di
+  val set to 7_optional_u32
+  val one to set some_or 0_u32
+  assert one expect 7_u32
+  val missing to none_u32
+  val other to missing some_or 3_u32
+  assert other expect 3_u32
+  val half to half_fn of 8_i32
+    then some_or -1_i32
+  assert half expect 4_i32
+  val odd to half_fn of 7_i32
+    then some_or -1_i32
+    then math_multiply 10_i32
+  assert odd expect -10_i32
+  // The value after some_or can be a variable, and the result is plain,
+  // so math takes it
+  var fallback to 2d5_f64
+  fallback to math_add fallback 0d5_f64
+  val ratio to none_f64 some_or fallback
+  val doubled to math_multiply ratio 2d0_f64
+  assert doubled expect 6d0_f64
+do

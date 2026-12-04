@@ -1,0 +1,22 @@
+// top_val_then.corela
+
+// A val of the top level goes on as one in a body does, on lines of then,
+// str_add and shift_or right after it, so a long value reads a step a line
+
+val tree_columns to 8_i32
+val tree_spacing to 6d0_f64
+val chunk_width to tree_columns as f64
+  then math_multiply tree_spacing
+val tree_inset to tree_spacing
+// A comment can stand between the lines of the val
+  then math_multiply 0d5_f64
+val title to "chunk "_str
+  str_add tree_columns
+  str_add " trees wide"_str
+
+main
+di
+  assert chunk_width expect 48d0_f64
+  assert tree_inset expect 3d0_f64
+  assert title expect "chunk 8 trees wide"_str
+do

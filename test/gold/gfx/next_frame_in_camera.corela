@@ -1,0 +1,17 @@
+// next_frame_in_camera.corela
+
+expect_fail "gfx_next_frame shows the frame once it is drawn, so it is outside the block of gfx_camera_3d, after its do"_str
+
+// A frame is shown whole, so its 3D is drawn before gfx_next_frame
+gfx_main
+di
+  val origin to 0d0_f32
+  val eye_y to 2d0_f32
+  val eye_z to 8d0_f32
+  val side to 1d0_f32
+  gfx_camera_3d origin eye_y eye_z origin origin origin
+  di
+    gfx_draw_cube origin origin origin side side side mono_color_grass
+    gfx_next_frame
+  do
+do

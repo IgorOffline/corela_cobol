@@ -1,9 +1,12 @@
 // triangle_corners.corela
 
-expect_fail "gfx_draw_triangle takes its corners as f32 pixels, as in 256d0_f32, but '8_i32' is an i32"_str
+expect_fail "gfx_draw_triangle takes its corners as f32 pixels, as in 256d0_f32, but 'x2' is an i32"_str
 
 // A corner is in f32 pixels, so it can be between two
 gfx_main
 di
-  gfx_draw_triangle 0d0_f32 0d0_f32 8_i32 0d0_f32 0d0_f32 8d0_f32 "FF8800"_hex_str
+  val origin to 0d0_f32
+  val corner to 8d0_f32
+  val x2 to 8_i32
+  gfx_draw_triangle origin origin x2 origin origin corner mono_color_orange
 do

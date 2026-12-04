@@ -70,7 +70,16 @@ lega di
 lega do
 
 // items
+lega aka_bool
+lega aka_f32
+lega aka_f64
+lega aka_hex_str
+lega aka_hex8_str
 lega aka_i32
+lega aka_i64
+lega aka_str
+lega aka_u32
+lega aka_u64
 lega except
 lega fn
 lega ret
@@ -167,17 +176,32 @@ lega str_trim_left
 lega str_trim_right
 
 // gfx, in the window of gfx_main
+lega gfx_align_center
+lega gfx_align_left
+lega gfx_align_right
+lega gfx_camera_3d
 lega gfx_clear
+lega gfx_draw_cube
+lega gfx_draw_rectangle
+lega gfx_draw_text
 lega gfx_draw_triangle
 lega gfx_height
 lega gfx_key_held
 lega gfx_key_pressed
 lega gfx_key_released
+lega gfx_mouse_lock
+lega gfx_mouse_locked
+lega gfx_mouse_move_x
+lega gfx_mouse_move_y
+lega gfx_mouse_unlock
 lega gfx_next_frame
 lega gfx_width
 
 // prefix of the keys of regina.ini
 lega key_
+
+// prefix of the fonts of regina.ini
+lega font_
 
 // arrays
 lega _bool_ara

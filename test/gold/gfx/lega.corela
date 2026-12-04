@@ -17,13 +17,20 @@ lega _fn
 // prefix of names that can go unread or uncalled, as une_index
 lega une_
 
+// prefix of the values of mono.ini
+lega mono_
+
 // prefix of the keys of regina.ini
 lega key_
+
+// prefix of the fonts of regina.ini
+lega font_
 
 // values
 lega exit_failure
 lega exit_success
 lega false_bool
+lega str_empty
 lega true_bool
 
 // sections
@@ -35,6 +42,9 @@ lega di
 lega do
 
 // items
+lega aka_f32
+lega aka_str
+lega except
 lega fn
 lega ret
 
@@ -49,8 +59,10 @@ lega for
 lega from
 lega if
 lega of
+lega pass
 lega return
 lega sleep_ms
+lega then
 lega to
 lega val
 lega var
@@ -59,15 +71,38 @@ lega while
 // conditions
 lega lt
 
+// operations
+lega as
+
 // math
 lega math_add
+lega math_hypot
 lega math_multiply
+lega math_subtract
 
 // gfx, in the window of gfx_main
+lega gfx_align_center
+lega gfx_align_left
+lega gfx_align_right
+lega gfx_camera_3d
 lega gfx_clear
+lega gfx_draw_cube
+lega gfx_draw_rectangle
+lega gfx_draw_text
 lega gfx_draw_triangle
 lega gfx_key_held
 lega gfx_key_pressed
 lega gfx_key_released
+lega gfx_mouse_lock
+lega gfx_mouse_locked
+lega gfx_mouse_move_x
+lega gfx_mouse_move_y
+lega gfx_mouse_unlock
 lega gfx_next_frame
 lega gfx_width
+
+// str
+lega str_add
+
+// values of str
+lega str_new_line

@@ -1,0 +1,11 @@
+// ara_none_element.corela
+
+expect_fail "'1_counts_ara' is an i32, always there, so it takes an i32, not an optional_i32; an ara whose elements may be none is an optional_i32_ara"_str
+
+// An element of an i32_ara is always there, so none_i32 doesn't go in it
+main
+di
+  set_var counts_ara to i32_ara max_len 2_u32 filled 0_i32
+  1_counts_ara to none_i32
+  assert 1_counts_ara expect 0_i32
+do

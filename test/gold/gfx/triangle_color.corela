@@ -5,5 +5,8 @@ expect_fail "gfx_draw_triangle takes its color as a hex_str or a hex8_str"_str
 // A color is a hex_str, and a str is not one
 gfx_main
 di
-  gfx_draw_triangle 0d0_f32 0d0_f32 8d0_f32 0d0_f32 0d0_f32 8d0_f32 "orange"_str
+  val origin to 0d0_f32
+  val corner to 8d0_f32
+  val color to "orange"_str
+  gfx_draw_triangle origin origin corner origin origin corner color
 do

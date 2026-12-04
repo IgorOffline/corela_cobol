@@ -5,5 +5,7 @@ expect_fail "gfx_draw_triangle is of the window, which a program of gfx_main has
 // Only gfx_main has a window to draw in
 main
 di
-  gfx_draw_triangle 0d0_f32 0d0_f32 8d0_f32 0d0_f32 0d0_f32 8d0_f32 "FF8800"_hex_str
+  val origin to 0d0_f32
+  val corner to 8d0_f32
+  gfx_draw_triangle origin origin corner origin origin corner mono_color_orange
 do

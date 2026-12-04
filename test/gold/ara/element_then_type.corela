@@ -1,0 +1,13 @@
+// element_then_type.corela
+
+expect_fail "'0_counts_ara' is an optional_u32, so it takes a u32, an optional_u32 or none_u32, not an f32"_str
+
+// The element takes the value of the last line of its chain, which
+// has to be of its type
+main
+di
+  set_var counts_ara to optional_u32_ara max_len 2_u32
+  0_counts_ara to 3_u32
+    then as f32
+  assert 0_counts_ara expect 3_u32
+do

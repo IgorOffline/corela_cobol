@@ -1,0 +1,53 @@
+// cube.corela
+
+// gfx_camera_3d sees from its eye to its target, with y up, and its block
+// draws in 3D what that eye sees; the nearer cube hides the farther, and a
+// fn called in the block draws there too; 2D after the block is drawn over
+// it, and sleep_ms keeps the frame on screen for a second
+// draw_cube: its center, then its width, height and depth in f32 units,
+// then its color
+
+// A place on an axis, in units, and a size, more than 0
+aka_f32 place from -1_000d0_f32 to 1_000d0_f32
+aka_f32 units from 0d001_f32 to 1_000d0_f32
+
+fn block_fn x_place_aka_f32 y_place_aka_f32 side_units_aka_f32 color_hex8_str
+di
+  val z to 0d0_f32
+  gfx_draw_cube x_place_aka_f32 y_place_aka_f32 z side_units_aka_f32 side_units_aka_f32 side_units_aka_f32 color_hex8_str
+do
+
+fn crate_fn x_place_aka_f32 color_hex_str
+di
+  val y to 0d5_f32
+  val z to 0d0_f32
+  val side to 1d0_f32
+  gfx_draw_cube x_place_aka_f32 y z side side side color_hex_str
+do
+
+gfx_main
+di
+  gfx_clear mono_color_sky
+  val eye_x to 3d0_f32
+  val eye_y to 3d0_f32
+  val eye_z to 6d0_f32
+  val target_x to 0d0_f32
+  val target_y to 0d5_f32
+  val target_z to 0d0_f32
+  gfx_camera_3d eye_x eye_y eye_z target_x target_y target_z
+  di
+    val ground_y to -0d05_f32
+    val ground_side to 8d0_f32
+    val ground_height to 0d1_f32
+    gfx_draw_cube target_x ground_y target_z ground_side ground_height ground_side mono_color_grass
+    call crate_fn of -1d5_f32 mono_color_stone
+    call crate_fn of 1d5_f32 mono_color_fire
+    call block_fn of 0d0_f32 1d5_f32 0d6_f32 mono_color_leaves
+  do
+  val corner to 8d0_f32
+  val edge to 40d0_f32
+  gfx_draw_triangle corner corner edge corner corner edge mono_color_white
+  gfx_next_frame
+  sleep_ms 1_000_u32
+  return exit_success
+do

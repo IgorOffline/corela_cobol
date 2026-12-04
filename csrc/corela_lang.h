@@ -14,40 +14,96 @@ typedef struct {
 
 #define CORELA_VERSION "0.1.0"
 
-// The triangles a frame of gfx_main holds
+// What a frame of gfx_main holds at most: triangles, cubes, and blocks of
+// gfx_camera_3d, which the cubes are seen from
 #define CORELA_TRIANGLES_MAX 65536
+#define CORELA_CUBES_MAX 8192
+#define CORELA_CAMERAS_MAX 256
+// The bytes of text a frame holds at most, and the fonts of regina.ini
+#define CORELA_TEXT_MAX 16384
+#define CORELA_FONTS_MAX 16
 // The keys of sokol_app, whose codes are below this
 #define CORELA_KEYS 512
 // What a frame starts as, until gfx_clear
 #define CORELA_BACKGROUND 0x1E1E2EFFu
 
-// A color is 0xRRGGBBAA, and a corner is in pixels from the top left
-typedef struct {
-  gfloat xy[6];
-  guint32 rgba;
-} CorelaTriangle;
+typedef enum {
+  // Three corners in 2D: x and y in pixels from the top left of the window
+  CORELA_DRAW_TRIANGLE,
+  // The eye, then the target it looks at, in 3D units with y up; the cubes
+  // after it are seen from there, until the next triangle or camera
+  CORELA_DRAW_CAMERA,
+  // The center, then the width, height and depth, in 3D units
+  CORELA_DRAW_CUBE,
+  // A line of text in 2D: x and the y of its baseline in pixels, then its
+  // size in pixels
+  CORELA_DRAW_TEXT,
+} CorelaDrawKind;
 
-// A frame that gfx_main draws, then shows whole with gfx_next_frame
+// Where the x of a line of text is: at its left, its center or its right
+typedef enum {
+  CORELA_ALIGN_LEFT,
+  CORELA_ALIGN_CENTER,
+  CORELA_ALIGN_RIGHT,
+} CorelaAlign;
+
+// A color is 0xRRGGBBAA; a camera has none. A line of text is the bytes
+// from text in the text of its scene, in the font of that number
+typedef struct {
+  CorelaDrawKind kind;
+  gfloat v[6];
+  guint32 rgba;
+  guint32 text;
+  guint32 text_len;
+  guint8 font;
+  guint8 align;
+} CorelaDraw;
+
+// What gfx_mouse_lock and gfx_mouse_unlock asked of the window last,
+// in a frame
+typedef enum {
+  CORELA_MOUSE_KEEP,
+  CORELA_MOUSE_LOCK,
+  CORELA_MOUSE_UNLOCK,
+} CorelaMouse;
+
+// A frame that gfx_main draws, then shows whole with gfx_next_frame,
+// in the order drawn
 typedef struct {
   guint32 background;
-  GArray *triangles;
+  GArray *draws;
+  GString *text;
+  guint triangles;
+  guint cubes;
+  guint cameras;
+  CorelaMouse mouse;
 } CorelaScene;
 
-// Of the frame that gfx_next_frame begins: which keys are down, and which
-// went down or up since the frame before
+// Of the frame that gfx_next_frame begins: which keys are down,
+// and which went down or up since the frame before
 typedef struct {
   guint8 held[CORELA_KEYS];
   guint8 pressed[CORELA_KEYS];
   guint8 released[CORELA_KEYS];
   gfloat delta_time;
+  // The mouse is locked to the window, and how far it moved since
+  // the frame before, in pixels, right and down
+  gboolean mouse_locked;
+  gfloat mouse_x;
+  gfloat mouse_y;
 } CorelaInput;
 
-// The group gfx of regina.ini, and its name for the title
+// The group gfx of regina.ini, its name for the title, and its fonts
 typedef struct {
   const gchar *title;
   guint32 width;
   guint32 height;
   guint32 fps_max;
+  // How wide gfx_camera_3d sees, top to bottom, in degrees
+  guint32 fov;
+  // The fonts of [font], as their files hold them
+  guint fonts;
+  GBytes *font_data[CORELA_FONTS_MAX];
 } CorelaWindow;
 
 // The window of gfx_main, from the thread that runs the program

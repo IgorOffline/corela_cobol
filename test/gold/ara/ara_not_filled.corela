@@ -1,0 +1,10 @@
+// ara_not_filled.corela
+
+expect_fail "a u32_ara has each element there from the start, so it is filled with one, as in 'set_var counts_ara to u32_ara max_len 4_u32 filled ...'; an ara whose elements may be none is an optional_u32_ara"_str
+
+// Each element of a u32_ara is there, so the ara is filled from the start
+main
+di
+  set_var counts_ara to u32_ara max_len 4_u32
+  assert 0_counts_ara expect 0_u32
+do

@@ -32,6 +32,9 @@ lega io_raw_import
 lega mod
 lega pub
 
+// tests
+lega expect_fail
+
 // statements
 lega assert
 lega expect

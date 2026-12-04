@@ -77,7 +77,9 @@ fn format(source: &str) -> String {
             out.push(String::new());
         }
         pending_blank = false;
-        let indent = depth + usize::from(depth > 0 && nested);
+        // A line that goes on is one in from its line, at the top level too,
+        // where a val goes on with then, str_add and shift_or
+        let indent = depth + usize::from(nested);
         out.push(format!("{}{text}", INDENT.repeat(indent)));
         if block == Some("di") {
             depth += 1;

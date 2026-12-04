@@ -1,17 +1,28 @@
 // ara_with.corela
 
-// An ara can be declared with its elements after with:
-// its max_len is how many there are, and none_i32 is an element not
-// set. A set_val ara never changes, so it is declared this way; a set_var one
-// can be too, and its elements change after
+// An ara can be declared with its elements after with: its max_len is how
+// many there are, and in an optional_i32_ara none_i32 is an element not set.
+// A set_val ara never changes, so it is declared this way; a set_var one can
+// be too, and its elements change after
 // A fn takes its parameters in this order: on the stack, then after with_val
 // those on the heap it only reads, then after with those it changes
 
-// Adds the elements that are set, and leaves the none ones out
+// Adds the elements
 fn sum_fn with_val values_i32_ara ret sum_i32
 di
   var sum to 0_i32
   for value in values_i32_ara
+  di
+    sum to math_add sum value
+  do
+  return sum
+do
+
+// Adds the elements that are set, and leaves the none ones out
+fn sum_set_fn with_val values_optional_i32_ara ret sum_i32
+di
+  var sum to 0_i32
+  for value in values_optional_i32_ara
   di
     if some value to set
     di
@@ -26,10 +37,7 @@ fn scaled_fn factor_i32 with_val from_i32_ara with into_i32_ara
 di
   for i from 0_u32 to ara_len from_i32_ara
   di
-    if some i_from_i32_ara to value
-    di
-      i_into_i32_ara to math_multiply value factor_i32
-    do
+    i_into_i32_ara to math_multiply i_from_i32_ara factor_i32
   do
 do
 
@@ -50,19 +58,19 @@ di
   assert sum_fn of primes_ara expect 17_i32
   assert twice_sum_fn of primes_ara expect 34_i32
   // none_i32 is an element not set yet
-  set_var gaps_ara to i32_ara with 1_i32 none_i32 3_i32
+  set_var gaps_ara to optional_i32_ara with 1_i32 none_i32 3_i32
   assert 1_gaps_ara expect none_i32
-  assert sum_fn of gaps_ara expect 4_i32
+  assert sum_set_fn of gaps_ara expect 4_i32
   1_gaps_ara to 2_i32
-  assert sum_fn of gaps_ara expect 6_i32
+  assert sum_set_fn of gaps_ara expect 6_i32
   // A set_var goes after with_val too, and a set_val only there
-  set_var scaled_ara to i32_ara max_len 4_u32
+  set_var scaled_ara to i32_ara max_len 4_u32 filled 0_i32
   call scaled_fn of 10_i32 primes_ara scaled_ara
   assert 3_scaled_ara expect 70_i32
-  call scaled_fn of 2_i32 gaps_ara gaps_ara
-  assert 2_gaps_ara expect 6_i32
+  call scaled_fn of 2_i32 scaled_ara scaled_ara
+  assert 2_scaled_ara expect 100_i32
   // A str ara is declared the same way
-  set_val words_ara to str_ara with "one"_str none_str "three"_str
+  set_val words_ara to optional_str_ara with "one"_str none_str "three"_str
   assert 2_words_ara expect "three"_str
   assert 1_words_ara expect none_str
 do

@@ -1,0 +1,13 @@
+// mod_unread.corela
+
+expect_fail "'chunk_columns' is pub in park.corela, which this file doesn't read; a file sees it once it reads it"_str
+
+// path.corela uses park.corela, which only this file reads: a module sees
+// the pub items of the files it reads itself
+mod "park.corela"_str
+mod "path.corela"_str
+
+main
+di
+  assert path_fn expect 8_i32
+do

@@ -48,6 +48,9 @@ lega return
 lega set_val
 lega set_var
 lega then
+
+// operations
+lega as
 lega to
 lega val
 lega var

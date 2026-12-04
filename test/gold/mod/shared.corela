@@ -1,0 +1,18 @@
+// shared.corela
+
+// A module is read once, and every file that reads it with mod sees its pub
+// items: park.corela is read here and by chunk.corela, which builds on it
+mod "chunk.corela"_str
+mod "park.corela"_str
+
+// The vals of a module come before those of every file that reads it, so a
+// val here uses those of both, whichever is read first
+val park_cells to math_multiply chunk_cells park_chunks
+
+main
+di
+  assert park_cells expect 1_120_i32
+  assert chunk_cells expect 56_i32
+  assert trees_fn of 2_i32 expect 112_i32
+  assert cells_fn of 3_i32 expect 168_i32
+do

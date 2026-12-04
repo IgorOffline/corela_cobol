@@ -1,0 +1,11 @@
+// aka_str_range.corela
+
+expect_fail "an aka_str has no range, as only a number has one; except names the values it doesn't have"_str
+
+// A str has no order to have a range in
+aka_str label from "a"_str to "z"_str
+
+main
+di
+  pass
+do

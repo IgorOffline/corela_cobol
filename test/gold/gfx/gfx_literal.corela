@@ -1,0 +1,13 @@
+// gfx_literal.corela
+
+expect_fail "gfx_camera_3d takes its values by name, so its line says what each one is, and its eye_x, '3d0_f32', is a literal; name it first, as in 'val eye_x to 3d0_f32'"_str
+
+// A line of six numbers doesn't say which is which, so a gfx statement
+// takes its values by name
+gfx_main
+di
+  gfx_camera_3d 3d0_f32 3d0_f32 6d0_f32 0d0_f32 0d5_f32 0d0_f32
+  di
+    pass
+  do
+do
