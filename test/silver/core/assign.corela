@@ -20,7 +20,7 @@ di
   assert count expect 4_i32
   var flags to shift_0
   flags to flags shift_or shift_3
-  shift_or shift_5
+    shift_or shift_5
   assert flags expect shift_0 shift_or shift_3 shift_or shift_5
   var total to 0_u64
   if count gt 0_i32

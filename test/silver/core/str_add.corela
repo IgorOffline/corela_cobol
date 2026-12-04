@@ -14,8 +14,8 @@ di
   do
   assert built expect "ababab"_str
   val chained to name
-    then str_add " "_str
-    then str_add "COBOL"_str str_add "!"_str
+    str_add " "_str
+    str_add "COBOL"_str str_add "!"_str
   assert chained expect "Corela COBOL!"_str
   val accents to "čćž"_str str_add "đš"_str
   assert accents expect "čćžđš"_str

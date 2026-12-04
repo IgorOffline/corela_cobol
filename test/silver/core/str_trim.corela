@@ -13,7 +13,7 @@ di
   assert str_trim_left ""_str expect ""_str
   val tidy to "  [a]  "_str
     then str_trim_right
-    then str_add "!"_str
+    str_add "!"_str
     then str_trim_left
   assert tidy expect "[a]!"_str
 do

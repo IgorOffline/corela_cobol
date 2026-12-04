@@ -19,8 +19,8 @@ di
   assert far expect "1.0E8 2.5E-4"_str
   // A chain joins numbers too, as it starts with a str
   val chained to "x = "_str
-    then str_add slot
-    then str_add "!"_str
+    str_add slot
+    str_add "!"_str
   assert chained expect "x = 3!"_str
   // A hex_str joins as its digits
   val tint to "#"_str str_add "FF8800"_hex_str

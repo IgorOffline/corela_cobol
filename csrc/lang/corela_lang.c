@@ -408,6 +408,29 @@ static void trace_chain(Interp *in, const gchar *what, CorelaVar *var) {
   }
 }
 
+static const gchar STR_ADD_LINE_EXAMPLE[] = "str_add name str_add \"!\"_str";
+
+// A line of str_add goes on with the str of the line before it
+static gboolean exec_str_add(Interp *in, gchar **joules, gsize n) {
+  CorelaVar *var = chain_var(in, "str_add", joules, n);
+  if (var == NULL) {
+    return FALSE;
+  }
+  CorelaValue acc = *value_of(var);
+  if (acc.type != CORELA_TYPE_STR) {
+    return fail(in,
+                "'str_add' joins to a str, but '%s' (line %" G_GSIZE_FORMAT
+                ") is %s",
+                var->name, local_line(in, var->line), type_name(acc.type));
+  }
+  if (!join_rest(in, joules, n, "str_add", STR_ADD_LINE_EXAMPLE, &acc)) {
+    return FALSE;
+  }
+  *value_of(var) = acc;
+  trace_chain(in, "str_add", var);
+  return TRUE;
+}
+
 static gboolean exec_then(Interp *in, gchar **joules, gsize n) {
   CorelaVar *var = chain_var(in, "then", joules, n);
   if (var == NULL) {
@@ -422,21 +445,12 @@ static gboolean exec_then(Interp *in, gchar **joules, gsize n) {
     trace_chain(in, "then", var);
     return TRUE;
   }
-  // As in 'then str_add " "_str str_add name': the value so far is the str
-  // the values after it join
+  // A str goes on in one way only: on a line of str_add
   if (n >= 2 && g_str_equal(joules[1], "str_add")) {
-    CorelaValue acc = *value_of(var);
-    if (acc.type != CORELA_TYPE_STR) {
-      return fail(in, "'then str_add' joins to a str, but '%s' is %s",
-                  var->name, type_name(acc.type));
-    }
-    if (!join_rest(in, joules + 1, n - 1, "then str_add",
-                   "then str_add \" \"_str str_add name", &acc)) {
-      return FALSE;
-    }
-    *value_of(var) = acc;
-    trace_chain(in, "then", var);
-    return TRUE;
+    return fail(in,
+                "a str goes on with a line of str_add, not 'then str_add', "
+                "as in '%s'",
+                STR_ADD_LINE_EXAMPLE);
   }
   const MathEntry *m = n >= 2 ? find_math(joules[1]) : NULL;
   if (m == NULL) {
@@ -1805,8 +1819,9 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
       return fail(in, "'%s' must be on a line of its own", head);
     }
 
-    gboolean continuation =
-        g_str_equal(head, "then") || g_str_equal(head, "shift_or");
+    gboolean continuation = g_str_equal(head, "then") ||
+                            g_str_equal(head, "shift_or") ||
+                            g_str_equal(head, "str_add");
     if (!continuation && !close_chain(in)) {
       return FALSE;
     }
@@ -1923,6 +1938,8 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
       ok = exec_then(in, joules, n);
     } else if (g_str_equal(head, "shift_or")) {
       ok = exec_shift_or(in, joules, n);
+    } else if (g_str_equal(head, "str_add")) {
+      ok = exec_str_add(in, joules, n);
     } else {
       ok = exec_statement(in, joules, n, in->result);
     }

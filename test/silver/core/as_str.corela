@@ -19,6 +19,6 @@ di
   assert tint expect "FF8800"_str
   val count to 7_i32
     then as str
-    then str_add "!"_str
+    str_add "!"_str
   assert count expect "7!"_str
 do
