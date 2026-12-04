@@ -370,6 +370,7 @@ static const gchar *const keywords[] = {
     "str_single_quote",
     "str_double_quote",
     "str_backslash",
+    "str_empty",
     "di",
     "do",
     "val",

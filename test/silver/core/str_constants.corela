@@ -7,6 +7,10 @@
 main
 di
   assert str_single_quote expect "'"_str
+  // str_empty is the empty str, so a join of a number starts with it
+  assert str_empty expect ""_str
+  val count to str_empty str_add 15_i32
+  assert count expect "15"_str
   val padded to "a"_str
     str_add str_tab
   val trimmed to padded
