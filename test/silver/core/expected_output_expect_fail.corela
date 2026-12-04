@@ -1,0 +1,14 @@
+// expected_output_expect_fail.corela
+
+expect_fail "a program of expect_fail ends at its failure, so it has no expected_output"_str
+
+// A program of expect_fail never gets to the end of its output
+main
+di
+  print "hi"_str
+do
+
+expected_output
+di
+  "hi"_str
+do

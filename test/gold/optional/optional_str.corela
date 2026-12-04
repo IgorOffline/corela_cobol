@@ -9,7 +9,7 @@ fn greet_fn name_optional_str ret greeting_str
 di
   if some name_optional_str to name
   di
-    val greeting to str_add "Hi, "_str name
+    val greeting to "Hi, "_str str_add name
     return greeting
   do
   return "Hi"_str

@@ -1,0 +1,11 @@
+// top_set_var_ara.corela
+
+expect_fail "a set_var at the top level would be global"_str
+
+// An ara of the top level is a set_val, which never changes
+set_var counts_ara to i32_ara max_len 4_u32
+
+main
+di
+  assert ara_len counts_ara expect 4_u32
+do

@@ -64,10 +64,16 @@ static const gchar *scope_path(Interp *in, guint scope) {
   return g_array_index(in->sources, Source, source).path;
 }
 
+// Whether an item of scope is seen at the current line: in its own file,
+// and when pub in the file that reads it with mod
+gboolean is_visible(Interp *in, guint scope, gboolean pub) {
+  guint at = scope_at(in, in->line);
+  return at == scope || (pub && at == parent_of(in, scope));
+}
+
 gboolean check_visible(Interp *in, const gchar *name, guint scope,
                        gboolean pub) {
-  guint at = scope_at(in, in->line);
-  if (at == scope || (pub && at == parent_of(in, scope))) {
+  if (is_visible(in, scope, pub)) {
     return TRUE;
   }
   if (!pub) {

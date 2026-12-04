@@ -178,18 +178,96 @@ static gboolean real_set(CorelaType type, gdouble f, CorelaValue *out) {
   return TRUE;
 }
 
-static gchar *real_to_string(const CorelaValue *v) {
-  gchar buf[G_ASCII_DTOSTR_BUF_SIZE];
+// The fewest digits that read back as the same f32 or f64
+static void shortest_real(const CorelaValue *v,
+                          gchar buf[G_ASCII_DTOSTR_BUF_SIZE]) {
   for (gint precision = 1; precision <= 17; precision++) {
     gchar format[8];
     g_snprintf(format, sizeof format, "%%.%dg", precision);
-    g_ascii_formatd(buf, sizeof buf, format, v->f);
+    g_ascii_formatd(buf, G_ASCII_DTOSTR_BUF_SIZE, format, v->f);
     gdouble back = g_ascii_strtod(buf, NULL);
     if (v->type == CORELA_TYPE_F32 ? (gfloat)back == (gfloat)v->f
                                    : back == v->f) {
+      return;
+    }
+  }
+}
+
+// A real as text: 1.5 and 3.0 from 0.001 up to 10^7, and
+// 1.0E8 or 2.5E-4 past those, with the fewest digits that read back as it
+static gchar *real_text(const CorelaValue *v) {
+  gdouble f = v->f;
+  if (isnan(f)) {
+    return g_strdup("NaN");
+  }
+  if (isinf(f)) {
+    return g_strdup(f < 0 ? "-Infinity" : "Infinity");
+  }
+  const gchar *sign = signbit(f) ? "-" : "";
+  gdouble size = fabs(f);
+  if (size == 0) {
+    return g_strdup_printf("%s0.0", sign);
+  }
+  // The digits and the exponent of d.ddde±x, the fewest that read back
+  gchar buf[G_ASCII_DTOSTR_BUF_SIZE];
+  for (gint precision = 0; precision <= 16; precision++) {
+    gchar format[8];
+    g_snprintf(format, sizeof format, "%%.%de", precision);
+    g_ascii_formatd(buf, sizeof buf, format, size);
+    gdouble back = g_ascii_strtod(buf, NULL);
+    if (v->type == CORELA_TYPE_F32 ? (gfloat)back == (gfloat)size
+                                   : back == size) {
       break;
     }
   }
+  gchar *e = strchr(buf, 'e');
+  gint exponent = (gint)g_ascii_strtoll(e + 1, NULL, 10);
+  *e = '\0';
+  g_autoptr(GString) digits = g_string_new(NULL);
+  for (const gchar *p = buf; *p != '\0'; p++) {
+    if (g_ascii_isdigit(*p)) {
+      g_string_append_c(digits, *p);
+    }
+  }
+  if (size < 1e-3 || size >= 1e7) {
+    return g_strdup_printf("%s%c.%sE%d", sign, digits->str[0],
+                           digits->len > 1 ? digits->str + 1 : "0", exponent);
+  }
+  g_autoptr(GString) text = g_string_new(sign);
+  if (exponent < 0) {
+    g_string_append(text, "0.");
+    for (gint z = exponent + 1; z < 0; z++) {
+      g_string_append_c(text, '0');
+    }
+    g_string_append(text, digits->str);
+    return g_string_free(g_steal_pointer(&text), FALSE);
+  }
+  // The whole part has exponent + 1 digits, with zeros where it has more
+  // than the digits
+  gsize whole = (gsize)exponent + 1;
+  for (gsize i = 0; i < whole; i++) {
+    g_string_append_c(text, i < digits->len ? digits->str[i] : '0');
+  }
+  g_string_append_c(text, '.');
+  g_string_append(text, digits->len > whole ? digits->str + whole : "0");
+  return g_string_free(g_steal_pointer(&text), FALSE);
+}
+
+// A number as text, as Java writes it: 15, -3, 1.5 and 3.0
+static gchar *number_text(const CorelaValue *v) {
+  switch (types[v->type].kind) {
+    case KIND_SIGNED:
+      return g_strdup_printf("%" G_GINT64_FORMAT, v->i);
+    case KIND_UNSIGNED:
+      return g_strdup_printf("%" G_GUINT64_FORMAT, v->u);
+    default:
+      return real_text(v);
+  }
+}
+
+static gchar *real_to_string(const CorelaValue *v) {
+  gchar buf[G_ASCII_DTOSTR_BUF_SIZE];
+  shortest_real(v, buf);
   gchar *dot = strchr(buf, '.');
   if (dot != NULL) {
     *dot = 'd';
@@ -361,7 +439,10 @@ Fn *find_fn(Interp *in, const gchar *name) {
 
 CorelaVar *find_var(Interp *in, const gchar *name) {
   CorelaVar *var = find_stack(in, name);
-  return var != NULL ? var : find_heap(in, name, NULL);
+  if (var == NULL) {
+    var = find_heap(in, name, NULL);
+  }
+  return var != NULL ? var : top_ara(in, name);
 }
 
 TopVal *find_top_val(Interp *in, const gchar *name) {
@@ -372,6 +453,18 @@ TopVal *find_top_val(Interp *in, const gchar *name) {
     }
   }
   return NULL;
+}
+
+const gchar *top_kind(const TopVal *top) {
+  return top->ara != NULL ? "set_val" : "val";
+}
+
+// A set_val ara of the top level that the current line sees
+CorelaVar *top_ara(Interp *in, const gchar *name) {
+  const TopVal *top = find_top_val(in, name);
+  return top != NULL && top->ara != NULL && is_visible(in, top->scope, top->pub)
+             ? top->ara
+             : NULL;
 }
 
 Aka *find_aka(Interp *in, const gchar *name) {
@@ -571,6 +664,12 @@ CorelaVar *ara_ending(Interp *in, const gchar *joule) {
   for (guint i = in->body.heap_mark; i < in->heap->len; i++) {
     best = longer_ara_ending(g_ptr_array_index(in->heap, i), joule, best);
   }
+  for (guint i = 0; i < in->top_vals->len; i++) {
+    const TopVal *top = &g_array_index(in->top_vals, TopVal, i);
+    if (top->ara != NULL && is_visible(in, top->scope, top->pub)) {
+      best = longer_ara_ending(top->ara, joule, best);
+    }
+  }
   return best;
 }
 
@@ -580,6 +679,19 @@ gint element_of(Interp *in, const gchar *joule, CorelaVar **out, guint *index) {
   }
   CorelaVar *named = ara_ending(in, joule);
   if (named == NULL) {
+    // An element of a set_val ara of the top level that
+    // this file doesn't see
+    gsize len = strlen(joule);
+    for (guint i = 0; i < in->top_vals->len; i++) {
+      const TopVal *top = &g_array_index(in->top_vals, TopVal, i);
+      gsize name_len = strlen(top->name);
+      if (top->ara != NULL && len > name_len + 1 &&
+          joule[len - name_len - 1] == '_' &&
+          g_str_has_suffix(joule, top->name) &&
+          !check_visible(in, top->name, top->scope, top->pub)) {
+        return -1;
+      }
+    }
     return 0;
   }
   CorelaVar *ara = owner_of(named);
@@ -954,6 +1066,12 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
                          .b = g_str_equal(joule, "true_bool")};
     return TRUE;
   }
+  // A new line, as math_pi is a number: a str that is only that
+  if (g_str_equal(joule, NEW_LINE)) {
+    *out = (CorelaValue){.type = CORELA_TYPE_STR,
+                         .s = g_string_chunk_insert_const(in->strings, "\n")};
+    return TRUE;
+  }
   if (joule[0] == '"') {
     return parse_str(in, joule, out);
   }
@@ -1011,6 +1129,9 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
       return FALSE;
     }
     top->read = TRUE;
+    if (top->ara != NULL) {
+      return ara_as_value(in, top->ara);
+    }
     *out = top->value;
     return TRUE;
   }
@@ -1297,11 +1418,24 @@ static gboolean is_trim_space(const gchar *p) {
   return g_unichar_isspace(g_utf8_get_char(p));
 }
 
+// The text of a str, a number or a bool as str_add and 'as str' join it
+static const gchar *joined_text(gchar **number, const CorelaValue *v) {
+  if (is_number(v->type)) {
+    *number = number_text(v);
+    return *number;
+  }
+  if (v->type == CORELA_TYPE_BOOL) {
+    return v->b ? "true" : "false";
+  }
+  return v->s;
+}
+
 static void str_step(Interp *in, const MathEntry *m, CorelaValue *acc,
                      const CorelaValue *r) {
   g_autofree gchar *made = NULL;
+  g_autofree gchar *number = NULL;
   if (m->op == MATH_STR_ADD) {
-    made = g_strconcat(acc->s, r->s, NULL);
+    made = g_strconcat(acc->s, joined_text(&number, r), NULL);
   } else {
     const gchar *start = acc->s;
     const gchar *end = start + strlen(start);
@@ -1384,6 +1518,27 @@ gboolean shift_or_tail(Interp *in, gchar **joules, gsize n, CorelaValue *acc) {
   return TRUE;
 }
 
+// 'as str' writes a number as str_add joins it and a bool as true or false,
+// and keeps the text of a str, hex_str or hex8_str
+static gboolean as_str(Interp *in, CorelaValue *acc) {
+  gboolean is_bool = acc->type == CORELA_TYPE_BOOL;
+  if (!is_bool && !is_number(acc->type) && types[acc->type].kind != KIND_STR) {
+    return fail(in,
+                "'as str' takes a number, a bool or a str, but the value is "
+                "%s",
+                type_name(acc->type));
+  }
+  if (in->checking) {
+    *acc = blank_value(CORELA_TYPE_STR);
+    return TRUE;
+  }
+  g_autofree gchar *number = NULL;
+  const gchar *text = joined_text(&number, acc);
+  *acc = (CorelaValue){.type = CORELA_TYPE_STR,
+                       .s = g_string_chunk_insert_const(in->strings, text)};
+  return TRUE;
+}
+
 static gboolean as_step(Interp *in, const gchar *type_joule, CorelaValue *acc) {
   for (gsize i = 0; i < G_N_ELEMENTS(optionals); i++) {
     if (g_str_equal(type_joule, types[optionals[i].optional].suffix)) {
@@ -1401,11 +1556,14 @@ static gboolean as_step(Interp *in, const gchar *type_joule, CorelaValue *acc) {
                 "converted",
                 type_joule, type_name(acc->type));
   }
+  if (g_str_equal(type_joule, "str")) {
+    return as_str(in, acc);
+  }
   CorelaType to;
   if (!number_type(type_joule, &to)) {
     return fail(in,
-                "'as %s': '%s' is not a number type; 'as' takes i32, i64, "
-                "u32, u64, f32 or f64",
+                "'as %s': '%s' is not a type 'as' takes, which are i32, i64, "
+                "u32, u64, f32, f64 and str",
                 type_joule, type_joule);
   }
   if (!is_number(acc->type)) {
@@ -1442,7 +1600,7 @@ gboolean as_tail(Interp *in, gchar **joules, gsize n, CorelaValue *acc) {
       return fail(in, "expected 'as TYPE', got '%s'", joules[i]);
     }
     if (i + 1 == n) {
-      return fail(in, "'as' needs a type: i32, i64, u32, u64, f32 or f64");
+      return fail(in, "'as' needs a type: i32, i64, u32, u64, f32, f64 or str");
     }
     if (!as_step(in, joules[i + 1], acc)) {
       return FALSE;
@@ -1498,6 +1656,93 @@ static gboolean eval_ara(Interp *in, gchar **joules, gsize n,
   return TRUE;
 }
 
+static const gchar JOIN_EXAMPLE[] = "\"Hi, \"_str str_add name str_add 15_i32";
+
+// A value and its 'as TYPE', as in 'count as f64 as str'
+static gboolean eval_cast(Interp *in, gchar **joules, gsize n,
+                          CorelaValue *out) {
+  CorelaVar *var = find_var(in, joules[0]);
+  if (var != NULL && var->aka != NULL && n >= 3 &&
+      g_str_equal(joules[2], "i32")) {
+    var->read = TRUE;
+    *out = *value_of(var);
+    return as_tail(in, joules + 3, n - 3, out);
+  }
+  return eval_atom(in, joules[0], out) && as_tail(in, joules + 1, n - 1, out);
+}
+
+// The value of a join at i, as in 'slot' or 'flag as str': a value and its
+// 'as TYPE', up to the next str_add, which end then is at
+static gboolean join_part(Interp *in, gchar **joules, gsize n, gsize i,
+                          const gchar *example, gsize *end, CorelaValue *out) {
+  if (i == n || g_str_equal(joules[i], "str_add")) {
+    return fail(in,
+                "str_add joins the values on each side of it, so it comes "
+                "between two of them, as in '%s'",
+                example);
+  }
+  gsize e = i + 1;
+  for (; e < n && !g_str_equal(joules[e], "str_add"); e++) {
+    if ((e - i) % 2 == 1 && !g_str_equal(joules[e], "as")) {
+      return fail(in, "'%s' and '%s' need a str_add between them, as in '%s'",
+                  joules[e - 1], joules[e], example);
+    }
+  }
+  *end = e;
+  return e - i == 1 ? eval_atom(in, joules[i], out)
+                    : eval_cast(in, joules + i, e - i, out);
+}
+
+// Joins to the str in acc each value after a str_add,
+// numbers and bools join as text, a bool as true or false
+gboolean join_rest(Interp *in, gchar **joules, gsize n, const gchar *what,
+                   const gchar *example, CorelaValue *acc) {
+  const MathEntry *m = find_math("str_add");
+  for (gsize i = 0; i < n;) {
+    CorelaValue r;
+    gsize end;
+    if (!join_part(in, joules, n, i + 1, example, &end, &r)) {
+      return FALSE;
+    }
+    if (!is_number(r.type) && r.type != CORELA_TYPE_BOOL &&
+        types[r.type].kind != KIND_STR) {
+      return fail(in,
+                  "%s joins strs, numbers and bools to a str, as in '%s', "
+                  "but '%s' is %s",
+                  what, example, joules[i + 1], type_name(r.type));
+    }
+    if (!math_step(in, m, acc, &r, joules[i + 1])) {
+      return FALSE;
+    }
+    i = end;
+  }
+  return TRUE;
+}
+
+// Values as str_add, print and expected_output join them: a str first, then
+// str_add and a str or a number, as many times as it takes
+gboolean join_text(Interp *in, gchar **joules, gsize n, const gchar *what,
+                   const gchar *example, CorelaValue *out) {
+  if (n == 0) {
+    return fail(
+        in,
+        "%s needs a str, then str_add and strs, numbers or bools, as in "
+        "'%s'",
+        what, example);
+  }
+  gsize end;
+  if (!join_part(in, joules, n, 0, example, &end, out)) {
+    return FALSE;
+  }
+  if (out->type != CORELA_TYPE_STR) {
+    return fail(in,
+                "%s starts with a str, then joins strs, numbers and bools to "
+                "it, as in '%s', but '%s' is %s",
+                what, example, joules[0], type_name(out->type));
+  }
+  return join_rest(in, joules + end, n - end, what, example, out);
+}
+
 gboolean eval_expr(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
   if (n == 0) {
     return fail(in, "missing value");
@@ -1510,6 +1755,11 @@ gboolean eval_expr(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
   }
   if (g_str_has_suffix(joules[0], "_fn")) {
     return eval_call(in, joules, n, out);
+  }
+  for (gsize i = 0; i < n; i++) {
+    if (g_str_equal(joules[i], "str_add")) {
+      return join_text(in, joules, n, "str_add", JOIN_EXAMPLE, out);
+    }
   }
   const MathEntry *m = find_math(joules[0]);
   if (m != NULL) {
@@ -1524,14 +1774,7 @@ gboolean eval_expr(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
   }
 
   if (g_str_equal(joules[1], "as")) {
-    CorelaVar *var = find_var(in, joules[0]);
-    if (var != NULL && var->aka != NULL && n >= 3 &&
-        g_str_equal(joules[2], "i32")) {
-      var->read = TRUE;
-      *out = *value_of(var);
-      return as_tail(in, joules + 3, n - 3, out);
-    }
-    return eval_atom(in, joules[0], out) && as_tail(in, joules + 1, n - 1, out);
+    return eval_cast(in, joules, n, out);
   }
 
   if (g_str_equal(joules[1], "shift_or")) {

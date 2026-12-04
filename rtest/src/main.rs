@@ -36,12 +36,20 @@ struct Run {
     exited_ok: bool,
 }
 
-fn all_asserts_passed(stdout: &str) -> Option<&str> {
-    let (counts, rest) = stdout.split_once("\n\n")?;
-    let (total, passed) = counts.split_once('/')?;
-    let total: u64 = total.parse().ok()?;
-    let passed: u64 = passed.parse().ok()?;
-    (total == passed).then_some(rest)
+// What a program prints comes first, and the counts of its asserts end
+// stdout, on a line of their own: N/M and a blank line
+fn all_asserts_passed(stdout: &str) -> bool {
+    let Some(body) = stdout.strip_suffix("\n\n") else {
+        return false;
+    };
+    let counts = body.rsplit_once('\n').map_or(body, |(_, last)| last);
+    let Some((total, passed)) = counts.split_once('/') else {
+        return false;
+    };
+    matches!(
+        (total.parse::<u64>(), passed.parse::<u64>()),
+        (Ok(total), Ok(passed)) if total == passed
+    )
 }
 
 fn check(case: &Case, run: &Run) -> Result<(), String> {
@@ -52,14 +60,14 @@ fn check(case: &Case, run: &Run) -> Result<(), String> {
             .stdout
             .strip_prefix(REPORT_START)
             .and_then(|report| report.split_once("\n\n"))
-            .and_then(|(_, rest)| all_asserts_passed(rest));
+            .is_some_and(|(_, rest)| all_asserts_passed(rest));
         return if run.still_running {
             Err(format!(
                 "the window stayed open for {TIMEOUT:?}; a test ends its gfx_main, as with \
                  sleep_ms 2_000_u32 then return exit_success; stdout {:?}",
                 run.stdout
             ))
-        } else if !run.exited_ok || asserts != Some("") {
+        } else if !run.exited_ok || !asserts {
             Err(format!(
                 "expected exit 0, the startup report, then every assert passed, got {} and \
                  stdout {:?}",
@@ -74,13 +82,13 @@ fn check(case: &Case, run: &Run) -> Result<(), String> {
             Ok(())
         };
     }
-    let rest = all_asserts_passed(&run.stdout);
+    let passed = all_asserts_passed(&run.stdout);
     if run.still_running {
         Err(format!(
             "did not exit within {TIMEOUT:?} (window opened?); stdout {:?}",
             run.stdout
         ))
-    } else if !run.exited_ok || rest != Some("") {
+    } else if !run.exited_ok || !passed {
         Err(format!(
             "expected exit 0 and every assert to pass, got {} and stdout {:?}",
             if run.exited_ok {

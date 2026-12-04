@@ -11,7 +11,7 @@ di
   di
     if some word to text
     di
-      line to str_add line text
+      line to line str_add text
     do
   do
   return line

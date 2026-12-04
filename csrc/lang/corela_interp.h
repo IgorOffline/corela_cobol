@@ -148,7 +148,19 @@ typedef struct {
   guint scope;
   gboolean pub;
   gboolean read;
+  // A set_val ara of the top level, whose value is only its element type
+  struct CorelaVar *ara;
 } TopVal;
+
+// The expected_output block at the end of the program: its body, lines
+// first to end, which join as print joins its values, is the text that the
+// program prints; a line of 0 is a program without one
+typedef struct {
+  gsize line;
+  gsize first;
+  gsize end;
+  gchar *text;
+} ExpectedOutput;
 
 typedef struct CorelaVar CorelaVar;
 
@@ -319,6 +331,9 @@ typedef struct {
   // The vals of the top level, and the lines of those not yet worked out
   GArray *top_vals;
   GArray *top_val_lines;
+  // The expected_output block, and what print wrote while there is one
+  ExpectedOutput expected_output;
+  GString *printed;
   GArray *sources;
   GArray *scopes;
   GArray *line_source;
@@ -349,6 +364,8 @@ static const gchar *const keywords[] = {
     "gfx_width",
     "gfx_height",
     "sleep_ms",
+    "print",
+    "str_new_line",
     "di",
     "do",
     "val",
@@ -399,6 +416,7 @@ static const gchar *const keywords[] = {
     "aka_i32",
     "except",
     "expect_fail",
+    "expected_output",
     "bool_ara",
     "max_len",
     "ara_len",
@@ -437,8 +455,11 @@ static const gchar NONE_PREFIX[] = "none_";
 static const gchar UNE_PREFIX[] = "une_";
 static const gchar MONO_PREFIX[] = "mono_";
 static const gchar KEY_PREFIX[] = "key_";
+static const gchar NEW_LINE[] = "str_new_line";
 static const gchar ARA_EXAMPLE[] =
     "set_var flags_ara to bool_ara max_len 8_u32";
+static const gchar TOP_ARA_EXAMPLE[] =
+    "set_val letters_ara to str_ara with \"A\"_str \"B\"_str \"C\"_str";
 static const gchar ARA_WITH_EXAMPLE[] =
     "set_val primes_ara to u32_ara with 2_u32 3_u32 5_u32 none_u32";
 
@@ -498,7 +519,16 @@ const gchar *type_name(CorelaType type);
 CorelaValue *value_of(CorelaVar *var);
 gboolean is_number(CorelaType type);
 TopVal *find_top_val(Interp *in, const gchar *name);
+CorelaVar *top_ara(Interp *in, const gchar *name);
+const gchar *top_kind(const TopVal *top);
+CorelaVar *make_top_ara(Interp *in, gchar **joules, gsize n);
 gboolean eval_top_vals(Interp *in);
+gboolean eval_expected_output(Interp *in);
+void check_expected_output(Interp *in);
+gboolean join_rest(Interp *in, gchar **joules, gsize n, const gchar *what,
+                   const gchar *example, CorelaValue *acc);
+gboolean join_text(Interp *in, gchar **joules, gsize n, const gchar *what,
+                   const gchar *example, CorelaValue *out);
 gboolean check_top_vals_read(Interp *in);
 gboolean exec_sleep(Interp *in, gchar **joules, gsize n);
 gboolean exec_gfx_clear(Interp *in, gchar **joules, gsize n);
@@ -593,6 +623,7 @@ gsize local_line(Interp *in, gsize line);
 gchar *line_name(Interp *in, gsize line);
 guint scope_at(Interp *in, gsize line);
 gboolean same_source(Interp *in, gsize index, gsize home);
+gboolean is_visible(Interp *in, guint scope, gboolean pub);
 gboolean check_visible(Interp *in, const gchar *name, guint scope,
                        gboolean pub);
 gboolean check_fns_visible(Interp *in);

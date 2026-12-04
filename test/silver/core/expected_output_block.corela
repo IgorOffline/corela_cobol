@@ -1,0 +1,16 @@
+// expected_output_block.corela
+
+expect_fail "an expected_output has lines of output, and no block inside it"_str
+
+// The body of expected_output is lines of output only
+main
+di
+  print "hi"_str
+do
+
+expected_output
+di
+  di
+    "hi"_str
+  do
+do

@@ -23,6 +23,7 @@ lega une_
 lega exit_failure
 lega exit_success
 lega false_bool
+lega str_new_line
 lega true_bool
 
 // sections
@@ -34,6 +35,7 @@ lega do
 
 // tests: a program that passes by failing
 lega expect_fail
+lega expected_output
 
 // statements
 lega assert
@@ -41,6 +43,7 @@ lega expect
 lega for
 lega from
 lega if
+lega print
 lega return
 lega set_val
 lega then

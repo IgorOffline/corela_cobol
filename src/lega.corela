@@ -52,6 +52,7 @@ lega none_hex_str
 lega none_hex8_str
 lega none_str
 lega none_u64
+lega str_new_line
 lega true_bool
 lega true_optional_bool
 
@@ -76,6 +77,7 @@ lega pub
 
 // tests: a program that passes by failing
 lega expect_fail
+lega expected_output
 
 // statements
 lega assert
@@ -90,6 +92,7 @@ lega if
 lega in
 lega of
 lega pass
+lega print
 lega return
 lega set_val
 lega set_var
