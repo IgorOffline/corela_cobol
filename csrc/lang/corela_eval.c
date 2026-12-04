@@ -1112,16 +1112,19 @@ static gboolean parse_shift(Interp *in, const gchar *joule, CorelaValue *out) {
   return TRUE;
 }
 
-// What a literal can't hold, or would hold unseen, as math_pi is a number:
-// each is a str of that one character, which str_add joins, as in
-// '"say "_str str_add str_double_quote'
+// What a literal can't hold, or
+// would hold unseen, each a str of that one character
 static const struct {
   const gchar *name;
   const gchar *text;
 } str_constants[] = {
-    {"str_new_line", "\n"},    {"str_tab", "\t"},
-    {"str_single_quote", "'"}, {"str_double_quote", "\""},
+    {"str_new_line", "\n"},
+    {"str_tab", "\t"},
+    {"str_single_quote", "'"},
+    {"str_double_quote", "\""},
     {"str_backslash", "\\"},
+    // The empty str, which a join of a number starts with
+    {"str_empty", ""},
 };
 
 gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
@@ -1803,8 +1806,9 @@ gboolean join_text(Interp *in, gchar **joules, gsize n, const gchar *what,
   if (out->type != CORELA_TYPE_STR) {
     return fail(in,
                 "%s starts with a str, then joins strs, numbers and bools to "
-                "it, as in '%s', but '%s' is %s",
-                what, example, joules[0], type_name(out->type));
+                "it, as in '%s', but '%s' is %s; to start with it, start "
+                "with str_empty, as in 'str_empty str_add %s'",
+                what, example, joules[0], type_name(out->type), joules[0]);
   }
   return join_rest(in, joules + end, n - end, what, example, out);
 }

@@ -2,9 +2,10 @@
 
 // Values joined with str_add start with a str,
 // and strs, numbers and bools join it, each number as text and each bool as
-// true or false. A join that starts with a number is refused
-// A real is written as Java writes it, with the fewest digits that read back
-// as it: 1.5 and 3.0, and past 0.001 and 10^7, 2.5E-4 and 1.0E8
+// true or false. A join that starts with a number is refused, so it starts
+// with str_empty
+// A real is written as with the fewest digits that read back:
+// 1.5 and 3.0, and past 0.001 and 10^7, 2.5E-4 and 1.0E8
 
 main
 di
@@ -13,9 +14,9 @@ di
   val slot to 3_u32
   val line to "slot "_str str_add slot str_add ", "_str str_add -7_i64 str_add " and "_str str_add 247_u64
   assert line expect "slot 3, -7 and 247"_str
-  val reals to ""_str str_add 1d5_f32 str_add " "_str str_add 3d0_f64 str_add " "_str str_add 0d1_f32
+  val reals to str_empty str_add 1d5_f32 str_add " "_str str_add 3d0_f64 str_add " "_str str_add 0d1_f32
   assert reals expect "1.5 3.0 0.1"_str
-  val far to ""_str str_add 100_000_000d0_f64 str_add " "_str str_add 0d000_25_f64
+  val far to str_empty str_add 100_000_000d0_f64 str_add " "_str str_add 0d000_25_f64
   assert far expect "1.0E8 2.5E-4"_str
   // A chain joins numbers too, as it starts with a str
   val chained to "x = "_str
