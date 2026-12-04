@@ -38,37 +38,37 @@ di
   var bit_30 to shift_30
   var bit_31 to shift_31
   var all_flags to bit_0
-  shift_or bit_1
-  shift_or bit_2
-  shift_or bit_3
-  shift_or bit_4
-  shift_or bit_5
-  shift_or bit_6
-  shift_or bit_7
-  shift_or bit_8
-  shift_or bit_9
-  shift_or bit_10
-  shift_or bit_11
-  shift_or bit_12
-  shift_or bit_13
-  shift_or bit_14
-  shift_or bit_15
-  shift_or bit_16
-  shift_or bit_17
-  shift_or bit_18
-  shift_or bit_19
-  shift_or bit_20
-  shift_or bit_21
-  shift_or bit_22
-  shift_or bit_23
-  shift_or bit_24
-  shift_or bit_25
-  shift_or bit_26
-  shift_or bit_27
-  shift_or bit_28
-  shift_or bit_29
-  shift_or bit_30
-  shift_or bit_31
+    shift_or bit_1
+    shift_or bit_2
+    shift_or bit_3
+    shift_or bit_4
+    shift_or bit_5
+    shift_or bit_6
+    shift_or bit_7
+    shift_or bit_8
+    shift_or bit_9
+    shift_or bit_10
+    shift_or bit_11
+    shift_or bit_12
+    shift_or bit_13
+    shift_or bit_14
+    shift_or bit_15
+    shift_or bit_16
+    shift_or bit_17
+    shift_or bit_18
+    shift_or bit_19
+    shift_or bit_20
+    shift_or bit_21
+    shift_or bit_22
+    shift_or bit_23
+    shift_or bit_24
+    shift_or bit_25
+    shift_or bit_26
+    shift_or bit_27
+    shift_or bit_28
+    shift_or bit_29
+    shift_or bit_30
+    shift_or bit_31
   if read_write_flags shift_has read_flag
     and read_write_flags shift_has write_flag
     and all_flags shift_has bit_0

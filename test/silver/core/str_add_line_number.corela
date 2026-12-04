@@ -1,0 +1,11 @@
+// str_add_line_number.corela
+
+expect_fail "'str_add' joins to a str, but 'count' is an i32"_str
+
+// A line of str_add goes on with a str, and count is not one
+main
+di
+  var count to 1_i32
+    str_add "a"_str
+  assert count expect 1_i32
+do

@@ -68,8 +68,8 @@ fn format(source: &str) -> String {
             Line::Comment(text) => (text.to_string(), None, ""),
             Line::Code(joules) => (joules.join(" "), block_joule(&joules), joules[0]),
         };
-        let nested = matches!(head, "then" | "and" | "or");
-        let continuation = nested || matches!(head, "shift_or" | "else");
+        let nested = matches!(head, "then" | "and" | "or" | "str_add" | "shift_or");
+        let continuation = nested || head == "else";
         if block == Some("do") {
             depth = depth.saturating_sub(1);
         }

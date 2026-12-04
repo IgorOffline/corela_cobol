@@ -1,0 +1,11 @@
+// then_str_add.corela
+
+expect_fail "a str goes on with a line of str_add, not 'then str_add'"_str
+
+// A str goes on in one way only: on a line of str_add
+main
+di
+  val line to "Hi, "_str
+    then str_add "Corela"_str
+  assert line expect "Hi, Corela"_str
+do
