@@ -11,6 +11,12 @@
 // drawn later is drawn over what is drawn before, and in 3D the nearer cube
 // hides the farther
 //
+// The coordinates are those of Godot. 2D is in pixels from the top left of
+// the window, x right and y down. 3D is right-handed, x right, y up and z
+// toward the one who looks, so forward is -z; a camera turned as Godot turns
+// one, by rotation.y and rotation.x, looks along -sin y cos x, sin x and
+// -cos y cos x. The locked mouse moves x right and y down
+//
 // A gfx statement takes its values by name, never as literals, so its line
 // says what each one is; a parameter of an aka, as x_place_aka_f32, is its
 // value as it is, and the aka says what it is and checks it
@@ -659,7 +665,8 @@ gboolean eval_gfx(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
     return TRUE;
   }
   // How far the locked mouse moved since the frame before, in pixels right
-  // and down, times the sensitivity of [mouse] in regina.ini
+  // and down, as the relative of a mouse motion in Godot, times the
+  // sensitivity of [mouse] in regina.ini
   if (g_str_has_prefix(head, "gfx_mouse_move_")) {
     gboolean x = g_str_equal(head, "gfx_mouse_move_x");
     gdouble moved = x ? in->input.mouse_x : in->input.mouse_y;

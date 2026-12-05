@@ -1,5 +1,6 @@
 // cube.corela
 
+// 3D coordinates: x right, y up and z toward the eye, so forward is -z
 // gfx_camera_3d sees from its eye to its target, with y up, and its block
 // draws in 3D what that eye sees; the nearer cube hides the farther, and a
 // fn called in the block draws there too; 2D after the block is drawn over
