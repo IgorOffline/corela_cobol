@@ -1,0 +1,10 @@
+// optional_literal.corela
+
+expect_fail "'7_optional_u32' is written 7_u32, which is an optional wherever one is wanted, and '7_u32 as optional_u32' elsewhere"_str
+
+// An optional that is there is its value, so it has no literal of its own
+main
+di
+  val set to 7_optional_u32
+  assert set expect 7_u32
+do

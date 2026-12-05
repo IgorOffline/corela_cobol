@@ -4,7 +4,6 @@
 
 // suffixes of types
 lega _i32
-lega _u32
 lega _str
 lega _optional_i32
 
@@ -44,6 +43,9 @@ lega with
 // conditions
 lega gt
 lega some
+
+// operations
+lega as
 
 // math
 lega math_subtract

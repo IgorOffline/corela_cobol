@@ -1,7 +1,7 @@
 // optional_bool.corela
 
-// An optional_bool is a bool that may be missing
-// none_bool, true_optional_bool or false_optional_bool.
+// An optional_bool is a bool that may be missing, none_bool, or there,
+// true_bool or false_bool.
 // 'some VALUE' asks whether it is there, and 'some VALUE to NAME', alone on an
 // 'if' or 'else if' line, names the bool inside for that block. A bool is
 // taken as it is wherever an optional_bool is wanted
@@ -14,7 +14,7 @@ di
   do
   if text_str eq "no"_str
   di
-    return false_optional_bool
+    return false_bool
   do
   return none_bool
 do
@@ -24,7 +24,7 @@ di
   val yes to parse_fn of "yes"_str
   val no to parse_fn of "no"_str
   val maybe to parse_fn of "maybe"_str
-  assert yes expect true_optional_bool
+  assert yes expect true_bool
   assert no expect false_bool
   assert maybe expect none_bool
   // some_or gives the bool inside, or the one after it for none_bool

@@ -1,0 +1,12 @@
+// return_exit_success_at_end.corela
+
+expect_fail "main ends with exit_success at its 'do' anyway, so 'return exit_success' before it goes"_str
+
+// main ends with exit_success at its do, so a return of it on its last line
+// leaves nothing early
+main
+di
+  val x to 1_i32
+  assert x expect 1_i32
+  return exit_success
+do

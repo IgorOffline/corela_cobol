@@ -5,8 +5,8 @@
 // screen for 2 seconds, then the test ends by itself
 // draw_triangle: its corners in f32
 // pixels from the top left of the window, then its color
-// A gfx statement takes its values by name, so its line says what each one
-// is: a val, a parameter, or a value of mono.ini
+// A gfx statement takes each value by name, and a value is a name or a
+// literal, as in a call
 
 fn arrow_fn x_f32 y_f32 color_hex8_str
 di
@@ -22,16 +22,13 @@ do
 gfx_main
 di
   gfx_clear mono_color_night
-  val tip_x to 256d0_f32
-  val tip_y to 40d0_f32
   val left to 96d0_f32
   val right to 416d0_f32
   val base to 248d0_f32
-  gfx_draw_triangle x1: tip_x, y1: tip_y, x2: left, y2: base, x3: right
+  gfx_draw_triangle x1: 256d0_f32, y1: 40d0_f32, x2: left, y2: base, x3: right
     of y3: base, color: mono_color_orange
   call arrow_fn of x: 236d0_f32, y: 140d0_f32, color: mono_color_glass
   assert gfx_width expect 512d0_f32
   gfx_next_frame
   sleep_ms 2_000_u32
-  return exit_success
 do

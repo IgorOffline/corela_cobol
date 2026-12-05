@@ -1,0 +1,11 @@
+// empty_block.corela
+
+expect_fail "a block that does nothing holds pass, as in 'di', then 'pass', then 'do'"_str
+
+// A block is never left empty, so one that does nothing says so with pass
+main
+di
+  if true_bool
+  di
+  do
+do

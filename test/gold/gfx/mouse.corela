@@ -23,5 +23,4 @@ di
   gfx_next_frame
   gfx_next_frame
   assert gfx_mouse_locked expect false_bool
-  return exit_success
 do

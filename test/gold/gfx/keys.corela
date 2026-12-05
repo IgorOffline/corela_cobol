@@ -31,5 +31,4 @@ di
   val let_go to gfx_key_released key_walk
   assert let_go expect false_bool
   assert x expect 0d0_f32
-  return exit_success
 do

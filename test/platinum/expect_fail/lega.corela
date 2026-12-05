@@ -4,7 +4,6 @@
 
 // suffixes of types
 lega _i32
-lega _u32
 lega _str
 
 // suffix of fns
@@ -28,7 +27,6 @@ lega expect_fail
 lega assert
 lega expect
 lega of
-lega pass
 lega return
 lega to
 lega val

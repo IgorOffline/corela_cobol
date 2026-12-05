@@ -1375,13 +1375,24 @@ static gboolean exec_call(Interp *in, gchar **joules, gsize n) {
   }
   const Fn *fn = c.fn;
   guint rets = fn->rets->len;
+  // A val takes one value, and a call with 'with ret' two or more
+  if (rets == 1) {
+    const gchar *only = g_array_index(fn->rets, Slot, 0).bare;
+    return fail(in,
+                "'%s' returns one value, %s, so a val takes it, as in 'val "
+                "%s to %s ...'",
+                fn->name, only, only, fn->name);
+  }
   if (c.n_takes == 0 && rets > 0) {
     g_autofree gchar *names = bare_names(fn->rets);
     const gchar *first = g_array_index(fn->rets, Slot, 0).bare;
+    const gchar *second = g_array_index(fn->rets, Slot, 1).bare;
     return fail(in,
-                "'%s' returns %s; take what you need with 'with ret NAME: "
-                "NAME', as in 'call %s ... with ret %s: %s'",
-                fn->name, names, fn->name, first, first);
+                "'%s' returns %s; take two or more with 'with ret', as in "
+                "'call %s ... with ret %s: %s, %s: %s', or one with a val, as "
+                "in 'val %s to %s ... with ret %s'",
+                fn->name, names, fn->name, first, first, second, second, first,
+                fn->name, first);
   }
   g_autofree guint *taken = g_new0(guint, MAX(rets, 1));
   g_autofree const gchar **names = g_new0(const gchar *, MAX(rets, 1));
@@ -1442,6 +1453,13 @@ static gboolean exec_call(Interp *in, gchar **joules, gsize n) {
     }
     taken[count] = index;
     names[count++] = name;
+  }
+  if (count == 1) {
+    const gchar *ret = g_array_index(fn->rets, Slot, taken[0]).bare;
+    return fail(in,
+                "a call with 'with ret' takes two or more values, and a val "
+                "takes one, as in 'val %s to %s ... with ret %s'",
+                names[0], fn->name, ret);
   }
   g_autofree CorelaValue *results = g_new0(CorelaValue, MAX(rets, 1));
   g_autofree CorelaValue *leaves = result_leaves_new(fn);
@@ -2494,6 +2512,43 @@ static gboolean fn_only_check(Interp *in, const gchar *head, gchar **joules,
   return TRUE;
 }
 
+// A return on the last line of a body leaves nothing early: a fn that
+// returns nothing ends there anyway, and main or gfx_main with exit_success
+static gboolean check_last_return(Interp *in, gsize do_index) {
+  gsize j = do_index;
+  while (j > 0 && !is_code(in->lines[j - 1])) {
+    j--;
+  }
+  if (j == 0) {
+    return TRUE;
+  }
+  const gchar *last = in->lines[j - 1];
+  if (!g_str_has_prefix(last, "return") ||
+      (last[6] != '\0' && !g_ascii_isspace(last[6]))) {
+    return TRUE;
+  }
+  g_autofree gchar *rest = g_strstrip(g_strdup(last + 6));
+  gboolean fn_end =
+      in->body.fn != NULL && in->body.fn->rets->len == 0 && rest[0] == '\0';
+  gboolean main_end = in->body.fn == NULL && g_str_equal(rest, "exit_success");
+  if (!fn_end && !main_end) {
+    return TRUE;
+  }
+  in->line = j;
+  if (fn_end) {
+    return fail(in,
+                "'%s' ends at its 'do' anyway, so the return before it goes; "
+                "a return leaves early, as in 'if done', 'di', 'return', "
+                "'do'",
+                in->body.name);
+  }
+  return fail(in,
+              "%s ends with exit_success at its 'do' anyway, so 'return "
+              "exit_success' before it goes; a return leaves early, as in "
+              "'if done', 'di', 'return exit_success', 'do'",
+              in->body.name);
+}
+
 gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
   for (gsize i = di_index + 1; same_source(in, i, di_index); i++) {
     in->line = i + 1;
@@ -2567,6 +2622,9 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
         }
         i = close_block(in, i);
         continue;
+      }
+      if (in->checking && !check_last_return(in, i)) {
+        return FALSE;
       }
       *end = i;
       return TRUE;

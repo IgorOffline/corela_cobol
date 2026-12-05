@@ -546,8 +546,6 @@ static const gchar *const keywords[] = {
     "ara_len",
     "some",
     "none_bool",
-    "true_optional_bool",
-    "false_optional_bool",
     "in",
     "none_i32",
     "none_i64",

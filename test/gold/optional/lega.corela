@@ -22,7 +22,6 @@ lega _optional_f32
 lega _optional_f64
 lega _optional_str
 lega _optional_hex_str
-lega _optional_hex8_str
 
 // suffix of fns
 lega _fn
@@ -32,7 +31,6 @@ lega une_
 
 // values
 lega false_bool
-lega false_optional_bool
 lega none_bool
 lega none_f64
 lega none_hex_str
@@ -41,7 +39,6 @@ lega none_i32
 lega none_str
 lega none_u32
 lega true_bool
-lega true_optional_bool
 lega exit_failure
 
 // sections

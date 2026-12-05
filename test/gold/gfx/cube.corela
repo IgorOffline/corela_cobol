@@ -53,5 +53,4 @@ di
     of y3: edge, color: mono_color_white
   gfx_next_frame
   sleep_ms 1_000_u32
-  return exit_success
 do
