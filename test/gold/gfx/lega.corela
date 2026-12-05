@@ -30,7 +30,6 @@ lega font_
 lega exit_failure
 lega exit_success
 lega false_bool
-lega str_empty
 lega true_bool
 
 // sections
@@ -42,9 +41,6 @@ lega di
 lega do
 
 // items
-lega aka_f32
-lega aka_str
-lega except
 lega fn
 lega ret
 
