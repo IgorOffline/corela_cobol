@@ -37,5 +37,4 @@ di
     return exit_failure
   do
   assert frames expect 30_u32
-  return exit_success
 do

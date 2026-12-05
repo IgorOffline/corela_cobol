@@ -17,8 +17,9 @@
 // one, by rotation.y and rotation.x, looks along -sin y cos x, sin x and
 // -cos y cos x. The locked mouse moves x right and y down
 //
-// A gfx statement takes its values by name, never as literals,
-// so its line says what each one is
+// A gfx statement takes its values by name,
+// so its line says what each one is,
+// and a value is a name or a literal, as in a call
 
 static const gchar TRIANGLE_EXAMPLE[] =
     "gfx_draw_triangle x1: x1, y1: y1, x2: x2, y2: y2, x3: x3, y3: y3, "
@@ -125,29 +126,10 @@ static guint32 rgba_of(const CorelaValue *color) {
   return color->type == CORELA_TYPE_HEX ? rgba << 8 | 0xFF : rgba;
 }
 
-// A value of a gfx statement, its role: a val or var, a parameter, a val of
-// the top level, a value of mono.ini or of the window, as gfx_width,
-// but no literal
-static gboolean eval_named(Interp *in, const gchar *head, const gchar *role,
-                           const gchar *joule, CorelaValue *out) {
-  if (is_literal(joule)) {
-    return fail(in,
-                "%s takes its values by name, so its line says what each one "
-                "is, and its %s, '%s', is a literal; name it first, as in "
-                "'val %s to %s'",
-                head, role, joule, role, joule);
-  }
-  return eval_atom(in, joule, out);
-}
-
-// A value of the type a statement takes; a gfx statement gives the role of
-// the value, and takes it by name, and sleep_ms gives none
-static gboolean eval_typed(Interp *in, const gchar *head, const gchar *role,
-                           const gchar *joule, CorelaType type,
+// A value of the type a statement takes
+static gboolean eval_typed(Interp *in, const gchar *joule, CorelaType type,
                            const gchar *what, CorelaValue *out) {
-  gboolean ok = role != NULL ? eval_named(in, head, role, joule, out)
-                             : eval_atom(in, joule, out);
-  if (!ok) {
+  if (!eval_atom(in, joule, out)) {
     return FALSE;
   }
   if (out->type != type) {
@@ -159,7 +141,7 @@ static gboolean eval_typed(Interp *in, const gchar *head, const gchar *role,
 static gboolean eval_color(Interp *in, const gchar *head, const gchar *joule,
                            guint32 *out) {
   CorelaValue color;
-  if (!eval_named(in, head, "color", joule, &color)) {
+  if (!eval_atom(in, joule, &color)) {
     return FALSE;
   }
   if (color.type != CORELA_TYPE_HEX && color.type != CORELA_TYPE_HEX8) {
@@ -222,7 +204,7 @@ gboolean exec_sleep(Interp *in, gchar **joules, gsize n) {
     return fail(in, "expected 'sleep_ms MS', as in 'sleep_ms 2_000_u32'");
   }
   CorelaValue ms;
-  if (!eval_typed(in, joules[0], NULL, joules[1], CORELA_TYPE_U32,
+  if (!eval_typed(in, joules[1], CORELA_TYPE_U32,
                   "sleep_ms takes its milliseconds as a u32, as in "
                   "'sleep_ms 2_000_u32'",
                   &ms)) {
@@ -274,11 +256,10 @@ gboolean exec_gfx_triangle(Interp *in, gchar **joules, gsize n) {
     return fail(in, "gfx_draw_triangle takes each value by name, as in '%s'",
                 TRIANGLE_EXAMPLE);
   }
-  static const gchar *const corners[] = {"x1", "y1", "x2", "y2", "x3", "y3"};
   CorelaDraw t = {.kind = CORELA_DRAW_TRIANGLE};
   for (gsize i = 0; i < 6; i++) {
     CorelaValue v;
-    if (!eval_typed(in, joules[0], corners[i], joules[i + 1], CORELA_TYPE_F32,
+    if (!eval_typed(in, joules[i + 1], CORELA_TYPE_F32,
                     "gfx_draw_triangle takes its corners as f32 pixels, as "
                     "in 256d0_f32",
                     &v)) {
@@ -315,11 +296,10 @@ gboolean exec_gfx_rectangle(Interp *in, gchar **joules, gsize n) {
     return fail(in, "gfx_draw_rectangle takes each value by name, as in '%s'",
                 RECTANGLE_EXAMPLE);
   }
-  static const gchar *const sides[] = {"left", "top", "width", "height"};
   gfloat v[4];
   for (gsize i = 0; i < 4; i++) {
     CorelaValue value;
-    if (!eval_typed(in, joules[0], sides[i], joules[i + 1], CORELA_TYPE_F32,
+    if (!eval_typed(in, joules[i + 1], CORELA_TYPE_F32,
                     "gfx_draw_rectangle takes its corner and size as f32 "
                     "pixels, as in 160d0_f32",
                     &value)) {
@@ -408,11 +388,10 @@ gboolean exec_gfx_text(Interp *in, gchar **joules, gsize n) {
     return fail(in, "gfx_draw_text takes each value by name, as in '%s'",
                 TEXT_EXAMPLE);
   }
-  static const gchar *const places[] = {"x", "baseline"};
   CorelaDraw text = {.kind = CORELA_DRAW_TEXT};
   for (gsize i = 0; i < 2; i++) {
     CorelaValue v;
-    if (!eval_typed(in, joules[0], places[i], joules[i + 1], CORELA_TYPE_F32,
+    if (!eval_typed(in, joules[i + 1], CORELA_TYPE_F32,
                     "gfx_draw_text takes its x and the y of its baseline as "
                     "f32 pixels, as in 32d0_f32",
                     &v)) {
@@ -424,12 +403,12 @@ gboolean exec_gfx_text(Interp *in, gchar **joules, gsize n) {
   CorelaValue size, str;
   if (!eval_align(in, joules[3], &align) ||
       !eval_font(in, joules[4], &text.font) ||
-      !eval_typed(in, joules[0], "size", joules[5], CORELA_TYPE_F32,
+      !eval_typed(in, joules[5], CORELA_TYPE_F32,
                   "gfx_draw_text takes its size as f32 pixels, as in "
                   "18d0_f32",
                   &size) ||
       !eval_color(in, joules[0], joules[6], &text.rgba) ||
-      !eval_typed(in, joules[0], "text", joules[7], CORELA_TYPE_STR,
+      !eval_typed(in, joules[7], CORELA_TYPE_STR,
                   "gfx_draw_text draws a str, as in 'val text to "
                   "\"Hello\"_str'",
                   &str) ||
@@ -503,11 +482,9 @@ gboolean begin_camera(Interp *in, gchar **joules, gsize n) {
   if (!h->live) {
     return TRUE;
   }
-  static const gchar *const ends[] = {"eye_x",    "eye_y",    "eye_z",
-                                      "target_x", "target_y", "target_z"};
   for (gsize i = 0; i < 6; i++) {
     CorelaValue v;
-    if (!eval_typed(in, joules[0], ends[i], joules[i + 1], CORELA_TYPE_F32,
+    if (!eval_typed(in, joules[i + 1], CORELA_TYPE_F32,
                     "gfx_camera_3d takes its eye and target as f32 units, as "
                     "in 8d0_f32",
                     &v)) {
@@ -552,12 +529,10 @@ gboolean exec_gfx_cube(Interp *in, gchar **joules, gsize n) {
     return fail(in, "gfx_draw_cube takes each value by name, as in '%s'",
                 CUBE_EXAMPLE);
   }
-  static const gchar *const parts[] = {"x",     "y",      "z",
-                                       "width", "height", "depth"};
   CorelaDraw cube = {.kind = CORELA_DRAW_CUBE};
   for (gsize i = 0; i < 6; i++) {
     CorelaValue v;
-    if (!eval_typed(in, joules[0], parts[i], joules[i + 1], CORELA_TYPE_F32,
+    if (!eval_typed(in, joules[i + 1], CORELA_TYPE_F32,
                     "gfx_draw_cube takes its center and size as f32 units, as "
                     "in 1d0_f32",
                     &v)) {

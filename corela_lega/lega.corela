@@ -47,7 +47,6 @@ lega mono_
 lega exit_failure
 lega exit_success
 lega false_bool
-lega false_optional_bool
 lega none_bool
 lega none_f32
 lega none_f64
@@ -65,7 +64,6 @@ lega str_new_line
 lega str_single_quote
 lega str_tab
 lega true_bool
-lega true_optional_bool
 
 // sections
 lega main

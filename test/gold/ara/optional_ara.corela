@@ -28,7 +28,7 @@ di
   assert 0_flags_ara expect none_bool
   0_flags_ara to true_bool
   2_flags_ara to false_bool
-  assert 0_flags_ara expect true_optional_bool
+  assert 0_flags_ara expect true_bool
   assert 2_flags_ara expect false_bool
   assert 3_flags_ara expect none_bool
   1_flags_ara to true_bool

@@ -19,6 +19,9 @@ di
   assert flags expect "ready: true, done: false"_str
   val reals to str_empty str_add 1d5_f32 str_add " "_str str_add 3d0_f64 str_add " "_str str_add 0d1_f32
   assert reals expect "1.5 3.0 0.1"_str
+  // as converts a number before it joins, so 1 as f64 joins as 1.0
+  val real to str_empty str_add 1_i32 as f64
+  assert real expect "1.0"_str
   val far to str_empty str_add 100_000_000d0_f64 str_add " "_str str_add 0d000_25_f64
   assert far expect "1.0E8 2.5E-4"_str
   // A chain joins numbers too, as it starts with a str

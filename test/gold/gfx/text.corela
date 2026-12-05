@@ -43,5 +43,4 @@ di
     of font: font_label, size: small, color: mono_color_ink, text: right_words
   gfx_next_frame
   sleep_ms 1_000_u32
-  return exit_success
 do

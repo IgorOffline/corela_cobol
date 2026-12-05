@@ -1,0 +1,16 @@
+// named_call_one_ret.corela
+
+expect_fail "'double_fn' returns one value, double, so a val takes it, as in 'val double to double_fn ...'"_str
+
+// The one value of a fn is taken by a val
+fn double_fn x_i32 ret double_i32
+di
+  val double to math_add x_i32 x_i32
+  return double
+do
+
+main
+di
+  call double_fn of 4_i32 with ret double: eight
+  assert eight expect 8_i32
+do

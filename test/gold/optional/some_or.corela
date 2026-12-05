@@ -19,7 +19,7 @@ do
 
 main
 di
-  val set to 7_optional_u32
+  val set to 7_u32 as optional_u32
   val one to set some_or 0_u32
   assert one expect 7_u32
   val missing to none_u32

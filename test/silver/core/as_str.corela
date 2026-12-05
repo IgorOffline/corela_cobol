@@ -1,24 +1,10 @@
 // as_str.corela
 
-// 'as str' makes a str of a value:
-// a number as str_add joins it,
-// a bool as true or false, and a str as it is, so a join
-// can start with it
+expect_fail "'as str': as converts numbers, and str_add makes a str of a value"_str
+
+// str_add is the one way to make a str of a number or a bool
 main
 di
-  val ready to true_bool
-  val line to "ready: "_str str_add ready as str str_add ", slot "_str str_add 3_u32
-  assert line expect "ready: true, slot 3"_str
-  val first to 15_i32 as str str_add " cubes"_str
-  assert first expect "15 cubes"_str
-  val real to 1_i32 as f64 as str
-  assert real expect "1.0"_str
-  val off to false_bool as str
-  assert off expect "false"_str
-  val tint to "FF8800"_hex_str as str
-  assert tint expect "FF8800"_str
-  val count to 7_i32
-    then as str
-    str_add "!"_str
-  assert count expect "7!"_str
+  val count to 15_i32 as str
+  assert count expect "15"_str
 do

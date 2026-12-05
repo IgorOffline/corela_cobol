@@ -30,7 +30,6 @@ lega font_
 lega exit_failure
 lega exit_success
 lega false_bool
-lega true_bool
 
 // sections
 lega main

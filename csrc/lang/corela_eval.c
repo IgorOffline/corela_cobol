@@ -327,16 +327,9 @@ gchar *value_to_string(const CorelaValue *v) {
       if (!v->some) {
         return g_strdup_printf("%s%s", NONE_PREFIX, type_info(inner)->suffix);
       }
-      if (is_rec(inner)) {
-        CorelaValue plain = some_inner(v);
-        return rec_to_string(&plain);
-      }
-      CorelaValue plain = *v;
-      plain.type = inner;
-      g_autofree gchar *shown = value_to_string(&plain);
-      int keep = (int)(strlen(shown) - strlen(type_info(inner)->suffix) - 1);
-      return g_strdup_printf("%.*s%s%s", keep, shown, OPTIONAL_MARK,
-                             type_info(inner)->suffix);
+      // An optional that is there is written as its value
+      CorelaValue plain = some_inner(v);
+      return value_to_string(&plain);
     }
   }
   g_assert_not_reached();
@@ -764,6 +757,20 @@ gboolean is_index(const gchar *s) {
   return number != NULL && all_digits(number);
 }
 
+// An optional that is there is its value, which becomes one wherever an
+// optional is wanted, or with as, so 3_optional_i32 is written 3_i32;
+// mark is where _optional_ starts in joule
+static gboolean present_optional(Interp *in, const gchar *joule,
+                                 const gchar *mark) {
+  const gchar *suffix = mark + strlen(OPTIONAL_MARK);
+  g_autofree gchar *plain =
+      g_strdup_printf("%.*s_%s", (int)(mark - joule), joule, suffix);
+  return fail(in,
+              "'%s' is written %s, which is an optional wherever one is "
+              "wanted, and '%s as optional_%s' elsewhere",
+              joule, plain, plain, suffix);
+}
+
 static gboolean no_such_optional(Interp *in, const gchar *joule) {
   return fail(in, "'%s': an optional is of %s for now", joule, OPTIONAL_TYPES);
 }
@@ -797,16 +804,9 @@ static gboolean optional_atom(Interp *in, const gchar *joule,
         g_strdup_printf("%.*s_%s", (int)(mark - joule), joule, suffix);
     if (!is_literal(plain) && !g_str_equal(plain, "true_bool") &&
         !g_str_equal(plain, "false_bool")) {
-      return fail(in,
-                  "'%s' is not a value; a present optional is written as a "
-                  "value, as in 7_optional_i32 or true_optional_bool",
-                  joule);
+      return fail(in, "'%s' is not declared", joule);
     }
-    if (!eval_atom(in, plain, out)) {
-      return FALSE;
-    }
-    fit_optional(optionals[i].optional, out);
-    return TRUE;
+    return present_optional(in, joule, mark);
   }
   return no_such_optional(in, joule);
 }
@@ -817,7 +817,7 @@ static gboolean is_optional_joule(const gchar *joule) {
 }
 
 // A hex_str is 6 hex digits and a hex8_str 8, in upper case, with no #;
-// written is the suffix of the literal, as _hex_str or _optional_hex_str
+// written is the suffix of the literal, as _hex_str
 static gboolean check_hex(Interp *in, const gchar *text, CorelaType type,
                           const gchar *written) {
   const gchar *suffix = type_info(type)->suffix;
@@ -891,8 +891,10 @@ static gboolean parse_str(Interp *in, const gchar *joule, gboolean ini,
   static const CorelaType text_types[] = {CORELA_TYPE_STR, CORELA_TYPE_HEX,
                                           CORELA_TYPE_HEX8};
   const gchar *suffix = close + 1;
-  gboolean optional = g_str_has_prefix(suffix, OPTIONAL_MARK);
-  suffix += optional ? strlen(OPTIONAL_MARK) : (*suffix == '_');
+  if (g_str_has_prefix(suffix, OPTIONAL_MARK) && !ini) {
+    return present_optional(in, joule, suffix);
+  }
+  suffix += *suffix == '_';
   gsize k = 0;
   while (k < G_N_ELEMENTS(text_types) &&
          !g_str_equal(suffix, type_info(text_types[k])->suffix)) {
@@ -910,11 +912,11 @@ static gboolean parse_str(Interp *in, const gchar *joule, gboolean ini,
                 "written str_double_quote, as in '\"say \"_str str_add "
                 "str_double_quote'");
   }
-  if (k == G_N_ELEMENTS(text_types) || (!optional && close[1] != '_')) {
+  if (k == G_N_ELEMENTS(text_types) || close[1] != '_') {
     return fail(in,
                 "a string needs the suffix _str, as in \"text\"_str, or "
-                "_hex_str or _hex8_str for a color, as in \"FF8800\"_hex_str; "
-                "as an optional, \"text\"_optional_str");
+                "_hex_str or _hex8_str for a color, as in "
+                "\"FF8800\"_hex_str");
   }
   CorelaType type = text_types[k];
   g_autofree gchar *text = g_strndup(joule + 1, (gsize)(close - joule - 1));
@@ -939,11 +941,6 @@ static gboolean parse_str(Interp *in, const gchar *joule, gboolean ini,
   }
   *out = (CorelaValue){.type = type,
                        .s = g_string_chunk_insert_const(in->strings, text)};
-  if (optional) {
-    CorelaType want;
-    optional_of(type, &want);
-    fit_optional(want, out);
-  }
   return TRUE;
 }
 
@@ -1485,7 +1482,7 @@ static gboolean is_trim_space(const gchar *p) {
   return g_unichar_isspace(g_utf8_get_char(p));
 }
 
-// The text of a str, a number or a bool as str_add and 'as str' join it
+// The text of a str, a number or a bool as str_add joins it
 static const gchar *joined_text(gchar **number, const CorelaValue *v) {
   if (is_number(v->type)) {
     *number = number_text(v);
@@ -1639,28 +1636,6 @@ gboolean shift_or_tail(Interp *in, gchar **joules, gsize n, CorelaValue *acc) {
   return TRUE;
 }
 
-// 'as str' writes a number as str_add joins it and a bool as true or false,
-// and keeps the text of a str, hex_str or hex8_str
-static gboolean as_str(Interp *in, CorelaValue *acc) {
-  gboolean is_bool = acc->type == CORELA_TYPE_BOOL;
-  if (!is_bool && !is_number(acc->type) &&
-      type_info(acc->type)->kind != KIND_STR) {
-    return fail(in,
-                "'as str' takes a number, a bool or a str, but the value is "
-                "%s",
-                type_name(acc->type));
-  }
-  if (in->checking) {
-    *acc = blank_value(CORELA_TYPE_STR);
-    return TRUE;
-  }
-  g_autofree gchar *number = NULL;
-  const gchar *text = joined_text(&number, acc);
-  *acc = (CorelaValue){.type = CORELA_TYPE_STR,
-                       .s = g_string_chunk_insert_const(in->strings, text)};
-  return TRUE;
-}
-
 static gboolean as_step(Interp *in, const gchar *type_joule, CorelaValue *acc) {
   for (gsize i = 0; i < G_N_ELEMENTS(optionals); i++) {
     if (g_str_equal(type_joule, type_info(optionals[i].optional)->suffix)) {
@@ -1679,13 +1654,15 @@ static gboolean as_step(Interp *in, const gchar *type_joule, CorelaValue *acc) {
                 type_joule, type_name(acc->type));
   }
   if (g_str_equal(type_joule, "str")) {
-    return as_str(in, acc);
+    return fail(in,
+                "'as str': as converts numbers, and str_add makes a str of a "
+                "value, as in 'str_empty str_add 15_i32'");
   }
   CorelaType to;
   if (!number_type(type_joule, &to)) {
     return fail(in,
                 "'as %s': '%s' is not a type 'as' takes, which are i32, i64, "
-                "u32, u64, f32, f64 and str",
+                "u32, u64, f32 and f64",
                 type_joule, type_joule);
   }
   if (!is_number(acc->type)) {
@@ -1780,7 +1757,6 @@ static gboolean eval_ara(Interp *in, gchar **joules, gsize n,
 
 static const gchar JOIN_EXAMPLE[] = "\"Hi, \"_str str_add name str_add 15_i32";
 
-// A value and its 'as TYPE', as in 'count as f64 as str'
 // The value inside the optional acc when it is there,
 // and the value of fallback, of the type inside it, when it is none
 gboolean some_or_step(Interp *in, const gchar *fallback, CorelaValue *acc) {
@@ -1810,12 +1786,13 @@ gboolean some_or_step(Interp *in, const gchar *fallback, CorelaValue *acc) {
   return TRUE;
 }
 
+// A value and its 'as TYPE', as in 'count as i64 as f64'
 static gboolean eval_cast(Interp *in, gchar **joules, gsize n,
                           CorelaValue *out) {
   return eval_atom(in, joules[0], out) && as_tail(in, joules + 1, n - 1, out);
 }
 
-// The value of a join at i, as in 'slot' or 'flag as str': a value and its
+// The value of a join at i, as in 'slot' or 'slot as f64': a value and its
 // 'as TYPE', up to the next str_add, which end then is at
 static gboolean join_part(Interp *in, gchar **joules, gsize n, gsize i,
                           const gchar *example, gsize *end, CorelaValue *out) {

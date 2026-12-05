@@ -96,8 +96,8 @@ di
     of divisor: 5_i32 with ret quotient: q, remainder: remainder_i32
   assert remainder_i32 expect 2_i32
   assert q expect 3_i32
-  // with ret can take the later rets alone, still in their order
-  call divide_fn of dividend: 9_i32, divisor: 4_i32 with ret remainder: left
+  // A val picks any one of the rets, and a call takes two or more
+  val left to divide_fn of dividend: 9_i32, divisor: 4_i32 with ret remainder
   assert left expect 1_i32
   // A call is a value wherever one fits: in a condition, an assert, a then
   // chain or an assignment

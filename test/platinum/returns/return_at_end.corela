@@ -1,0 +1,16 @@
+// return_at_end.corela
+
+expect_fail "'check_fn' ends at its 'do' anyway, so the return before it goes"_str
+
+// A fn that returns nothing ends at its do, so a return on its last line
+// leaves nothing early
+fn check_fn n_i32
+di
+  assert n_i32 expect 1_i32
+  return
+do
+
+main
+di
+  call check_fn of 1_i32
+do

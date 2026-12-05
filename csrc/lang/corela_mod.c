@@ -423,6 +423,35 @@ static gboolean join_of_lines(Interp *in, GPtrArray *all) {
   return TRUE;
 }
 
+// A block that does nothing holds pass, so an empty one is never a body left
+// out by mistake; a rec lists its fields and an expected_output the lines it
+// prints, which have their own checks
+static gboolean check_empty_blocks(Interp *in, GPtrArray *all) {
+  const gchar *head = "";
+  for (gsize i = 0; i < all->len; i++) {
+    const gchar *line = g_ptr_array_index(all, i);
+    if (!is_code(line)) {
+      continue;
+    }
+    gsize next = i + 1;
+    while (next < all->len && !is_code(g_ptr_array_index(all, next))) {
+      next++;
+    }
+    gboolean listing = g_str_has_prefix(head, "rec ") ||
+                       g_str_has_prefix(head, "pub rec ") ||
+                       g_str_equal(head, "expected_output");
+    if (g_str_equal(line, "di") && next < all->len &&
+        g_str_equal(g_ptr_array_index(all, next), "do") && !listing) {
+      in->line = i + 1;
+      return fail(in,
+                  "a block that does nothing holds pass, as in 'di', then "
+                  "'pass', then 'do'");
+    }
+    head = line;
+  }
+  return TRUE;
+}
+
 gboolean read_sources(Interp *in, const gchar *source, GPtrArray *all) {
   in->sources = g_array_new(FALSE, TRUE, sizeof(Source));
   in->scopes = g_array_new(FALSE, TRUE, sizeof(Scope));
@@ -459,7 +488,7 @@ gboolean read_sources(Interp *in, const gchar *source, GPtrArray *all) {
       }
     }
   }
-  if (!join_of_lines(in, all)) {
+  if (!join_of_lines(in, all) || !check_empty_blocks(in, all)) {
     return FALSE;
   }
   g_ptr_array_add(all, NULL);

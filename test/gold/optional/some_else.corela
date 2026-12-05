@@ -66,7 +66,7 @@ di
   // 0, 1, 2, 3, 4 and 5 for 0 to 11, then 6 for 12, and 13 stops it
   assert halves_fn of 20_i32 expect 21_i32
   // main returns as a fn does, so here the value is there and it goes on
-  val picked to 5_optional_u32
+  val picked to 5_u32 as optional_u32
   val count to picked some_else return exit_failure
   assert count expect 5_u32
 do
