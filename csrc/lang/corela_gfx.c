@@ -27,7 +27,8 @@ static const gchar CAMERA_EXAMPLE[] =
     "gfx_camera_3d eye_x eye_y eye_z target_x target_y target_z";
 static const gchar RECTANGLE_EXAMPLE[] =
     "gfx_draw_rectangle left top width height shade";
-static const gchar FONT_EXAMPLE[] = "label = \"font/IntelOneMono-Medium.ttf\"";
+static const gchar FONT_EXAMPLE[] =
+    "label = \"font/IntelOneMono-Medium.ttf\"_str";
 static const gchar CUBE_EXAMPLE[] =
     "gfx_draw_cube x y z width height depth leaves";
 
@@ -621,15 +622,15 @@ static gboolean eval_key(Interp *in, gchar **joules, gsize n,
   if (n != 2 || !g_str_has_prefix(joules[1], KEY_PREFIX)) {
     return fail(in,
                 "%s takes a key of regina.ini, as in '%s key_walk' of walk = "
-                "\"W\" in [key]",
+                "\"W\"_str in [key]",
                 head, head);
   }
   gpointer code;
   if (!g_hash_table_lookup_extended(in->keys, joules[1], NULL, &code)) {
     const gchar *word = joules[1] + strlen(KEY_PREFIX);
-    return fail(in,
-                "'%s' is not in [key] of regina.ini, where %s = \"W\" is %s",
-                joules[1], word, joules[1]);
+    return fail(
+        in, "'%s' is not in [key] of regina.ini, where %s = \"W\"_str is %s",
+        joules[1], word, joules[1]);
   }
   const guint8 *keys = g_str_equal(head, "gfx_key_held") ? in->input.held
                        : g_str_equal(head, "gfx_key_pressed")
@@ -671,7 +672,7 @@ gboolean eval_gfx(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
     gboolean x = g_str_equal(head, "gfx_mouse_move_x");
     gdouble moved = x ? in->input.mouse_x : in->input.mouse_y;
     gboolean invert = x ? in->mouse_invert_x : in->mouse_invert_y;
-    gdouble scale = (gdouble)in->mouse_sensitivity / 100.0;
+    gdouble scale = in->mouse_sensitivity;
     gfloat f = in->checking ? 0.0f : (gfloat)(moved * scale);
     *out = (CorelaValue){.type = CORELA_TYPE_F32, .f = invert ? -f : f};
     return TRUE;

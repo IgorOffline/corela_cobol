@@ -2259,8 +2259,8 @@ static gboolean check_gfx(Interp *in, gsize main_line) {
   in->line = main_line;
   return fail(in,
               "gfx_main opens a window as big as [gfx] of regina.ini says, "
-              "and it has no [gfx], as in [gfx] with width = 512 and height "
-              "= 288");
+              "and it has no [gfx], as in [gfx] with width = 512_u32 and "
+              "height = 288_u32");
 }
 
 // The window keeps its own reference to each font it shows

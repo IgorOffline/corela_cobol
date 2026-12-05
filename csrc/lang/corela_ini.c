@@ -3,13 +3,17 @@
 // A corela application has its settings in the directory of its programs,
 // next to lega.corela, in two ini files:
 //
+// Each value of both is a corela value with its type, as a val is, as
+// 512_u32, 1d25_f32, "W"_str or true_bool
+//
 // regina.ini is the same for every application, and every application has
-// one. Its group meta names the application and the corela it is written
-// for, and it runs on that corela only, unless skip_version_check = true
+// one, and each of its keys takes one type. Its group meta names the
+// application and the corela it is written for, and it runs on that corela
+// only, unless skip_version_check = true_bool
 //
 //   [meta]
-//   name = "shapes"
-//   version = "0.1.1"
+//   name = "shapes"_str
+//   version = "0.1.1"_str
 //
 // An application of gfx_main has the group gfx too, the size of its window
 // in pixels and, if not 30, the most frames it shows a second, and if not
@@ -17,32 +21,35 @@
 // have the group key, which names the keys its programs read, as key_walk
 //
 //   [gfx]
-//   width = 512
-//   height = 288
-//   fps_max = 60
-//   fov = 75
+//   width = 512_u32
+//   height = 288_u32
+//   fps_max = 60_u32
+//   fov = 75_u32
 //
 //   [key]
-//   walk = "W"
-//   quit = "ESCAPE"
+//   walk = "W"_str
+//   quit = "ESCAPE"_str
 //
 // It can have the group font, which names the TrueType fonts of
 // gfx_draw_text, each a file in the directory of the application or below
 // it, as font_label; and the group mouse, how far gfx_mouse_move_x and
-// gfx_mouse_move_y say the locked mouse moved, in percent of its pixels if
-// not 100, and whether either way is turned around
+// gfx_mouse_move_y say the locked mouse moved, and whether either way is
+// turned around. Sensitivity: An f32 that the
+// pixels the mouse moved are multiplied by, 1d0_f32 if not given, so a
+// program that turns 0.022 degrees a pixel, turns as
+// it does with the same sensitivity
 //
 //   [font]
-//   label = "font/IntelOneMono-Medium.ttf"
+//   label = "font/IntelOneMono-Medium.ttf"_str
 //
 //   [mouse]
-//   sensitivity = 25
-//   invert_x = false
-//   invert_y = true
+//   sensitivity = 1d25_f32
+//   invert_x = false_bool
+//   invert_y = true_bool
 //
 // mono.ini is the application's own, with the groups and keys it chooses,
-// and an application has one or none. Each value is a corela value with its
-// type, which the programs read as mono_GROUP_KEY, as mono_player_walk_speed
+// and an application has one or none. The programs read its values as
+// mono_GROUP_KEY, as mono_player_walk_speed
 //
 //   [player]
 //   walk_speed = 2d5_f32
@@ -101,7 +108,8 @@ static gboolean ini_read(Interp *in, const gchar *text, IniGroup on_group,
     const gchar *key = g_strstrip(line);
     const gchar *value = g_strstrip(equals + 1);
     if (*key == '\0') {
-      return fail(in, "a key has a name before its =, as in name = \"shapes\"");
+      return fail(in,
+                  "a key has a name before its =, as in name = \"shapes\"_str");
     }
     if (group == NULL) {
       return fail(in,
@@ -175,48 +183,84 @@ static gboolean regina_group(Interp *in, const gchar *group, gpointer data) {
   return TRUE;
 }
 
-static gboolean regina_text(Interp *in, const gchar *key, const gchar *value,
-                            gchar **out) {
-  gsize len = strlen(value);
-  if (len < 3 || value[0] != '"' || value[len - 1] != '"' ||
-      memchr(value + 1, '"', len - 2) != NULL) {
-    return fail(in, "%s is text in quotes, as in %s = \"%s\"", key, key,
-                g_str_equal(key, "version") ? CORELA_VERSION : "shapes");
+// A value of regina.ini, one corela value of the type of its key,
+// as width = 512_u32; example is what a message shows after KEY =
+static gboolean regina_value(Interp *in, const gchar *key, const gchar *value,
+                             CorelaType want, const gchar *example,
+                             CorelaValue *out) {
+  if (!parse_ini_value(in, key, value, example, out)) {
+    return FALSE;
   }
-  *out = g_strndup(value + 1, len - 2);
+  if (out->type != want) {
+    return fail(in, "%s is %s, as in %s = %s, not %s", key, type_name(want),
+                key, example, type_name(out->type));
+  }
   return TRUE;
 }
 
-// A whole number, digits grouped as in a corela number, as 1_920
+// A str with text in it, as "shapes"_str
+static gboolean regina_text(Interp *in, const gchar *key, const gchar *value,
+                            const gchar *example, gchar **out) {
+  CorelaValue v;
+  if (!regina_value(in, key, value, CORELA_TYPE_STR, example, &v)) {
+    return FALSE;
+  }
+  if (v.s[0] == '\0') {
+    return fail(in, "%s is a str with text in it, as in %s = %s", key, key,
+                example);
+  }
+  *out = g_strdup(v.s);
+  return TRUE;
+}
+
+// A u32 from min to max, which range says, as 1_920_u32
 static gboolean regina_number(Interp *in, const gchar *key, const gchar *value,
                               guint32 min, guint32 max, const gchar *range,
-                              guint32 *out) {
-  g_autofree gchar *digits = ungrouped(value);
-  guint64 n;
-  if (digits == NULL || !all_digits(digits) ||
-      !g_ascii_string_to_unsigned(digits, 10, min, max, &n, NULL)) {
-    return fail(in, "%s is a whole number from %s, not '%s'", key, range,
-                value);
+                              const gchar *example, guint32 *out) {
+  CorelaValue v;
+  if (!regina_value(in, key, value, CORELA_TYPE_U32, example, &v)) {
+    return FALSE;
   }
-  *out = (guint32)n;
+  if (v.u < min || v.u > max) {
+    return fail(in, "%s is from %s, as in %s = %s, not '%s'", key, range, key,
+                example, value);
+  }
+  *out = (guint32)v.u;
+  return TRUE;
+}
+
+// An f32 from min to max, which range says, as 1d25_f32
+static gboolean regina_real(Interp *in, const gchar *key, const gchar *value,
+                            gdouble min, gdouble max, const gchar *range,
+                            const gchar *example, gdouble *out) {
+  CorelaValue v;
+  if (!regina_value(in, key, value, CORELA_TYPE_F32, example, &v)) {
+    return FALSE;
+  }
+  if (v.f < min || v.f > max) {
+    return fail(in, "%s is from %s, as in %s = %s, not '%s'", key, range, key,
+                example, value);
+  }
+  *out = v.f;
   return TRUE;
 }
 
 static gboolean gfx_key(Interp *in, const gchar *key, const gchar *value) {
   if (g_str_equal(key, "width")) {
-    return regina_number(in, key, value, 16, 8192, "16 to 8_192",
-                         &in->window.width);
+    return regina_number(in, key, value, 16, 8192, "16_u32 to 8_192_u32",
+                         "512_u32", &in->window.width);
   }
   if (g_str_equal(key, "height")) {
-    return regina_number(in, key, value, 16, 8192, "16 to 8_192",
-                         &in->window.height);
+    return regina_number(in, key, value, 16, 8192, "16_u32 to 8_192_u32",
+                         "288_u32", &in->window.height);
   }
   if (g_str_equal(key, "fps_max")) {
-    return regina_number(in, key, value, 1, 240, "1 to 240",
+    return regina_number(in, key, value, 1, 240, "1_u32 to 240_u32", "30_u32",
                          &in->window.fps_max);
   }
   if (g_str_equal(key, "fov")) {
-    return regina_number(in, key, value, 1, 179, "1 to 179", &in->window.fov);
+    return regina_number(in, key, value, 1, 179, "1_u32 to 179_u32", "60_u32",
+                         &in->window.fov);
   }
   return fail(in,
               "the group gfx has only the keys width, height, fps_max and "
@@ -236,13 +280,13 @@ static gboolean key_key(Interp *in, const gchar *key, const gchar *value) {
     return fail(in, "%s is longer than the %d bytes of a name", name,
                 CORELA_NAME_MAX - 1);
   }
-  gsize len = strlen(value);
-  g_autofree gchar *text = len >= 2 && value[0] == '"' && value[len - 1] == '"'
-                               ? g_strndup(value + 1, len - 2)
-                               : NULL;
+  g_autofree gchar *text = NULL;
+  if (!regina_text(in, key, value, "\"W\"_str", &text)) {
+    return FALSE;
+  }
   guint code;
-  if (text == NULL || !key_code(text, &code)) {
-    return fail(in, "%s names a key in quotes, as in %s = \"W\": %s", key, key,
+  if (!key_code(text, &code)) {
+    return fail(in, "%s names a key, as in %s = \"W\"_str: %s", key, key,
                 key_names());
   }
   g_hash_table_insert(in->keys, g_steal_pointer(&name), GUINT_TO_POINTER(code));
@@ -261,7 +305,7 @@ static gboolean is_font(GBytes *bytes) {
 // A key of the group font is a word, and the program reads it as font_WORD;
 // its file is in the directory of the application or below it
 static gboolean font_key(Interp *in, const gchar *key, const gchar *value) {
-  static const gchar EXAMPLE[] = "font/IntelOneMono-Medium.ttf";
+  static const gchar EXAMPLE[] = "\"font/IntelOneMono-Medium.ttf\"_str";
   if (!mono_word(in, "font", key)) {
     return FALSE;
   }
@@ -274,15 +318,9 @@ static gboolean font_key(Interp *in, const gchar *key, const gchar *value) {
     G_STATIC_ASSERT(CORELA_FONTS_MAX == 16);
     return fail(in, "[font] has 16 fonts at most");
   }
-  gsize len = strlen(value);
-  g_autofree gchar *file = len >= 3 && value[0] == '"' &&
-                                   value[len - 1] == '"' &&
-                                   memchr(value + 1, '"', len - 2) == NULL
-                               ? g_strndup(value + 1, len - 2)
-                               : NULL;
-  if (file == NULL) {
-    return fail(in, "%s names a font file in quotes, as in %s = \"%s\"", key,
-                key, EXAMPLE);
+  g_autofree gchar *file = NULL;
+  if (!regina_text(in, key, value, EXAMPLE, &file)) {
+    return FALSE;
   }
   g_auto(GStrv) parts = g_strsplit(file, "/", -1);
   gboolean below = !g_path_is_absolute(file) && strchr(file, '\\') == NULL;
@@ -293,7 +331,7 @@ static gboolean font_key(Interp *in, const gchar *key, const gchar *value) {
   if (!below) {
     return fail(in,
                 "a font is in the directory of the application or below it, "
-                "with / between its folders, as in %s = \"%s\", so not \"%s\"",
+                "with / between its folders, as in %s = %s, so not \"%s\"_str",
                 key, EXAMPLE, file);
   }
   g_autofree gchar *dir = g_path_get_dirname(in->path);
@@ -317,17 +355,18 @@ static gboolean font_key(Interp *in, const gchar *key, const gchar *value) {
 
 static gboolean regina_bool(Interp *in, const gchar *key, const gchar *value,
                             gboolean *out) {
-  if (!g_str_equal(value, "true") && !g_str_equal(value, "false")) {
-    return fail(in, "%s is true or false, not '%s'", key, value);
+  CorelaValue v;
+  if (!regina_value(in, key, value, CORELA_TYPE_BOOL, "true_bool", &v)) {
+    return FALSE;
   }
-  *out = g_str_equal(value, "true");
+  *out = v.b;
   return TRUE;
 }
 
 static gboolean mouse_key(Interp *in, const gchar *key, const gchar *value) {
   if (g_str_equal(key, "sensitivity")) {
-    return regina_number(in, key, value, 1, 1000, "1 to 1_000",
-                         &in->mouse_sensitivity);
+    return regina_real(in, key, value, 0.01, 20.0, "0d01_f32 to 20d0_f32",
+                       "1d25_f32", &in->mouse_sensitivity);
   }
   if (g_str_equal(key, "invert_x")) {
     return regina_bool(in, key, value, &in->mouse_invert_x);
@@ -357,11 +396,12 @@ static gboolean regina_key(Interp *in, const gchar *group, const gchar *key,
     return mouse_key(in, key, value);
   }
   if (g_str_equal(key, "name")) {
-    return regina_text(in, key, value, &regina->name);
+    return regina_text(in, key, value, "\"shapes\"_str", &regina->name);
   }
   if (g_str_equal(key, "version")) {
     regina->version_line = in->line;
-    return regina_text(in, key, value, &regina->version);
+    g_autofree gchar *example = g_strdup_printf("\"%s\"_str", CORELA_VERSION);
+    return regina_text(in, key, value, example, &regina->version);
   }
   if (g_str_equal(key, "skip_version_check")) {
     return regina_bool(in, key, value, &regina->skip);
@@ -378,7 +418,7 @@ static gboolean regina_step(Interp *in) {
   Regina regina = {0};
   in->window.fps_max = 30;
   in->window.fov = 60;
-  in->mouse_sensitivity = 100;
+  in->mouse_sensitivity = 1.0;
   gboolean ok = ini_file(in, REGINA_FILE, TRUE, &path, &text) &&
                 ini_read(in, text, regina_group, regina_key, &regina);
   if (ok && regina.gfx != 0 &&
@@ -387,30 +427,30 @@ static gboolean regina_step(Interp *in) {
     ok = fail(in, "the group gfx needs the key %s, as in %s = %s",
               in->window.width == 0 ? "width" : "height",
               in->window.width == 0 ? "width" : "height",
-              in->window.width == 0 ? "512" : "288");
+              in->window.width == 0 ? "512_u32" : "288_u32");
   }
   if (ok && regina.meta == 0) {
     in->line = 0;
     ok = fail(in,
-              "%s needs the group meta, as in [meta] with name = \"shapes\" "
-              "and version = \"%s\"",
+              "%s needs the group meta, as in [meta] with name = "
+              "\"shapes\"_str and version = \"%s\"_str",
               REGINA_FILE, CORELA_VERSION);
   } else if (ok && (regina.name == NULL || regina.version == NULL)) {
     in->line = regina.meta;
     ok = regina.name == NULL
              ? fail(in,
                     "the group meta needs the key name, as in name = "
-                    "\"shapes\"")
+                    "\"shapes\"_str")
              : fail(in,
                     "the group meta needs the key version, as in version = "
-                    "\"%s\"",
+                    "\"%s\"_str",
                     CORELA_VERSION);
   } else if (ok && !regina.skip &&
              !g_str_equal(regina.version, CORELA_VERSION)) {
     in->line = regina.version_line;
     ok = fail(in,
               "'%s' is written for corela %s, but this is corela %s; "
-              "skip_version_check = true runs it all the same",
+              "skip_version_check = true_bool runs it all the same",
               regina.name, regina.version, CORELA_VERSION);
   }
   if (ok) {
@@ -462,7 +502,8 @@ static gboolean mono_key(Interp *in, const gchar *group, const gchar *key,
   }
   MonoValue *mono = g_new0(MonoValue, 1);
   mono->line = in->line;
-  if (!parse_ini_value(in, key, value, &mono->value)) {
+  if (!parse_ini_value(in, key, value, "2d5_f32, \"fast\"_str or true_bool",
+                       &mono->value)) {
     g_free(mono);
     return FALSE;
   }

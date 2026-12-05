@@ -349,9 +349,10 @@ typedef struct {
   gboolean camera;
   // The fonts of regina.ini, font_NAME to its number plus 1
   GHashTable *fonts;
-  // The group mouse of regina.ini: the moves are in percent of the pixels
-  // the mouse moved, and either way can be turned around
-  guint32 mouse_sensitivity;
+  // The group mouse of regina.ini: the moves are the pixels the mouse
+  // moved times the sensitivity, and either way can
+  // be turned around
+  gdouble mouse_sensitivity;
   gboolean mouse_invert_x;
   gboolean mouse_invert_y;
 
@@ -692,7 +693,7 @@ gboolean read_expect(Interp *in, const gchar *source);
 gboolean ini_step(Interp *in);
 gboolean mono_value(Interp *in, const gchar *joule, CorelaValue *out);
 gboolean parse_ini_value(Interp *in, const gchar *key, const gchar *value,
-                         CorelaValue *out);
+                         const gchar *example, CorelaValue *out);
 gboolean check_text(Interp *in, const gchar *path, const gchar *text,
                     gsize len);
 gint find_file(Interp *in, const gchar *dir, const gchar *name);
