@@ -7,5 +7,6 @@ gfx_main
 di
   val origin to 0d0_f32
   val side to 1d0_f32
-  gfx_draw_cube origin origin origin side side side mono_color_grass
+  gfx_draw_cube x: origin, y: origin, z: origin, width: side, height: side
+    of depth: side, color: mono_color_grass
 do

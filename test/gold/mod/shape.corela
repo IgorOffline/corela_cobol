@@ -6,9 +6,6 @@
 // private ones too
 io_raw_import "square.corela"_str
 
-// The degrees of a field of view, above 0 and below 180
-pub aka_i32 fov from 1_i32 to 180_i32
-
 // A val of the top level never changes; a pub one is seen by mod.corela too,
 // and a private one only here
 pub val corners to 4_i32
@@ -22,9 +19,9 @@ di
   return area
 do
 
-pub fn degrees_fn view_fov_aka_i32 ret degrees_f32
+pub fn degrees_fn view_i32 ret degrees_f32
 di
-  val degrees to view_fov_aka_i32 as i32 as f32
+  val degrees to view_i32 as f32
   val share to math_divide degrees half_turn
   val back to math_multiply share half_turn
   return back

@@ -10,5 +10,6 @@ di
   val top to 16d0_f32
   val width to -4d0_f32
   val height to 40d0_f32
-  gfx_draw_rectangle left top width height mono_color_ink
+  gfx_draw_rectangle left: left, top: top, width: width, height: height
+    of color: mono_color_ink
 do

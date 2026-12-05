@@ -12,6 +12,6 @@ do
 main
 di
   set_val fixed to 1_i32
-  call add_to_fn of 4_i32 fixed
+  call add_to_fn of amount: 4_i32, total: fixed
   assert fixed expect 1_i32
 do

@@ -1,7 +1,10 @@
 // fn.corela
 
 // A fn takes the values after its name, each typed by the end of its name,
-// and returns the values after ret
+// and returns the values after ret. A call gives a fn of two or more values
+// each by its name without its type, as 'a: 1_i32', in the order the fn
+// lists them, with a ',' between two; a fn of one value takes it without
+// its name. A fn of two or more rets returns each by name too
 fn add_fn a_i32 b_i32 ret sum_i32
 di
   val sum to math_add a_i32 b_i32
@@ -12,7 +15,7 @@ fn divide_fn dividend_i32 divisor_i32 ret quotient_i32 remainder_i32
 di
   val quotient to math_divide dividend_i32 divisor_i32
   val remainder to math_mod dividend_i32 divisor_i32
-  return quotient remainder
+  return quotient: quotient, remainder: remainder
 do
 
 // A return can come from inside any block; the rest of the fn is skipped
@@ -40,6 +43,29 @@ di
   return greeting
 do
 
+// A parameter ends in its type, and hex_str goes whole,
+// so tint_hex_str is a hex_str and not a str
+fn keep_fn tint_hex_str ret kept_hex_str
+di
+  return tint_hex_str
+do
+
+fn glass_fn ret glass_hex8_str
+di
+  return "FF8800CC"_hex8_str
+do
+
+// An assert can be in a fn. If it fails, the program stops: each block that
+// is still running frees its set_val and set_var values on the way out,
+// newest first, and main reports the asserts so far
+fn halve_fn n_u32 ret half_u32
+di
+  set_val half to math_divide n_u32 2_u32
+  // Only an even number halves exactly
+  assert math_multiply half 2_u32 expect n_u32
+  return half
+do
+
 // A fn without ret returns nothing; a bare return leaves it early, before
 // the division by zero
 fn check_fn count_u32
@@ -54,16 +80,25 @@ do
 main
 di
   // val takes the one value of a fn
-  val three to add_fn of 1_i32 2_i32
+  val three to add_fn of a: 1_i32, b: 2_i32
   assert three expect 3_i32
+  // A line that starts with of gives more values to the line above it
+  val seven to add_fn of a: 3_i32
+    of b: 4_i32
+  assert seven expect 7_i32
   // with ret picks one of several values
-  val quotient to divide_fn of 17_i32 5_i32 with ret quotient_i32
+  val quotient to divide_fn of dividend: 17_i32
+    of divisor: 5_i32 with ret quotient
   assert quotient expect 3_i32
-  // call takes values as vals of their own names, or of the name after to,
-  // in any order
-  call divide_fn of 17_i32 5_i32 with ret remainder_i32 quotient_i32 to q
+  // call takes values by the names of the rets, each as the val named
+  // after its ':', in the order the fn returns them
+  call divide_fn of dividend: 17_i32
+    of divisor: 5_i32 with ret quotient: q, remainder: remainder_i32
   assert remainder_i32 expect 2_i32
   assert q expect 3_i32
+  // with ret can take the later rets alone, still in their order
+  call divide_fn of dividend: 9_i32, divisor: 4_i32 with ret remainder: left
+  assert left expect 1_i32
   // A call is a value wherever one fits: in a condition, an assert, a then
   // chain or an assignment
   var sign_sum to 0_i32
@@ -74,13 +109,17 @@ di
   do
   assert sign_sum expect 2_i32
   assert sign_fn of 0d0_f64 expect 0_i32
-  var total to add_fn of 40_i32 1_i32
+  var total to add_fn of a: 40_i32, b: 1_i32
     then math_add 1_i32
   assert total expect 42_i32
-  total to add_fn of total total
+  total to add_fn of a: total, b: total
   assert total expect 84_i32
   assert answer_fn expect 42_i64
   assert greet_fn of "Corela"_str expect "Hi, Corela!"_str
   call check_fn of 0_u32
   call check_fn of 5_u32
+  assert keep_fn of "0A1B2C"_hex_str expect "0A1B2C"_hex_str
+  assert glass_fn expect "FF8800CC"_hex8_str
+  val half to halve_fn of 10_u32
+  assert half expect 5_u32
 do

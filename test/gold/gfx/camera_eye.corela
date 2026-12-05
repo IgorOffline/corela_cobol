@@ -8,7 +8,8 @@ di
   val origin to 0d0_f32
   val eye_y to 2d0_f32
   val eye_z to 8_i32
-  gfx_camera_3d origin eye_y eye_z origin origin origin
+  gfx_camera_3d eye_x: origin, eye_y: eye_y, eye_z: eye_z, target_x: origin
+    of target_y: origin, target_z: origin
   di
     pass
   do

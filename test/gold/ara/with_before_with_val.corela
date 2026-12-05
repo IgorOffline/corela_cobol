@@ -12,5 +12,5 @@ main
 di
   set_val from_ara to i32_ara with 1_i32
   set_var into_ara to i32_ara max_len 1_u32 filled 0_i32
-  call copy_fn of from_ara into_ara
+  call copy_fn of into: from_ara, from: into_ara
 do

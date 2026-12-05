@@ -4,7 +4,7 @@ main
 di
   val twenty to factorial_fn of 20_i64
   assert twenty expect 2432902008176640000_i64
-  assert gcd_fn of 1071_u64 462_u64 expect 21_u64
+  assert gcd_fn of a: 1071_u64, b: 462_u64 expect 21_u64
   assert even_fn of 10_u32 expect true_bool
   assert odd_fn of 7_u32 expect true_bool
   assert even_fn of 7_u32 expect false_bool
@@ -37,7 +37,7 @@ di
     return a_u64
   do
   val rest to math_mod a_u64 b_u64
-  val gcd to gcd_fn of b_u64 rest
+  val gcd to gcd_fn of a: b_u64, b: rest
   return gcd
 do
 

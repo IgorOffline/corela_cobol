@@ -50,7 +50,7 @@ di
   1_gaps_ara to none_str
   assert join_set_fn of gaps_ara expect "Helloworld"_str
   set_var tints_ara to hex_str_ara max_len 3_u32 filled "000000"_hex_str
-  call paint_fn of "00FF00"_hex_str tints_ara
+  call paint_fn of tint: "00FF00"_hex_str, tints: tints_ara
   assert 2_tints_ara expect "00FF00"_hex_str
   set_var glass_ara to optional_hex8_str_ara max_len 2_u32
   0_glass_ara to "FF8800CC"_hex8_str

@@ -12,6 +12,6 @@ do
 main
 di
   set_var total to 1_i32
-  call add_to_fn of total 4_i32
+  call add_to_fn of set_var: total, total: 4_i32
   assert total expect 5_i32
 do

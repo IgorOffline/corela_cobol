@@ -7,5 +7,6 @@ main
 di
   val origin to 0d0_f32
   val corner to 8d0_f32
-  gfx_draw_triangle origin origin corner origin origin corner mono_color_orange
+  gfx_draw_triangle x1: origin, y1: origin, x2: corner, y2: origin, x3: origin
+    of y3: corner, color: mono_color_orange
 do

@@ -12,6 +12,6 @@ do
 
 main
 di
-  assert divide_fn of 8_i32 2_i32 expect 4_i32
-  assert divide_fn of 1_i32 0_i32 expect 0_i32
+  assert divide_fn of a: 8_i32, b: 2_i32 expect 4_i32
+  assert divide_fn of a: 1_i32, b: 0_i32 expect 0_i32
 do
