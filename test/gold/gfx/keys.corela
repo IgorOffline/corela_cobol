@@ -26,7 +26,7 @@ di
       return exit_success
     do
     val walking to gfx_key_held key_walk
-    x to moved_fn of x walking
+    x to moved_fn of x: x, walking: walking
   do
   val let_go to gfx_key_released key_walk
   assert let_go expect false_bool

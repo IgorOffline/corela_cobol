@@ -1,0 +1,11 @@
+// rec_mod.corela
+
+// A pub rec of a module is seen by every file that reads it, as a pub fn
+// is; the recs of its fields are pub too
+mod "rec_shapes.corela"_str
+
+main
+di
+  val corner_rec to spot_rec with x: 1d0_f32, z: 99d0_f32
+  assert z_corner_rec expect 99d0_f32
+do

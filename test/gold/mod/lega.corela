@@ -23,7 +23,6 @@ lega di
 lega do
 
 // items
-lega aka_i32
 lega fn
 lega ret
 
@@ -38,7 +37,6 @@ lega expect_fail
 // statements
 lega assert
 lega expect
-lega from
 lega if
 lega of
 lega return

@@ -3,8 +3,8 @@
 // Before main runs, the check pass reads every fn and main once, each of
 // their blocks too, whatever its condition: a line with a wrong type or an
 // unknown name stops the program even if it would never run. A name that
-// is never read, a fn that is never called, or an aka_i32 that is never the
-// type of a parameter, stops it too, unless the name starts with une_.
+// is never read, or a fn that is never called, stops it too,
+// unless the name starts with une_.
 // Otherwise une_ changes nothing: a une_ name is a name like any other, and
 // une is no word in the middle of a name
 
@@ -12,26 +12,6 @@
 fn une_hello_fn
 di
   pass
-do
-
-// An aka_i32 that is never the type of a parameter
-aka_i32 une_percent from 0_i32 to 101_i32
-
-// The name of an aka_i32 is one word, or one word after une_, so the
-// parameter roll_une_dice_aka_i32 is a une_dice, and roll_dice_aka_i32 a dice
-aka_i32 une_dice from 1_i32 to 7_i32
-aka_i32 dice from 1_i32 to 4_i32
-
-fn pips_fn roll_une_dice_aka_i32 ret pips_i32
-di
-  val pips to roll_une_dice_aka_i32 as i32
-  return pips
-do
-
-fn small_fn roll_dice_aka_i32 ret pips_i32
-di
-  val pips to roll_dice_aka_i32 as i32
-  return pips
 do
 
 // A parameter that is never read
@@ -60,16 +40,14 @@ do
 
 fn two_fn ret low_i32 high_i32
 di
-  return 1_i32 2_i32
+  return low: 1_i32, high: 2_i32
 do
 
 main
 di
-  assert first_fn of 7_i32 8_i32 expect 7_i32
+  assert first_fn of left: 7_i32, une_right: 8_i32 expect 7_i32
   assert sign_fn of -5_i32 expect -1_i32
   assert sign_fn of 0_i32 expect 0_i32
-  assert pips_fn of 6_i32 expect 6_i32
-  assert small_fn of 3_i32 expect 3_i32
   // A une_ name can be read all the same
   val une_seven to 7_i32
   assert une_seven expect 7_i32
@@ -81,7 +59,7 @@ di
   do
   assert total expect 6_i32
   // A value taken from a call that is never read
-  call two_fn with ret high_i32 low_i32 to une_low
+  call two_fn with ret low: une_low, high: high_i32
   assert high_i32 expect 2_i32
   // Only what a line does when it runs, as a division by zero, waits for the
   // line to run

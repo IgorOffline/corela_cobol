@@ -8,22 +8,21 @@
 // draw_cube: its center, then its width, height and depth in f32 units,
 // then its color
 
-// A place on an axis, in units, and a size, more than 0
-aka_f32 place from -1_000d0_f32 to 1_000d0_f32
-aka_f32 units from 0d001_f32 to 1_000d0_f32
-
-fn block_fn x_place_aka_f32 y_place_aka_f32 side_units_aka_f32 color_hex8_str
+fn block_fn x_f32 y_f32 side_f32 color_hex8_str
 di
   val z to 0d0_f32
-  gfx_draw_cube x_place_aka_f32 y_place_aka_f32 z side_units_aka_f32 side_units_aka_f32 side_units_aka_f32 color_hex8_str
+  gfx_draw_cube x: x_f32, y: y_f32, z: z
+    of width: side_f32, height: side_f32
+    of depth: side_f32, color: color_hex8_str
 do
 
-fn crate_fn x_place_aka_f32 color_hex_str
+fn crate_fn x_f32 color_hex_str
 di
   val y to 0d5_f32
   val z to 0d0_f32
   val side to 1d0_f32
-  gfx_draw_cube x_place_aka_f32 y z side side side color_hex_str
+  gfx_draw_cube x: x_f32, y: y, z: z, width: side, height: side
+    of depth: side, color: color_hex_str
 do
 
 gfx_main
@@ -35,19 +34,23 @@ di
   val target_x to 0d0_f32
   val target_y to 0d5_f32
   val target_z to 0d0_f32
-  gfx_camera_3d eye_x eye_y eye_z target_x target_y target_z
+  gfx_camera_3d eye_x: eye_x, eye_y: eye_y, eye_z: eye_z, target_x: target_x
+    of target_y: target_y, target_z: target_z
   di
     val ground_y to -0d05_f32
     val ground_side to 8d0_f32
     val ground_height to 0d1_f32
-    gfx_draw_cube target_x ground_y target_z ground_side ground_height ground_side mono_color_grass
-    call crate_fn of -1d5_f32 mono_color_stone
-    call crate_fn of 1d5_f32 mono_color_fire
-    call block_fn of 0d0_f32 1d5_f32 0d6_f32 mono_color_leaves
+    gfx_draw_cube x: target_x, y: ground_y, z: target_z, width: ground_side
+      of height: ground_height, depth: ground_side, color: mono_color_grass
+    call crate_fn of x: -1d5_f32, color: mono_color_stone
+    call crate_fn of x: 1d5_f32, color: mono_color_fire
+    call block_fn of x: 0d0_f32, y: 1d5_f32, side: 0d6_f32
+      of color: mono_color_leaves
   do
   val corner to 8d0_f32
   val edge to 40d0_f32
-  gfx_draw_triangle corner corner edge corner corner edge mono_color_white
+  gfx_draw_triangle x1: corner, y1: corner, x2: edge, y2: corner, x3: corner
+    of y3: edge, color: mono_color_white
   gfx_next_frame
   sleep_ms 1_000_u32
   return exit_success

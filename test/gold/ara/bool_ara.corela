@@ -31,7 +31,7 @@ do
 // The sieve of Eratosthenes crosses out every multiple of each prime
 fn sieve_fn with prime_bool_ara
 di
-  call fill_fn of true_bool prime_bool_ara
+  call fill_fn of value: true_bool, flags: prime_bool_ara
   0_prime_bool_ara to false_bool
   1_prime_bool_ara to false_bool
   for n from 2_u32 to ara_len prime_bool_ara
@@ -58,7 +58,7 @@ di
   val third to 2_u32
   third_flags_ara to true_bool
   assert count_fn of flags_ara expect 2_i32
-  call fill_fn of false_bool flags_ara
+  call fill_fn of value: false_bool, flags: flags_ara
   assert count_fn of flags_ara expect 0_i32
   set_var prime_ara to bool_ara max_len 30_u32 filled false_bool
   call sieve_fn of prime_ara

@@ -6,7 +6,8 @@ expect_fail "gfx_camera_3d takes its values by name, so its line says what each 
 // takes its values by name
 gfx_main
 di
-  gfx_camera_3d 3d0_f32 3d0_f32 6d0_f32 0d0_f32 0d5_f32 0d0_f32
+  gfx_camera_3d eye_x: 3d0_f32, eye_y: 3d0_f32, eye_z: 6d0_f32
+    of target_x: 0d0_f32, target_y: 0d5_f32, target_z: 0d0_f32
   di
     pass
   do

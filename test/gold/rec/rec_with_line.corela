@@ -1,0 +1,11 @@
+// rec_with_line.corela
+
+expect_fail "a with line goes on from a line that makes or names a rec, as in 'val start_rec to place_rec' and then 'with x: 0d0_f32'"_str
+
+// A with line goes on from a rec
+main
+di
+  val count to 3_i32
+    with x: 1_i32
+  assert count expect 3_i32
+do

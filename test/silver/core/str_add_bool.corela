@@ -1,9 +1,0 @@
-// str_add_bool.corela
-
-// A bool joins as the str of it, true or false
-main
-di
-  val ready to true_bool
-  val text to "ready: "_str str_add ready str_add ", done: "_str str_add false_bool
-  assert text expect "ready: true, done: false"_str
-do

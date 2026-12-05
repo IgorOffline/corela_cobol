@@ -12,8 +12,8 @@ do
 // A parameter on the heap can be passed on to another fn
 fn add_twice_fn amount_i32 with total_i32
 di
-  call add_to_fn of amount_i32 total_i32
-  call add_to_fn of amount_i32 total_i32
+  call add_to_fn of amount: amount_i32, total: total_i32
+  call add_to_fn of amount: amount_i32, total: total_i32
 do
 
 // A parameter after with_val is read where the caller keeps it, a set_val or
@@ -35,9 +35,9 @@ do
 main
 di
   set_var total to 1_i32
-  call add_to_fn of 4_i32 total
+  call add_to_fn of amount: 4_i32, total: total
   assert total expect 5_i32
-  call add_twice_fn of 10_i32 total
+  call add_twice_fn of amount: 10_i32, total: total
   assert total expect 25_i32
   assert bumped_fn of total expect 26_i32
   assert total expect 25_i32

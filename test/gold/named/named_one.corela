@@ -1,0 +1,16 @@
+// named_one.corela
+
+expect_fail "'double_fn' takes one value, so it goes without its name, as in 'double_fn of VALUE'"_str
+
+// A fn of one value takes it without its name
+fn double_fn x_i32 ret double_i32
+di
+  val double to math_add x_i32 x_i32
+  return double
+do
+
+main
+di
+  val two to double_fn of x: 1_i32
+  assert two expect 2_i32
+do

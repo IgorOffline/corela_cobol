@@ -7,8 +7,6 @@ lega _i32
 lega _i64
 lega _u32
 lega _u64
-lega _f32
-lega _f64
 lega _bool
 
 // suffix of fns
@@ -31,8 +29,6 @@ lega di
 lega do
 
 // items
-lega aka_i32
-lega except
 lega fn
 lega ret
 
@@ -45,7 +41,6 @@ lega from
 lega if
 lega of
 lega return
-lega set_val
 lega then
 lega to
 lega val
@@ -55,7 +50,6 @@ lega while
 // conditions
 lega and
 lega eq
-lega gt
 lega le
 lega lt
 lega not_eq
@@ -67,12 +61,8 @@ lega as
 lega shift_or
 
 // math
-lega math_abs
 lega math_add
-lega math_divide
 lega math_mod
 lega math_multiply
 lega math_pow
-lega math_round
-lega math_sqrt
 lega math_subtract

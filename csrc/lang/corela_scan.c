@@ -12,6 +12,7 @@ static const gchar WITH_EXAMPLE[] =
 static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
                             const gchar *what, GArray *slots) {
   gboolean params = g_str_equal(what, "parameter");
+  gboolean field = g_str_equal(what, "field");
   const gchar *by = NULL;
   for (gsize i = 0; i < n; i++) {
     if (g_str_equal(joules[i], "set_val") ||
@@ -56,17 +57,21 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
     const gchar *name = joules[i];
     const gchar *underscore = strrchr(name, '_');
     CorelaType found;
-    guint t = type_suffix(name, &found) ? (guint)found : G_N_ELEMENTS(types);
+    guint t = type_suffix(name, &found) ? (guint)found : G_MAXUINT;
     const gchar *mark = g_strrstr(name, OPTIONAL_MARK);
-    if (mark != NULL && !g_str_has_suffix(name, ARA_SUFFIX)) {
-      t = G_N_ELEMENTS(types);
+    CorelaType rec;
+    if (mark != NULL && !g_str_has_suffix(name, ARA_SUFFIX) &&
+        rec_word(mark + strlen(OPTIONAL_MARK), &rec) && is_rec(rec)) {
+      t = rec + 1;
+    } else if (mark != NULL && !g_str_has_suffix(name, ARA_SUFFIX)) {
+      t = G_MAXUINT;
       for (gsize o = 0; o < G_N_ELEMENTS(optionals); o++) {
         if (g_str_equal(mark + strlen(OPTIONAL_MARK),
-                        types[optionals[o].inner].suffix)) {
+                        type_info(optionals[o].inner)->suffix)) {
           t = optionals[o].optional;
         }
       }
-      if (t == G_N_ELEMENTS(types)) {
+      if (t == G_MAXUINT) {
         return fail(in, "%s '%s': an optional is of %s for now", what, name,
                     OPTIONAL_TYPES);
       }
@@ -80,7 +85,8 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
       if (type_suffix(stem, &elem)) {
         // A TYPE_ara holds TYPE, always there,
         // and an optional_TYPE_ara optional_TYPE
-        if (!optional_of(elem, NULL) && types[elem].kind != KIND_OPTIONAL) {
+        if (!optional_of(elem, NULL) &&
+            type_info(elem)->kind != KIND_OPTIONAL) {
           return fail(in,
                       "%s '%s': an ara is of %s, or of an optional of one, "
                       "for now",
@@ -89,6 +95,14 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
         ara = TRUE;
         t = elem;
       }
+    }
+    if (ara && field) {
+      return fail(in,
+                  "field '%s' is an ara, and a rec holds values, each there "
+                  "or optional; the ara holds the recs instead, as in "
+                  "'set_var spots_ara to optional_place_rec_ara max_len "
+                  "8_u32'",
+                  name);
     }
     if (ara && !params) {
       return fail(in,
@@ -102,82 +116,42 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
                   "comes after with_val or with, as in '%s'",
                   name, WITH_EXAMPLE);
     }
-    Aka *aka = NULL;
-    const gchar *tail = aka_tail(name);
-    const gchar *base_end = underscore;
-    if (ara) {
-      tail = NULL;
-    } else if (tail != NULL) {
-      g_autofree gchar *aka_name = aka_tail_name(tail);
-      const gchar *suffix = types[aka_tail_type(tail)].suffix;
-      aka = find_aka(in, aka_name);
-      if (aka == NULL) {
-        return fail(in, "%s '%s' ends in _%s%s%s, but there is no aka_%s %s",
-                    what, name, aka_name, AKA_MARK, suffix, suffix, aka_name);
-      }
-      if (!check_visible(in, aka->name, aka->scope, aka->pub)) {
-        return FALSE;
-      }
-      if (aka->type != aka_tail_type(tail)) {
-        return fail(in,
-                    "%s '%s': %s is an aka_%s, so it is written as "
-                    "'%.*s_%s%s%s'",
-                    what, name, aka->name, types[aka->type].suffix,
-                    (int)(tail - name), name, aka->name, AKA_MARK,
-                    types[aka->type].suffix);
-      }
-      base_end = tail;
-    } else if (underscore != NULL && underscore != name &&
-               t == G_N_ELEMENTS(types)) {
-      aka = find_aka(in, underscore + 1);
-      if (aka != NULL && params) {
-        g_autofree gchar *base = g_strndup(name, (gsize)(underscore - name));
-        if (g_str_has_suffix(base, "_aka")) {
-          base[strlen(base) - strlen("_aka")] = '\0';
-        }
-        return fail(in,
-                    "%s '%s' ends in %s, an aka_%s, so it is written as "
-                    "'%s_%s%s%s'",
-                    what, name, aka->name, types[aka->type].suffix, base,
-                    aka->name, AKA_MARK, types[aka->type].suffix);
-      }
-    }
-    if ((underscore == NULL || underscore == name ||
-         t == G_N_ELEMENTS(types)) &&
-        aka == NULL) {
+    if (underscore == NULL || underscore == name || t == G_MAXUINT) {
       return fail(
           in,
           "%s '%s' needs its type at the end, as in count_i32 (i32, "
           "i64, u32, u64, f32, f64, bool, str, hex_str, hex8_str or shift)",
           what, name);
     }
-    if (aka != NULL && !params) {
-      const gchar *suffix = types[aka->type].suffix;
-      return fail(in,
-                  "ret value '%s' ends in %s, an aka_%s, which is only the "
-                  "type of a parameter; return %s, as in '%.*s_%s'",
-                  name, aka->name, suffix, type_name(aka->type),
-                  (int)(base_end - name), name, suffix);
-    }
-    if (aka != NULL && by != NULL) {
-      return fail(in,
-                  "parameter '%s' is %s, an aka_%s, which is passed as a "
-                  "copy, so it comes before with_val and with",
-                  name, aka->name, types[aka->type].suffix);
-    }
-    if (aka != NULL) {
-      aka->used = TRUE;
-      t = aka->type;
-    }
     if (!check_identifier(in, name, what)) {
       return FALSE;
+    }
+    RecType *rt = rec_type((CorelaType)t);
+    if (rt != NULL) {
+      if (!check_visible(in, rt->word, rt->scope, rt->pub)) {
+        return FALSE;
+      }
+      rt->used = TRUE;
     }
     guint index;
     if (find_slot(slots, name, &index)) {
       return fail(in, "%s '%s' is listed twice", what, name);
     }
-    Slot slot = {.type = (CorelaType)t, .by = by, .aka = aka, .ara = ara};
+    Slot slot = {.type = (CorelaType)t, .by = by, .ara = ara};
     g_strlcpy(slot.name, name, sizeof slot.name);
+    gsize bare = strlen(name) - strlen(type_info((CorelaType)t)->suffix) - 1 -
+                 (ara ? strlen(ARA_SUFFIX) : 0);
+    g_strlcpy(slot.bare, name, MIN(bare + 1, sizeof slot.bare));
+    // A call gives two or more values by these names, and a return two or
+    // more, so no two are the same
+    guint other;
+    if (!field && find_bare(slots, slot.bare, &other)) {
+      return fail(in,
+                  "%s '%s' and '%s' are both given as '%s:'; name one of "
+                  "them otherwise",
+                  what, g_array_index(slots, Slot, other).name, name,
+                  slot.bare);
+    }
     g_array_append_val(slots, slot);
   }
   return TRUE;
@@ -190,140 +164,12 @@ void fn_free(gpointer p) {
   g_free(fn);
 }
 
-void aka_free(gpointer p) {
-  Aka *aka = p;
-  g_array_unref(aka->except);
-  g_free(aka);
-}
-
-// An example of a value of each type of an aka
-static const gchar *aka_example(CorelaType type) {
-  switch (type) {
-    case CORELA_TYPE_I32:
-      return "180_i32";
-    case CORELA_TYPE_I64:
-      return "180_i64";
-    case CORELA_TYPE_U32:
-      return "180_u32";
-    case CORELA_TYPE_U64:
-      return "180_u64";
-    case CORELA_TYPE_F32:
-      return "0d5_f32";
-    case CORELA_TYPE_F64:
-      return "0d5_f64";
-    case CORELA_TYPE_BOOL:
-      return "true_bool";
-    case CORELA_TYPE_HEX:
-      return "\"FF8800\"_hex_str";
-    case CORELA_TYPE_HEX8:
-      return "\"FF880080\"_hex8_str";
-    default:
-      return "\"none\"_str";
-  }
-}
-
-// A value of an aka: a literal of its type, or true_bool, false_bool
-// or a str constant, as str_empty
-static gboolean aka_value(Interp *in, const Aka *aka, const gchar *joule,
-                          CorelaValue *out) {
-  gboolean constant = g_str_equal(joule, "true_bool") ||
-                      g_str_equal(joule, "false_bool") ||
-                      (g_str_has_prefix(joule, "str_") && is_keyword(joule));
-  if (is_literal(joule) || constant) {
-    if (!eval_atom(in, joule, out)) {
-      return FALSE;
-    }
-    if (out->type == aka->type) {
-      return TRUE;
-    }
-  }
-  return fail(in,
-              "the values of an aka_%s are %s literals, as in %s, so '%s' "
-              "can't be one",
-              types[aka->type].suffix, types[aka->type].suffix,
-              aka_example(aka->type), joule);
-}
-
-static gboolean aka_name_check(Interp *in, const gchar *name) {
-  gboolean une = g_str_has_prefix(name, UNE_PREFIX);
-  const gchar *word = une ? name + strlen(UNE_PREFIX) : name;
-  for (gsize t = 0; t < G_N_ELEMENTS(types); t++) {
-    if (g_str_equal(word, types[t].suffix)) {
-      return une ? fail(in, "'%s' ends in %s, which is already a type", name,
-                        word)
-                 : fail(in, "'%s' is already a type", name);
-    }
-  }
-  if (*word == '\0' || strchr(word, '_') != NULL || g_str_equal(word, "fn")) {
-    return fail(in,
-                "the name of an aka is one word, or one word after %s, as "
-                "parameters end with it, like view_fov_aka_i32 of fov, so it "
-                "can't be '%s'",
-                UNE_PREFIX, name);
-  }
-  if (is_keyword(name)) {
-    return fail(in, "'%s' is a keyword and can't be the name of an aka", name);
-  }
-  if (!check_identifier(in, name, "aka")) {
-    return FALSE;
-  }
-  const Aka *other = find_aka(in, name);
-  if (other != NULL) {
-    g_autofree gchar *where = line_name(in, other->line);
-    return fail(in, "aka_%s '%s' already exists at %s",
-                types[other->type].suffix, name, where);
-  }
-  return TRUE;
-}
-
-// An except of a range is inside it, so the range starts and ends at
-// values of the aka; a whole number steps by 1 to its next, and a real
-// number has no next, so its except is only not at from
-static gboolean aka_check_edges(Interp *in, const Aka *aka) {
-  if (!aka->ranged || aka->except->len == 0) {
-    return TRUE;
-  }
-  if (is_real(aka->type)) {
-    if (!aka_has(aka, &aka->from)) {
-      g_autofree gchar *from = value_to_string(&aka->from);
-      return fail(in,
-                  "except is for values inside the range, and %s is where it "
-                  "starts, so from is a value after it",
-                  from);
-    }
-    return TRUE;
-  }
-  CorelaValue first = aka->from;
-  while (compare_numbers(&first, &aka->to) < 0 && !aka_has(aka, &first)) {
-    int_set(aka->type, int_get(&first) + 1, &first);
-  }
-  if (compare_numbers(&first, &aka->to) == 0) {
-    return fail(in, "%s has no values, as except has them all", aka->name);
-  }
-  CorelaValue end = aka->to, last;
-  while (int_set(aka->type, int_get(&end) - 1, &last) &&
-         compare_numbers(&last, &first) >= 0 && !aka_has(aka, &last)) {
-    end = last;
-  }
-  if (compare_numbers(&first, &aka->from) != 0 ||
-      compare_numbers(&end, &aka->to) != 0) {
-    g_autofree gchar *from = value_to_string(&first);
-    g_autofree gchar *to = value_to_string(&end);
-    return fail(in,
-                "except is for values inside the range, and this one is at "
-                "its edge, so write from %s to %s",
-                from, to);
-  }
-  return TRUE;
-}
-
 static gboolean pub_check(Interp *in, gchar **joules, gsize n) {
   if (n == 1 ||
-      (!g_str_equal(joules[1], "fn") &&
-       !aka_type(joules[1], &(CorelaType){0}) &&
-       !g_str_equal(joules[1], "val") && !g_str_equal(joules[1], "set_val"))) {
+      (!g_str_equal(joules[1], "fn") && !g_str_equal(joules[1], "val") &&
+       !g_str_equal(joules[1], "set_val") && !g_str_equal(joules[1], "rec"))) {
     return fail(in,
-                "pub goes before fn, an aka, val or set_val, as in 'pub fn "
+                "pub goes before fn, rec, val or set_val, as in 'pub fn "
                 "area_fn side_i32 ret area_i32'");
   }
   if (scope_at(in, in->line) == 0) {
@@ -332,113 +178,112 @@ static gboolean pub_check(Interp *in, gchar **joules, gsize n) {
   return TRUE;
 }
 
-// aka_TYPE NAME, then for a number its range, from FIRST to END, and for
-// any type the values of that range or type it doesn't have, after except;
-// with neither, it is the type by another name
-static gboolean parse_aka(Interp *in, gchar **joules, gsize n, gboolean pub) {
-  CorelaType type = CORELA_TYPE_I32;
-  aka_type(joules[0], &type);
-  const gchar *suffix = types[type].suffix;
-  if (n < 2) {
-    return fail(in,
-                "expected 'aka_%s NAME', then 'from FIRST to END' for a "
-                "number, and 'except VALUE ...', as in 'aka_i32 fov from "
-                "1_i32 to 180_i32'",
-                suffix);
+// The lines of each rec's fields, between its di and do
+typedef struct {
+  RecType *rec;
+  gsize first;
+  gsize end;
+} RecLines;
+
+// rec NAME, or pub rec NAME, then di, a NAME_TYPE on each line, and do
+static gboolean rec_header(Interp *in, gchar **joules, gsize n, gboolean pub,
+                           gsize i, GArray *found) {
+  if (n != 2) {
+    return fail(in, "expected 'rec NAME' on a line of its own: %s",
+                REC_DECLARE_EXAMPLE);
   }
-  if (!aka_name_check(in, joules[1])) {
+  const gchar *name = joules[1];
+  if (!check_identifier(in, name, "rec")) {
     return FALSE;
   }
-  Aka *aka = g_new0(Aka, 1);
-  g_strlcpy(aka->name, joules[1], sizeof aka->name);
-  aka->line = in->line;
-  aka->type = type;
-  aka->scope = scope_at(in, in->line);
-  aka->pub = pub;
-  aka->except = g_array_new(FALSE, FALSE, sizeof(CorelaValue));
-  g_ptr_array_add(in->akas, aka);
-  gsize k = 2;
-  if (k < n && g_str_equal(joules[k], "from")) {
-    if (!is_number(type)) {
-      return fail(in,
-                  "an aka_%s has no range, as only a number has one; except "
-                  "names the values it doesn't have, as in 'aka_%s %s except "
-                  "%s'",
-                  suffix, suffix, aka->name, aka_example(type));
-    }
-    if (n < 6 || !g_str_equal(joules[4], "to")) {
-      return fail(in,
-                  "expected 'aka_%s NAME from FIRST to END', as in 'aka_i32 "
-                  "fov from 1_i32 to 180_i32'",
-                  suffix);
-    }
-    if (!aka_value(in, aka, joules[3], &aka->from) ||
-        !aka_value(in, aka, joules[5], &aka->to)) {
-      return FALSE;
-    }
-    if (compare_numbers(&aka->from, &aka->to) >= 0) {
-      g_autofree gchar *from = value_to_string(&aka->from);
-      g_autofree gchar *to = value_to_string(&aka->to);
-      return fail(in,
-                  "from %s to %s has no values, as from is inclusive and to "
-                  "is exclusive",
-                  from, to);
-    }
-    aka->ranged = TRUE;
-    k = 6;
-  }
-  if (k == n) {
-    return TRUE;
-  }
-  if (!g_str_equal(joules[k], "except") || k + 1 == n) {
+  if (g_str_has_suffix(name, REC_SUFFIX) ||
+      g_str_has_suffix(name, ARA_SUFFIX) || g_str_has_suffix(name, "_fn")) {
     return fail(in,
-                "expected 'except VALUE ...' after the name or range of an "
-                "aka, as in 'aka_i32 dice from 1_i32 to 7_i32 except 3_i32', "
-                "not '%s'",
-                joules[k]);
+                "a rec is named as a thing is, as place, and its type adds "
+                "_rec, as in place_rec");
   }
-  for (gsize j = k + 1; j < n; j++) {
-    CorelaValue value;
-    if (!aka_value(in, aka, joules[j], &value)) {
-      return FALSE;
-    }
-    g_autofree gchar *text = value_to_string(&value);
-    if (aka->ranged && !aka_has(aka, &value) &&
-        (compare_numbers(&value, &aka->from) < 0 ||
-         compare_numbers(&value, &aka->to) >= 0)) {
-      g_autofree gchar *from = value_to_string(&aka->from);
-      g_autofree gchar *to = value_to_string(&aka->to);
-      return fail(in, "%s is not in from %s to %s, so it needs no except", text,
-                  from, to);
-    }
-    for (guint e = 0; e < aka->except->len; e++) {
-      const CorelaValue *before = &g_array_index(aka->except, CorelaValue, e);
-      // Numbers increase, so the reader finds one as in a sorted list
-      if (is_number(type) ? compare_numbers(&value, before) <= 0
-                          : values_same(&value, before)) {
-        g_autofree gchar *other = value_to_string(before);
-        return fail(in,
-                    is_number(type)
-                        ? "the values of except are once each and increase, "
-                          "so %s can't follow %s"
-                        : "the values of except are once each, so %s can't "
-                          "follow %s",
-                    text, other);
-      }
-    }
-    g_array_append_val(aka->except, value);
+  CorelaType other;
+  g_autofree gchar *word = g_strdup_printf("%s%s", name, REC_SUFFIX);
+  if (type_suffix(word, &other) &&
+      g_str_equal(type_info(other)->suffix, word)) {
+    RecType *before = rec_type(other);
+    g_autofree gchar *where = line_name(in, before->line);
+    return fail(in, "rec %s is already declared at %s", name, where);
   }
-  if (type == CORELA_TYPE_BOOL && aka->except->len == 2) {
-    return fail(in, "%s has no values, as except has them all", aka->name);
+  for (guint t = 0; t < CORELA_TYPE_BUILTIN_COUNT; t++) {
+    if (g_str_equal(name, type_info((CorelaType)t)->suffix)) {
+      return fail(in, "'%s' is already a type", name);
+    }
   }
-  return aka_check_edges(in, aka);
+  gsize d = i + 1;
+  while (same_source(in, d, i) && !is_code(in->lines[d])) {
+    d++;
+  }
+  if (!same_source(in, d, i) || !g_str_equal(in->lines[d], "di")) {
+    return fail(in, "expected di after 'rec %s': %s", name,
+                REC_DECLARE_EXAMPLE);
+  }
+  gsize e = d + 1;
+  while (same_source(in, e, i) && !g_str_equal(in->lines[e], "do")) {
+    e++;
+  }
+  if (!same_source(in, e, i)) {
+    return fail(in, "rec %s has no do: %s", name, REC_DECLARE_EXAMPLE);
+  }
+  RecLines lines = {rec_new(in, name, pub), d + 1, e};
+  g_array_append_val(found, lines);
+  return TRUE;
 }
 
-gboolean scan_akas(Interp *in) {
+// A field of rec: one NAME_TYPE, as a parameter is
+static gboolean rec_field(Interp *in, RecType *rt, const gchar *line) {
+  g_autofree gchar *copy = g_strdup(line);
+  g_autoptr(GPtrArray) joule_list = g_ptr_array_new();
+  if (!split_joules(in, copy, joule_list)) {
+    return FALSE;
+  }
+  gchar **joules = (gchar **)joule_list->pdata;
+  if (joule_list->len != 1) {
+    return fail(in,
+                "a field of a rec is one NAME_TYPE on a line of its own, as "
+                "x_f32");
+  }
+  g_autoptr(GArray) slots = g_array_new(FALSE, FALSE, sizeof(Slot));
+  if (!parse_slots(in, joules, 1, "field", slots)) {
+    return FALSE;
+  }
+  const Slot *slot = &g_array_index(slots, Slot, 0);
+  RecField f = {.type = slot->type, .line = in->line};
+  g_strlcpy(f.name, slot->bare, sizeof f.name);
+  for (guint k = 0; k < rt->fields->len; k++) {
+    if (g_str_equal(g_array_index(rt->fields, RecField, k).name, f.name)) {
+      return fail(in, "%s has a field '%s' already", rt->word, f.name);
+    }
+  }
+  RecType *sub = rec_type(f.type);
+  if (rt->pub && sub != NULL && !sub->pub) {
+    return fail(in,
+                "pub rec %s has the field '%s', of %s, which isn't pub; a "
+                "file that reads %s reads the recs in it too, so they are "
+                "pub, as in 'pub rec %s'",
+                rt->name, slot->name, sub->word, rt->word, sub->name);
+  }
+  if (rt->fields->len == CORELA_REC_FIELDS_MAX) {
+    return fail(in, "%s has more than %d fields, which a rec has at most",
+                rt->word, CORELA_REC_FIELDS_MAX);
+  }
+  g_array_append_val(rt->fields, f);
+  return TRUE;
+}
+
+// Every rec is known before any field is read, as a field can be of a rec
+// declared further on, and the fields of each before any is laid out
+gboolean scan_recs(Interp *in) {
+  g_autoptr(GArray) found = g_array_new(FALSE, FALSE, sizeof(RecLines));
   for (gsize i = 0; in->lines[i] != NULL; i++) {
     in->line = i + 1;
-    if (!g_str_has_prefix(in->lines[i], AKA_PREFIX) &&
-        !g_str_has_prefix(in->lines[i], "pub")) {
+    if (!is_code(in->lines[i]) || (!g_str_has_prefix(in->lines[i], "rec") &&
+                                   !g_str_has_prefix(in->lines[i], "pub"))) {
       continue;
     }
     g_autofree gchar *copy = g_strdup(in->lines[i]);
@@ -456,64 +301,45 @@ gboolean scan_akas(Interp *in) {
       joules++;
       n--;
     }
-    if (aka_type(joules[0], &(CorelaType){0}) &&
-        !parse_aka(in, joules, n, pub)) {
+    if (g_str_equal(joules[0], "rec") &&
+        !rec_header(in, joules, n, pub, i, found)) {
+      return FALSE;
+    }
+  }
+  for (guint r = 0; r < found->len; r++) {
+    const RecLines *lines = &g_array_index(found, RecLines, r);
+    for (gsize i = lines->first; i < lines->end; i++) {
+      in->line = i + 1;
+      if (g_str_equal(in->lines[i], "di")) {
+        return fail(in, "a rec has fields, and no block inside it");
+      }
+      if (is_code(in->lines[i]) && !rec_field(in, lines->rec, in->lines[i])) {
+        return FALSE;
+      }
+    }
+    if (lines->rec->fields->len == 0) {
+      in->line = lines->rec->line;
+      return fail(in, "%s has no fields: %s", lines->rec->word,
+                  REC_DECLARE_EXAMPLE);
+    }
+  }
+  for (guint r = 0; r < found->len; r++) {
+    if (!rec_lay_out(in, g_array_index(found, RecLines, r).rec)) {
       return FALSE;
     }
   }
   return TRUE;
 }
 
-gboolean check_aka_literals(Interp *in) {
-  for (gsize i = 0; in->lines[i] != NULL; i++) {
-    in->line = i + 1;
-    if (!is_code(in->lines[i])) {
-      continue;
-    }
-    g_autofree gchar *copy = g_strdup(in->lines[i]);
-    g_autoptr(GPtrArray) joule_list = g_ptr_array_new();
-    if (!split_joules(in, copy, joule_list)) {
-      return FALSE;
-    }
-    gchar **joules = (gchar **)joule_list->pdata;
-    gsize n = joule_list->len;
-    if (g_str_equal(joules[0], "fn") || g_str_equal(joules[0], "pub")) {
-      continue;
-    }
-    for (gsize k = 0; k + 1 < n; k++) {
-      const Fn *fn = find_fn(in, joules[k]);
-      if (fn == NULL || !g_str_equal(joules[k + 1], "of")) {
-        continue;
-      }
-      for (gsize j = k + 2, p = 0;
-           j < n && p < fn->params->len && !g_str_equal(joules[j], "with");
-           j++, p++) {
-        const Slot *slot = &g_array_index(fn->params, Slot, p);
-        CorelaValue value;
-        if (slot->aka == NULL || !is_literal(joules[j])) {
-          continue;
-        }
-        if (!eval_atom(in, joules[j], &value)) {
-          return FALSE;
-        }
-        if (value.type == slot->aka->type && !aka_has(slot->aka, &value)) {
-          return aka_refusal(in, fn->name, slot->aka, &value);
-        }
-      }
-    }
-  }
-  return TRUE;
-}
-
-gboolean check_akas_used(Interp *in) {
-  for (guint i = 0; i < in->akas->len; i++) {
-    const Aka *aka = g_ptr_array_index(in->akas, i);
-    if (!aka->used && !g_str_has_prefix(aka->name, UNE_PREFIX)) {
-      in->line = aka->line;
+gboolean check_recs_used(Interp *in) {
+  for (guint i = 0; i < in->recs->len; i++) {
+    const RecType *rt = g_ptr_array_index(in->recs, i);
+    if (!rt->used && !g_str_has_prefix(rt->name, UNE_PREFIX)) {
+      in->line = rt->line;
       return fail(in,
-                  "'%s' is never the type of a parameter; a name that starts "
-                  "with %s can go unused, as in %s%s",
-                  aka->name, UNE_PREFIX, UNE_PREFIX, aka->name);
+                  "%s is never used; a name that starts with %s can go "
+                  "unused, as in rec %s%s",
+                  rt->word, UNE_PREFIX, UNE_PREFIX, rt->name);
     }
   }
   return TRUE;
@@ -587,8 +413,8 @@ static gsize lega_needed(GHashTable *language, const gchar *joule, gchar *buf,
     needed[0] = joule;
     return 1;
   }
-  for (gsize t = 0; t < G_N_ELEMENTS(types); t++) {
-    if (g_str_equal(joule, types[t].suffix)) {
+  for (gsize t = 0; t < CORELA_TYPE_BUILTIN_COUNT; t++) {
+    if (g_str_equal(joule, type_info(t)->suffix)) {
       g_snprintf(buf, buf_size, "_%s", joule);
       needed[0] = buf;
       return 1;
@@ -638,6 +464,10 @@ static gboolean lega_check(Interp *in, GHashTable *language,
     }
     for (guint j = 0; j < joule_list->len; j++) {
       const gchar *joule = g_ptr_array_index(joule_list, j);
+      // A lega lists words, and ':' and ',' are marks, as '"' is
+      if (g_str_equal(joule, REC_COLON) || g_str_equal(joule, REC_COMMA)) {
+        continue;
+      }
       gchar buf[CORELA_NAME_MAX];
       const gchar *needed[2];
       gsize count = lega_needed(language, joule, buf, sizeof buf, needed);
@@ -923,7 +753,14 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
                   "before it",
                   head);
     }
-    if (aka_type(head, &(CorelaType){0}) || is_reader(head)) {
+    if (is_reader(head)) {
+      continue;
+    }
+    // scan_recs has read a rec, to its do
+    if (g_str_equal(head, "rec")) {
+      while (!g_str_equal(in->lines[i], "do")) {
+        i++;
+      }
       continue;
     }
     // A val or set_val ara of the top level is worked out once
@@ -957,9 +794,9 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
     if (!is_main && !g_str_equal(head, "fn")) {
       return fail(
           in,
-          "expected an aka, as aka_i32, or 'val', 'set_val', 'fn', 'main', "
-          "'gfx_main', 'pub', 'mod', 'io_raw_import' or "
-          "'expected_output' at the top level, got '%s'",
+          "expected 'rec', 'val', 'set_val', 'fn', 'main', 'gfx_main', "
+          "'pub', 'mod', 'io_raw_import' or 'expected_output' at the top "
+          "level, got '%s'",
           head);
     }
     if (is_main && scope_at(in, in->line) != 0) {
@@ -1140,9 +977,6 @@ gboolean eval_top_vals(Interp *in) {
                   "%" G_GSIZE_FORMAT,
                   name, top_kind(other), local_line(in, other->line));
     }
-    if (find_aka(in, name) != NULL) {
-      return fail(in, "'%s' is already an aka", name);
-    }
     // The elements of a set_val ara come after with,
     // which make_top_ara checks is there
     gsize from = set_val ? 5 : 3;
@@ -1152,20 +986,26 @@ gboolean eval_top_vals(Interp *in) {
     CorelaValue value = {0};
     CorelaVar *ara = NULL;
     body_open(in, name, NULL, FRAME_MAIN, in->line, TRUE);
+    in->body.rec_open_ok = !set_val;
     gboolean ok = set_val ? (ara = make_top_ara(in, joules, n)) != NULL
                           : eval_expr(in, joules + 3, n - 3, &value) &&
                                 exec_top_chain(in, name, i, &value);
-    body_close(in);
-    if (!ok) {
-      return FALSE;
-    }
     TopVal top = {
-        .value = ara != NULL ? ara->value : value,
         .line = in->line,
         .scope = scope_at(in, in->line),
         .pub = pub,
         .ara = ara,
     };
+    // The val keeps the leaves of a rec,
+    // which were on the stack of its chain, before the body ends
+    if (ok) {
+      value_put(&top.value, &top.store, &top.store_cap,
+                ara != NULL ? &ara->value : &value);
+    }
+    body_close(in);
+    if (!ok) {
+      return FALSE;
+    }
     g_strlcpy(top.name, name, sizeof top.name);
     g_array_append_val(in->top_vals, top);
   }

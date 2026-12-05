@@ -1,0 +1,9 @@
+// rec_shapes.corela
+
+// Read by rec_mod.corela with mod: a pub rec
+
+pub rec spot
+di
+  x_f32
+  z_f32
+do

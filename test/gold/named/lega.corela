@@ -1,0 +1,41 @@
+// lega.corela
+//
+// Only what the programs of this directory use
+
+// suffixes of types
+lega _i32
+lega _f32
+
+// suffix of fns
+lega _fn
+
+// sections
+lega main
+
+// blocks
+lega di
+lega do
+
+// items
+lega fn
+lega ret
+
+// tests
+lega expect_fail
+
+// statements
+lega assert
+lega call
+lega expect
+lega for
+lega of
+lega return
+lega to
+lega val
+lega with
+
+// math
+lega math_add
+lega math_divide
+lega math_mod
+

@@ -1,0 +1,17 @@
+// rec_comma_end.corela
+
+expect_fail "',' goes between two pairs, so a line doesn't end in it; the next pair goes on a with line of its own, as in 'with z: VALUE'"_str
+
+// A line doesn't end in ','; a with line gives the next pair
+rec place
+di
+  x_f32
+  z_f32
+do
+
+main
+di
+  val spot_rec to place_rec with x: 1d0_f32,
+    with z: 2d0_f32
+  assert x_spot_rec expect 1d0_f32
+do

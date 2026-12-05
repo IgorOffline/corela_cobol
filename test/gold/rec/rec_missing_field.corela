@@ -1,0 +1,16 @@
+// rec_missing_field.corela
+
+expect_fail "place_rec needs every field, but 'z' has none; add it after 'x', as in 'with z: 0d0_f32'"_str
+
+// A rec has every field, so none is missing
+rec place
+di
+  x_f32
+  z_f32
+do
+
+main
+di
+  val spot_rec to place_rec with x: 1d0_f32
+  assert x_spot_rec expect 1d0_f32
+do

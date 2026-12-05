@@ -19,7 +19,7 @@ di
   di
     at_u32_steps_u32_ara to at_u32
     val next to math_add at_u32 1_u32
-    call count_up_fn of next steps_u32_ara
+    call count_up_fn of at: next, steps: steps_u32_ara
   do
 do
 
@@ -38,13 +38,13 @@ di
   set_var source_ara to i32_ara max_len 3_u32 filled 0_i32
   set_var target_ara to i32_ara max_len 3_u32 filled -1_i32
   1_source_ara to 7_i32
-  call copy_fn of source_ara target_ara
+  call copy_fn of from: source_ara, into: target_ara
   assert 1_target_ara expect 7_i32
   assert 0_target_ara expect 0_i32
-  call copy_fn of source_ara source_ara
+  call copy_fn of from: source_ara, into: source_ara
   assert 1_source_ara expect 7_i32
   set_var steps_ara to u32_ara max_len 5_u32 filled 9_u32
-  call count_up_fn of 0_u32 steps_ara
+  call count_up_fn of at: 0_u32, steps: steps_ara
   assert 0_steps_ara expect 0_u32
   assert 4_steps_ara expect 4_u32
   set_var picks_ara to optional_i32_ara max_len 3_u32

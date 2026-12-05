@@ -29,8 +29,8 @@ do
 
 main
 di
-  assert chunk_name_fn of 2_u32 0_i32 expect "C1"_str
-  assert chunk_name_fn of 4_u32 3_i32 expect "E4"_str
+  assert chunk_name_fn of column: 2_u32, rank: 0_i32 expect "C1"_str
+  assert chunk_name_fn of column: 4_u32, rank: 3_i32 expect "E4"_str
   assert ara_len letters_ara expect 5_u32
   assert sum_fn of primes_ara expect 17_i32
   assert third expect 5_i32

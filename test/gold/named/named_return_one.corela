@@ -1,0 +1,15 @@
+// named_return_one.corela
+
+expect_fail "'double_fn' returns one value, so 'return' gives it without its name, as in 'return VALUE'"_str
+
+// A fn of one ret returns it without its name
+fn double_fn x_i32 ret double_i32
+di
+  val double to math_add x_i32 x_i32
+  return double: double
+do
+
+main
+di
+  assert double_fn of 1_i32 expect 2_i32
+do

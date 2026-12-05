@@ -6,10 +6,10 @@ expect_fail "'b_i32' is never read"_str
 // with une_
 fn two_fn ret a_i32 b_i32
 di
-  return 1_i32 2_i32
+  return a: 1_i32, b: 2_i32
 do
 main
 di
-  call two_fn with ret a_i32 b_i32
+  call two_fn with ret a: a_i32, b: b_i32
   assert a_i32 expect 1_i32
 do

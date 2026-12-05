@@ -30,6 +30,10 @@ lega _optional_hex8_str
 // suffix of fns
 lega _fn
 
+// suffix of recs, and of aras of recs
+lega _rec
+lega _rec_ara
+
 // prefix of shifts, shift_0 to shift_31
 lega shift_
 
@@ -72,18 +76,8 @@ lega di
 lega do
 
 // items
-lega aka_bool
-lega aka_f32
-lega aka_f64
-lega aka_hex_str
-lega aka_hex8_str
-lega aka_i32
-lega aka_i64
-lega aka_str
-lega aka_u32
-lega aka_u64
-lega except
 lega fn
+lega rec
 lega ret
 
 // files
@@ -257,5 +251,6 @@ lega optional_hex8_str_ara
 // reserved, so not lega yet
 // lega aka
 // lega aka_
+// lega except
 // lega ara_
 // lega none_

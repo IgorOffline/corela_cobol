@@ -9,5 +9,6 @@ di
   val baseline to 32d0_f32
   val size to 18d0_f32
   val greeting to "Hello"_str
-  gfx_draw_text x baseline gfx_align_left font_title size mono_color_paper greeting
+  gfx_draw_text x: x, baseline: baseline, align: gfx_align_left
+    of font: font_title, size: size, color: mono_color_paper, text: greeting
 do

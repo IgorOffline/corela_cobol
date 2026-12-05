@@ -9,5 +9,6 @@ di
   val baseline to 32d0_f32
   val size to 18d0_f32
   val lines to "first"_str str_add str_new_line str_add "second"_str
-  gfx_draw_text x baseline gfx_align_left font_label size mono_color_paper lines
+  gfx_draw_text x: x, baseline: baseline, align: gfx_align_left
+    of font: font_label, size: size, color: mono_color_paper, text: lines
 do

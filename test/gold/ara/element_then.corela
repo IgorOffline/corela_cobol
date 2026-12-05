@@ -16,7 +16,8 @@ main
 di
   set_var places_ara to f32_ara max_len 3_u32 filled 0d0_f32
   set_var labels_ara to str_ara max_len 3_u32 filled str_empty
-  call place_fn of 2_u32 5d0_f32 places_ara labels_ara
+  call place_fn of row: 2_u32, ahead: 5d0_f32, places: places_ara
+    of labels: labels_ara
   assert 2_places_ara expect 4d5_f32
   assert 2_labels_ara expect "row 2"_str
   // The steps can change the type, as long as the element takes the last
