@@ -1,0 +1,17 @@
+// math_add.corela
+
+main
+di
+  val sum to math_add 0_i32 1_i32 2_i32 3_i32 4_i32
+  assert sum expect 10_i32
+  set_val hundred to math_add 0_i32 1_i32 2_i32 3_i32 4_i32 90_i32
+  assert hundred expect 100_i32
+  // A line of then goes on from the value so far
+  val chained to math_add 0_i32 1_i32
+    then math_add 2_i32 3_i32 4_i32
+  assert chained expect 10_i32
+  set_val steps to math_add 0_i32 1_i32
+    then math_add 2_i32 3_i32
+    then math_add 4_i32 90_i32
+  assert steps expect 100_i32
+do

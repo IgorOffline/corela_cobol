@@ -1,0 +1,19 @@
+// rec_holds_itself.corela
+
+expect_fail "a_rec holds itself, through its fields, so it would never end; a rec holds other recs, as in 'spot_place_rec'"_str
+
+// A rec can't hold itself, even through another rec
+rec a
+di
+  next_b_rec
+do
+
+rec b
+di
+  back_a_rec
+do
+
+main
+di
+  val une_first_rec to none_a_rec
+do

@@ -1,0 +1,10 @@
+// rec_marks_outside.corela
+
+expect_fail "':' and ',' go in 'NAME: VALUE' pairs, after with, of, return or a gfx statement"_str
+
+// A math_ op takes its values one after another, with no ',' between them
+main
+di
+  val sum to math_add 1_i32, 2_i32
+  assert sum expect 3_i32
+do

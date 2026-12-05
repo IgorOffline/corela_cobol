@@ -1,0 +1,17 @@
+// named_ret_pick.corela
+
+expect_fail "here 'with ret' picks one value of 'divide_fn' by its name, as in 'with ret quotient'"_str
+
+// In a value, with ret picks one by its name
+fn divide_fn dividend_i32 divisor_i32 ret quotient_i32 remainder_i32
+di
+  val quotient to math_divide dividend_i32 divisor_i32
+  val remainder to math_mod dividend_i32 divisor_i32
+  return quotient: quotient, remainder: remainder
+do
+
+main
+di
+  val q to divide_fn of dividend: 7_i32, divisor: 2_i32 with ret quotient: q
+  assert q expect 3_i32
+do

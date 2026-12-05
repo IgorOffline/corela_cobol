@@ -1,0 +1,46 @@
+// rec_ara.corela
+
+// An ara holds recs as it holds other values: a place_rec_ara has each
+// element there, filled with one rec, and an optional_place_rec_ara starts
+// with each none. 'for ... in some' gives each rec that is there
+
+rec place
+di
+  x_f32
+  z_f32
+do
+
+main
+di
+  val start_rec to place_rec with x: 1d0_f32, z: 2d0_f32
+  set_var spots_ara to place_rec_ara max_len 3_u32 filled start_rec
+  // An element takes a new rec, on with lines too
+  1_spots_ara to place_rec
+    with x: 7d0_f32
+    with z: 8d0_f32
+  val second_rec to 1_spots_ara
+  assert z_second_rec expect 8d0_f32
+  assert 0_spots_ara expect start_rec
+  // The name of 'for ... in' is the element, so a new rec there changes it
+  for spot_rec in spots_ara
+  di
+    spot_rec to spot_rec with x: 0d0_f32
+  do
+  val third_rec to 2_spots_ara
+  assert x_third_rec expect 0d0_f32
+  assert z_third_rec expect 2d0_f32
+  set_var picks_ara to optional_place_rec_ara max_len 4_u32
+  2_picks_ara to start_rec
+  3_picks_ara to second_rec
+  var sum to 0d0_f32
+  var indexes to 0_u32
+  for pick_rec with index in some picks_ara
+  di
+    sum to math_add sum z_pick_rec
+    indexes to math_add indexes index
+  do
+  assert sum expect 10d0_f32
+  assert indexes expect 5_u32
+  set_val corners_ara to place_rec_ara with start_rec second_rec
+  assert ara_len corners_ara expect 2_u32
+do

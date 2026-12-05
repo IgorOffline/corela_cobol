@@ -1,0 +1,17 @@
+// rec_field_change.corela
+
+expect_fail "'x_spot_rec' is a field of a rec, which never changes; make a new one with what changes, as in 'spot_rec to spot_rec with x: VALUE'"_str
+
+// A rec never changes, so a field can't be changed in it
+rec place
+di
+  x_f32
+  z_f32
+do
+
+main
+di
+  var spot_rec to place_rec with x: 1d0_f32, z: 2d0_f32
+  x_spot_rec to 5d0_f32
+  assert x_spot_rec expect 5d0_f32
+do

@@ -1,0 +1,22 @@
+// math_mod.corela
+
+main
+di
+  val left to math_mod 17_i32 5_i32
+  assert left expect 2_i32
+  // A mod has the sign of the value it works on
+  set_val negative to math_mod -7_i32 2_i32
+  assert negative expect -1_i32
+  val by_negative to math_mod 7_i32 -2_i32
+  assert by_negative expect 1_i32
+  val twice to math_mod 100_i32 7_i32 3_i32
+  assert twice expect 2_i32
+  // A line of then goes on from the value so far
+  val chained to math_mod 17_i32 10_i32
+    then math_mod 4_i32
+  assert chained expect 3_i32
+  set_val steps to math_add 50_i32 50_i32
+    then math_mod 7_i32
+    then math_multiply 50_i32
+  assert steps expect 100_i32
+do

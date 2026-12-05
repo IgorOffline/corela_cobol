@@ -1,0 +1,16 @@
+// rec_field_type.corela
+
+expect_fail "'z' of place_rec is an f32, but '2_i32' is an i32, as in 'with z: 0d0_f32'"_str
+
+// Each field takes a value of its type
+rec place
+di
+  x_f32
+  z_f32
+do
+
+main
+di
+  val spot_rec to place_rec with x: 1d0_f32, z: 2_i32
+  assert x_spot_rec expect 1d0_f32
+do

@@ -1,0 +1,18 @@
+// math_multiply.corela
+
+main
+di
+  val product to math_multiply 2_i32 3_i32 4_i32 5_i32
+  assert product expect 120_i32
+  set_val negative to math_multiply -1_i32 2_i32 5_i32 10_i32
+  assert negative expect -100_i32
+  // A line of then goes on from the value so far
+  val chained to math_multiply 2_i32 3_i32
+    then math_multiply 4_i32 5_i32
+  assert chained expect 120_i32
+  set_val steps to math_add 1_i32 2_i32
+    then math_multiply 4_i32
+    then math_subtract 2_i32
+    then math_multiply 10_i32
+  assert steps expect 100_i32
+do
