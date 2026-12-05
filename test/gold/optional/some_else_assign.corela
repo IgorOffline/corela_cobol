@@ -1,0 +1,18 @@
+// some_else_assign.corela
+
+expect_fail "some_else names the value inside an optional, so it goes on the then lines of a val or var, as in 'val tree to nearest_tree_fn of x z' and 'then some_else return false_bool', not of 'shown to'"_str
+
+// A var that is changed keeps its type, so some_else names a new one
+fn half_fn n_i32 ret half_optional_i32
+di
+  val half to math_divide n_i32 2_i32
+  return half
+do
+
+main
+di
+  var shown to 0_i32
+  shown to half_fn of 8_i32
+    then some_else return exit_failure
+  assert shown expect 4_i32
+do

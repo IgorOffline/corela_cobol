@@ -213,6 +213,7 @@ typedef struct {
   gboolean counter_declared;
   CorelaValue end;
   CorelaVar *each;
+  gboolean each_some;
   gboolean ends;
   gboolean returns;
   gboolean chain_ends;
@@ -245,6 +246,9 @@ typedef struct {
   // The ara is a set_val, or a parameter after with_val, so its elements
   // are read only
   gboolean each_fixed;
+  // 'in some' visits only the elements of an optional ara that are there,
+  // and names a read only copy of the value inside each
+  gboolean each_some;
   CorelaValue start;
   CorelaValue end;
   gchar binding[CORELA_NAME_MAX];
@@ -310,6 +314,8 @@ typedef struct {
   gchar chain_element_name[2 * CORELA_NAME_MAX];
   CorelaVar *chain_ara;
   guint chain_index;
+  // The chain of a val of the top level, which is in no block
+  gboolean chain_top;
 
   GArray *frames;
   gboolean returned;
@@ -483,6 +489,7 @@ static const gchar *const keywords[] = {
     "max_len",
     "filled",
     "some_or",
+    "some_else",
     "ara_len",
     "some",
     "none_bool",
@@ -530,6 +537,8 @@ static const gchar ARA_EXAMPLE[] =
 static const gchar OPTIONAL_ARA_EXAMPLE[] =
     "set_var picks_ara to optional_u32_ara max_len 8_u32";
 static const gchar SOME_OR_EXAMPLE[] = "val count to picked some_or 0_u32";
+static const gchar SOME_ELSE_EXAMPLE[] =
+    "val tree to nearest some_else return false_bool";
 static const gchar TOP_ARA_EXAMPLE[] =
     "set_val letters_ara to str_ara with \"A\"_str \"B\"_str \"C\"_str";
 static const gchar ARA_WITH_EXAMPLE[] =
@@ -544,6 +553,8 @@ typedef enum {
   MATH_MIN,
   MATH_MAX,
   MATH_HYPOT,
+  MATH_CLAMP,
+  MATH_WRAP,
   MATH_POW,
   MATH_ATAN2,
   MATH_ABS,
@@ -567,10 +578,14 @@ typedef enum {
   MATH_STR_TRIM_RIGHT,
 } MathOp;
 
+// A math_OP takes two values or more, which it folds, as math_add; two, as
+// math_pow; one, as math_abs; or a value and the low and high of a range,
+// as math_clamp
 typedef enum {
   ARITY_FOLD,
   ARITY_BINARY,
   ARITY_UNARY,
+  ARITY_RANGE,
 } Arity;
 
 typedef struct {
@@ -646,6 +661,7 @@ CorelaVar *owner_of(CorelaVar *var);
 gboolean is_ara_type(const gchar *joule);
 gboolean ara_element(const gchar *joule, CorelaType *out);
 gboolean is_optional_ara(CorelaVar *ara);
+CorelaValue some_inner(const CorelaValue *optional);
 gboolean some_or_step(Interp *in, const gchar *fallback, CorelaValue *acc);
 gboolean is_ara(CorelaVar *var);
 gboolean looks_like_type(const gchar *s);

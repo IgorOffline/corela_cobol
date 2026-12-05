@@ -1,0 +1,57 @@
+// for_in_some.corela
+
+// 'for NAME in some ARA' visits only the elements of an optional ara that
+// are there, and NAME is the value inside, which is read only; 'for NAME
+// with INDEX in some ARA' also names the index. An element is changed with
+// INDEX_ARA, as in 'index_picks_ara to none_i32'
+
+// The sum of the scores that are there
+fn sum_fn with_val scores_optional_i32_ara ret sum_i32
+di
+  var sum to 0_i32
+  for score in some scores_optional_i32_ara
+  di
+    sum to math_add sum score
+  do
+  return sum
+do
+
+main
+di
+  set_var picks_ara to optional_i32_ara max_len 6_u32
+  1_picks_ara to 10_i32
+  2_picks_ara to 20_i32
+  5_picks_ara to 50_i32
+  assert sum_fn of picks_ara expect 80_i32
+  var indexes to 0_u32
+  for pick with index in some picks_ara
+  di
+    indexes to math_add indexes index
+    // Doubles each pick there, and empties the one of 20
+    if pick eq 20_i32
+    di
+      index_picks_ara to none_i32
+      continue
+    do
+    index_picks_ara to math_multiply pick 2_i32
+  do
+  assert indexes expect 8_u32
+  assert sum_fn of picks_ara expect 120_i32
+  // With no element there, the block never runs
+  set_var names_ara to optional_str_ara max_len 3_u32
+  var visits to 0_i32
+  for une_name in some names_ara
+  di
+    visits to math_add visits 1_i32
+  do
+  assert visits expect 0_i32
+  // The element at the last index is visited too
+  2_names_ara to "Ada"_str
+  var greeting to ""_str
+  for name with index in some names_ara
+  di
+    greeting to "Hi, "_str str_add name
+    assert index expect 2_u32
+  do
+  assert greeting expect "Hi, Ada"_str
+do

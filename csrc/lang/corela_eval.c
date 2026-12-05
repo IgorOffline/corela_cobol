@@ -363,6 +363,8 @@ static const MathEntry math_ops[] = {
     {"math_min", MATH_MIN, ARITY_FOLD, FALSE, {NULL, NULL}},
     {"math_max", MATH_MAX, ARITY_FOLD, FALSE, {NULL, NULL}},
     {"math_hypot", MATH_HYPOT, ARITY_FOLD, TRUE, {NULL, NULL}},
+    {"math_clamp", MATH_CLAMP, ARITY_RANGE, FALSE, {"low", "high"}},
+    {"math_wrap", MATH_WRAP, ARITY_RANGE, FALSE, {"low", "high"}},
     {"math_pow", MATH_POW, ARITY_BINARY, FALSE, {"base", "exponent"}},
     {"math_atan2", MATH_ATAN2, ARITY_BINARY, TRUE, {"y", "x"}},
     {"math_abs", MATH_ABS, ARITY_UNARY, FALSE, {NULL, NULL}},
@@ -717,6 +719,17 @@ CorelaType element_type(CorelaVar *ara) { return ara->value.type; }
 
 gboolean is_optional_ara(CorelaVar *ara) {
   return is_optional(element_type(ara));
+}
+
+// The value inside an optional, of the type inside it; a none str is ""
+CorelaValue some_inner(const CorelaValue *optional) {
+  CorelaValue inner = *optional;
+  inner.type = inner_of(optional->type);
+  inner.some = FALSE;
+  if (types[inner.type].kind == KIND_STR && inner.s == NULL) {
+    inner.s = "";
+  }
+  return inner;
 }
 
 static CorelaVar *longer_ara_ending(CorelaVar *var, const gchar *joule,
@@ -1360,6 +1373,18 @@ gboolean check_arity(Interp *in, const MathEntry *m, gboolean then,
                          "far",
                          m->name)
                   : fail(in, "%s needs exactly one value", m->name);
+    case ARITY_RANGE:
+      if (total == 3) {
+        return TRUE;
+      }
+      return then ? fail(in,
+                         "'then %s' needs exactly two values, the low and the "
+                         "high; the value so far is the one it works on",
+                         m->name)
+                  : fail(in,
+                         "%s needs exactly three values, the value, the low "
+                         "and the high",
+                         m->name);
   }
   g_assert_not_reached();
 }
@@ -1623,6 +1648,54 @@ static gboolean math_step(Interp *in, const MathEntry *m, CorelaValue *acc,
                             : int_step(in, m, acc, r, joule);
 }
 
+// math_clamp keeps acc from low to high,
+// and math_wrap wraps it round into low up to high,
+// as wrapf and wrapi do, so high is low again;
+// bounds are the joules of low and high.
+// The check pass knows literal bounds, so it checks their order
+static gboolean range_step(Interp *in, const MathEntry *m, CorelaValue *acc,
+                           const CorelaValue *low, const CorelaValue *high,
+                           gchar **bounds) {
+  gboolean known = is_literal(bounds[0]) && is_literal(bounds[1]);
+  if (in->checking && !known) {
+    return TRUE;
+  }
+  gboolean clamp = m->op == MATH_CLAMP;
+  gint order = compare_numbers(low, high);
+  if (clamp ? order > 0 : order >= 0) {
+    g_autofree gchar *a = value_to_string(low);
+    g_autofree gchar *b = value_to_string(high);
+    return fail(in, "%s needs a low %s its high, but '%s' is %s and '%s' is %s",
+                m->name, clamp ? "of at most" : "below", bounds[0], a,
+                bounds[1], b);
+  }
+  if (in->checking) {
+    return TRUE;
+  }
+  if (is_real(acc->type)) {
+    gdouble v = acc->f, lo = low->f, hi = high->f, out;
+    if (clamp) {
+      out = fmin(fmax(v, lo), hi);
+    } else {
+      gdouble range = hi - lo;
+      out = fmod(v - lo, range);
+      out = out < 0 ? out + range + lo : out + lo;
+      // A sum that rounds up to high is low, as high is
+      out = out >= hi ? lo : out;
+    }
+    return real_set(acc->type, out, acc) ||
+           out_of_range(in, m, acc->type, NULL);
+  }
+  Wide v = int_get(acc), lo = int_get(low), hi = int_get(high), out;
+  if (clamp) {
+    out = v < lo ? lo : v > hi ? hi : v;
+  } else {
+    Wide range = hi - lo;
+    out = ((v - lo) % range + range) % range + lo;
+  }
+  return int_set(acc->type, out, acc) || out_of_range(in, m, acc->type, NULL);
+}
+
 gboolean math_apply(Interp *in, const MathEntry *m, const gchar *first,
                     CorelaValue *acc, gchar **joules, gsize n) {
   gboolean on_str = is_str_op(m);
@@ -1637,6 +1710,7 @@ gboolean math_apply(Interp *in, const MathEntry *m, const gchar *first,
   if (m->arity == ARITY_UNARY) {
     return math_step(in, m, acc, NULL, NULL);
   }
+  CorelaValue bounds[2];
   for (gsize i = 0; i < n; i++) {
     CorelaValue r;
     if (!eval_atom(in, joules[i], &r)) {
@@ -1649,9 +1723,14 @@ gboolean math_apply(Interp *in, const MathEntry *m, const gchar *first,
                   m->name, first, type_name(acc->type), joules[i],
                   type_name(r.type));
     }
-    if (!math_step(in, m, acc, &r, joules[i])) {
+    if (m->arity == ARITY_RANGE) {
+      bounds[i] = r;
+    } else if (!math_step(in, m, acc, &r, joules[i])) {
       return FALSE;
     }
+  }
+  if (m->arity == ARITY_RANGE) {
+    return range_step(in, m, acc, &bounds[0], &bounds[1], joules);
   }
   return TRUE;
 }
@@ -1840,8 +1919,7 @@ gboolean some_or_step(Interp *in, const gchar *fallback, CorelaValue *acc) {
     *acc = in->checking ? blank_value(inner) : other;
     return TRUE;
   }
-  acc->type = inner;
-  acc->some = FALSE;
+  *acc = some_inner(acc);
   return TRUE;
 }
 
@@ -1964,6 +2042,13 @@ gboolean eval_expr(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
     return eval_cast(in, joules, n, out);
   }
 
+  if (g_str_equal(joules[1], "some_else")) {
+    return fail(in,
+                "some_else names the value inside an optional, so it goes on "
+                "a val or var line, as in '%s', or on a then line after one",
+                SOME_ELSE_EXAMPLE);
+  }
+
   if (g_str_equal(joules[1], "some_or")) {
     if (n != 3) {
       return fail(in, "expected 'OPTIONAL some_or VALUE', as in '%s'",
@@ -2075,12 +2160,7 @@ gboolean eval_some(Interp *in, gchar **joules, gsize n, CorelaValue *inner,
   }
   *out = value.some;
   if (inner != NULL) {
-    *inner = value;
-    inner->type = inner_of(value.type);
-    inner->some = FALSE;
-    if (types[inner->type].kind == KIND_STR && inner->s == NULL) {
-      inner->s = "";
-    }
+    *inner = some_inner(&value);
   }
   return TRUE;
 }

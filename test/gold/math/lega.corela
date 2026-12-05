@@ -21,6 +21,9 @@ lega main
 lega di
 lega do
 
+// tests: a program that passes by failing
+lega expect_fail
+
 // statements
 lega assert
 lega expect
@@ -42,6 +45,7 @@ lega math_add
 lega math_asin
 lega math_atan2
 lega math_ceil
+lega math_clamp
 lega math_cos
 lega math_divide
 lega math_exp
@@ -60,3 +64,4 @@ lega math_sin
 lega math_sqrt
 lega math_subtract
 lega math_tan
+lega math_wrap

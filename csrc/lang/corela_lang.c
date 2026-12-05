@@ -390,6 +390,56 @@ static gboolean declare_ara(Interp *in, gchar **joules, gsize n) {
   return TRUE;
 }
 
+static Frame *top_frame(Interp *in);
+static gboolean exec_return(Interp *in, gchar **joules, gsize n,
+                            CorelaResult *result);
+static gboolean exec_fn_return(Interp *in, gchar **joules, gsize n);
+static gboolean exec_leave(Interp *in, const gchar *word, gsize n,
+                           gboolean live);
+
+// The return, break or continue after some_else, leave, which runs
+// when the optional acc is none, and left says it did;
+// otherwise acc becomes the value inside.
+// The check pass checks it as a line of its own,
+// and goes on past it, as the lines after it run when the optional is there
+static gboolean some_else_step(Interp *in, gchar **leave, gsize n,
+                               CorelaValue *acc, gboolean *left) {
+  *left = FALSE;
+  if (n == 0 ||
+      !(g_str_equal(leave[0], "return") || g_str_equal(leave[0], "break") ||
+        g_str_equal(leave[0], "continue"))) {
+    return fail(in,
+                "some_else leaves with return, break or continue, as in '%s'",
+                SOME_ELSE_EXAMPLE);
+  }
+  if (types[acc->type].kind != KIND_OPTIONAL) {
+    return fail(in,
+                "some_else takes an optional, but the value is %s, which is "
+                "always there; it needs no some_else",
+                type_name(acc->type));
+  }
+  if (in->checking || !acc->some) {
+    gboolean ends = top_frame(in)->ends;
+    gboolean returns = top_frame(in)->returns;
+    gboolean ok = !g_str_equal(leave[0], "return")
+                      ? exec_leave(in, leave[0], n, TRUE)
+                  : in->body.fn != NULL ? exec_fn_return(in, leave, n)
+                                        : exec_return(in, leave, n, in->result);
+    if (in->checking) {
+      top_frame(in)->ends = ends;
+      top_frame(in)->returns = returns;
+    }
+    if (!ok || !in->checking) {
+      *left = ok;
+      return ok;
+    }
+  }
+  *acc = in->checking ? blank_value(inner_of(acc->type)) : some_inner(acc);
+  return TRUE;
+}
+
+// 'val NAME to VALUE some_else LEAVE' names the value inside the optional
+// VALUE, one name or literal, or leaves with LEAVE when it is none
 static gboolean exec_declare(Interp *in, gchar **joules, gsize n,
                              gboolean on_heap) {
   if (n < 4 || !g_str_equal(joules[2], "to")) {
@@ -403,9 +453,26 @@ static gboolean exec_declare(Interp *in, gchar **joules, gsize n,
     return declare_ara(in, joules, n);
   }
 
+  gsize end = 3;
+  while (end < n && !g_str_equal(joules[end], "some_else")) {
+    end++;
+  }
+  if (end < n && end != 4) {
+    return fail(in,
+                "some_else follows one value on a val or var line, as in "
+                "'%s'; any other value goes on to it on a then line, as in "
+                "'then some_else return false_bool'",
+                SOME_ELSE_EXAMPLE);
+  }
   CorelaValue value;
-  if (!eval_expr(in, joules + 3, n - 3, &value)) {
+  if (!eval_expr(in, joules + 3, end - 3, &value)) {
     return FALSE;
+  }
+  gboolean left = FALSE;
+  if (end < n &&
+      (!some_else_step(in, joules + end + 1, n - end - 1, &value, &left) ||
+       left)) {
+    return left;
   }
 
   CorelaVar *var;
@@ -500,6 +567,35 @@ static gboolean exec_then(Interp *in, gchar **joules, gsize n) {
     trace_chain(in, "then", var);
     return TRUE;
   }
+  if (n >= 2 && g_str_equal(joules[1], "some_else")) {
+    if (in->body.chain_top) {
+      return fail(in,
+                  "some_else leaves a block, and a val of the top level is in "
+                  "none");
+    }
+    if (in->body.chain_assign || in->body.chain_ara != NULL) {
+      return fail(
+          in,
+          "some_else names the value inside an optional, so it goes "
+          "on the then lines of a val or var, as in 'val tree to "
+          "nearest_tree_fn of x z' and 'then some_else return "
+          "false_bool', not of '%s to'",
+          in->body.chain_ara != NULL ? in->body.chain_element_name : var->name);
+    }
+    CorelaValue acc = *value_of(var);
+    gboolean left;
+    if (!some_else_step(in, joules + 2, n - 2, &acc, &left)) {
+      return FALSE;
+    }
+    // Leaving, the val goes on no more
+    if (left) {
+      in->body.chain = NULL;
+      return TRUE;
+    }
+    *value_of(var) = acc;
+    trace_chain(in, "then", var);
+    return TRUE;
+  }
   if (n >= 2 && g_str_equal(joules[1], "some_or")) {
     if (n != 3) {
       return fail(in,
@@ -525,8 +621,9 @@ static gboolean exec_then(Interp *in, gchar **joules, gsize n) {
   if (m == NULL) {
     return fail(in,
                 "expected 'then math_OP ...', 'then str_OP ...', 'then as "
-                "TYPE' or 'then some_or VALUE', as in 'then math_add 1_i32', "
-                "'then str_trim', 'then as f64' or 'then some_or 0_u32'");
+                "TYPE', 'then some_or VALUE' or 'then some_else LEAVE', as in "
+                "'then math_add 1_i32', 'then str_trim', 'then as f64', 'then "
+                "some_or 0_u32' or 'then some_else return false_bool'");
   }
   if (!no_as_in_math(in, m, joules + 2, n - 2) ||
       !check_arity(in, m, TRUE, n - 1)) {
@@ -561,6 +658,7 @@ gboolean exec_top_chain(Interp *in, const gchar *name, gsize at,
     return FALSE;
   }
   in->body.chain = var;
+  in->body.chain_top = TRUE;
   gboolean ok = TRUE;
   for (gsize i = at + 1; ok && same_source(in, i, at); i++) {
     if (!is_code(in->lines[i])) {
@@ -584,6 +682,7 @@ gboolean exec_top_chain(Interp *in, const gchar *name, gsize at,
   }
   *value = *value_of(var);
   in->body.chain = NULL;
+  in->body.chain_top = FALSE;
   in->stack_len = mark;
   if (ok) {
     in->line = line;
@@ -1212,6 +1311,15 @@ static gboolean exec_assign(Interp *in, gchar **joules, gsize n) {
                 name);
   }
   if (!var->mutable) {
+    if (g_str_equal(var->declared_by, "for some")) {
+      return fail(in,
+                  "'%s' is a copy of the value inside an element, from the "
+                  "'for' on line %" G_GSIZE_FORMAT
+                  ", so it can't be changed; the element changes by its "
+                  "index, as in 'for %s with index in some ARA' and "
+                  "'index_ARA to VALUE'",
+                  name, local_line(in, var->line), name);
+    }
     if (g_str_equal(var->declared_by, "for")) {
       return fail(in,
                   "'%s' counts the 'for' on line %" G_GSIZE_FORMAT
@@ -1627,14 +1735,28 @@ static gboolean begin_else(Interp *in, gchar **joules, gsize n, gsize index,
   return !is_else_if || exec_cond_line(in, "else if", joules + 2, n - 2);
 }
 
+// 'for NAME in ARA' names each element, and 'with INDEX' its index too;
+// 'in some ARA' visits only the elements of an optional ara that are there
+// The index of the first element from from on that is there, or the
+// max_len of the ara when none is
+static guint next_some(CorelaVar *ara, guint from) {
+  while (from < ara->max_len &&
+         !g_array_index(ara->ara, CorelaValue, from).some) {
+    from++;
+  }
+  return from;
+}
+
 static gboolean begin_each(Interp *in, gchar **joules, gsize n, gsize index,
                            gboolean live) {
-  gboolean with =
-      n == 6 && g_str_equal(joules[2], "with") && g_str_equal(joules[4], "in");
-  if (!with && (n != 4 || !g_str_equal(joules[2], "in"))) {
+  gboolean with = n >= 6 && g_str_equal(joules[2], "with");
+  gsize at = with ? 4 : 2;
+  gboolean some = n == at + 3 && g_str_equal(joules[at + 1], "some");
+  if (!g_str_equal(joules[at], "in") || n != at + (some ? 3 : 2)) {
     return fail(in,
-                "expected 'for NAME in ARA' or 'for NAME with INDEX in ARA', "
-                "as in 'for flag with i in flags'");
+                "expected 'for NAME in ARA', 'for NAME with INDEX in ARA' or "
+                "'for NAME with INDEX in some ARA', as in 'for flag with "
+                "index in flags_ara'");
   }
   begin_head(in, HEAD_FOR, index, live);
   if (!live) {
@@ -1652,6 +1774,15 @@ static gboolean begin_each(Interp *in, gchar **joules, gsize n, gsize index,
     return fail(in, "'%s' can't name both the element and its index",
                 joules[1]);
   }
+  if (some && !is_optional_ara(h->each)) {
+    return fail(in,
+                "'in some' visits the elements of an optional ara that are "
+                "there, but '%s' holds %s elements, which are always there; "
+                "it needs no some, as in 'for %s in %s'",
+                joules[n - 1], types[element_type(h->each)].suffix, joules[1],
+                joules[n - 1]);
+  }
+  h->each_some = some;
   g_strlcpy(h->element, joules[1], sizeof h->element);
   g_strlcpy(h->counter, with ? joules[3] : "", sizeof h->counter);
   h->start = (CorelaValue){.type = CORELA_TYPE_U32};
@@ -1733,6 +1864,12 @@ static gboolean open_block(Interp *in, gsize di_index) {
       break;
     case HEAD_FOR:
       frame.kind = FRAME_FOR;
+      if (h->live && h->each != NULL) {
+        ara_grow(h->each, in->checking ? 1 : h->each->max_len);
+        if (h->each_some && !in->checking) {
+          h->start.u = next_some(h->each, h->start.u);
+        }
+      }
       frame.live =
           h->live && (in->checking || compare_numbers(&h->start, &h->end) < 0);
       frame.end = h->end;
@@ -1742,14 +1879,24 @@ static gboolean open_block(Interp *in, gsize di_index) {
           return FALSE;
         }
         if (h->each != NULL) {
-          ara_grow(h->each, in->checking ? 1 : h->each->max_len);
-          CorelaVar *element = push_var(in, h->element, h->line, &h->start,
-                                        !h->each_fixed, "for");
+          CorelaValue *first =
+              &g_array_index(h->each->ara, CorelaValue, h->start.u);
+          CorelaValue inner = h->start;
+          if (h->each_some) {
+            inner = in->checking ? blank_value(inner_of(first->type))
+                                 : some_inner(first);
+          }
+          CorelaVar *element = push_var(in, h->element, h->line, &inner,
+                                        !h->each_fixed && !h->each_some,
+                                        h->each_some ? "for some" : "for");
           if (element == NULL) {
             return FALSE;
           }
-          element->element = &g_array_index(h->each->ara, CorelaValue, 0);
+          if (!h->each_some) {
+            element->element = first;
+          }
           frame.each = h->each;
+          frame.each_some = h->each_some;
         }
         frame.stack_mark = in->stack_len;
         frame.counter_declared = TRUE;
@@ -1864,11 +2011,20 @@ static gsize close_block(Interp *in, gsize index) {
                      &next)) {
           g_assert_not_reached();
         }
+        if (frame.each_some) {
+          next.u = next_some(frame.each, next.u);
+        }
         counter->value = next;
         if (compare_numbers(&next, &frame.end) < 0) {
           if (frame.each != NULL) {
-            in->stack[frame.stack_mark - 1].element =
+            CorelaValue *at =
                 &g_array_index(frame.each->ara, CorelaValue, next.u);
+            CorelaVar *element = &in->stack[frame.stack_mark - 1];
+            if (frame.each_some) {
+              element->value = some_inner(at);
+            } else {
+              element->element = at;
+            }
           }
           top_frame(in)->live = TRUE;
           top_frame(in)->leave = LEAVE_NONE;
