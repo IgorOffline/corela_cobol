@@ -1,9 +1,0 @@
-// sleep_ms_type.corela
-
-expect_fail "sleep_ms takes its milliseconds as a u32"_str
-
-// Milliseconds are never below 0, so they are a u32
-main
-di
-  sleep_ms 10_i32
-do

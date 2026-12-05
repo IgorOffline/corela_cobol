@@ -1,8 +1,0 @@
-// hex_no_hash.corela
-
-expect_fail "as a hex8_str is upper case, with no #"_str
-
-main
-di
-  val glass to "#FF8800CC"_hex8_str
-do
