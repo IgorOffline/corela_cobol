@@ -372,7 +372,7 @@ static void draw_cube(const CorelaDraw *d) {
   }
 }
 
-/* 2D is in pixels from the top left, over all before it */
+/* 2D is in pixels from the top left, x right and y down, over all before it */
 static void begin_2d(void) {
   sgl_load_pipeline(flat);
   sgl_matrix_mode_projection();
@@ -400,7 +400,8 @@ static void draw_text(const CorelaDraw *d) {
   fonsDrawText(fons, d->v[0], d->v[1], text, text + d->text_len);
 }
 
-/* 3D is seen from the eye of the camera, which looks at its target, y up */
+/* 3D is seen from the eye of the camera, which looks at its target; it is
+ * right-handed with y up */
 static void begin_3d(const CorelaDraw *camera) {
   sgl_load_pipeline(depth);
   sgl_matrix_mode_projection();
