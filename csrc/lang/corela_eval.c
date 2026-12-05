@@ -1049,10 +1049,10 @@ static gboolean parse_str(Interp *in, const gchar *joule, gboolean ini,
   return TRUE;
 }
 
-// A value of mono.ini: one literal with its type, as 2d5_f32,
-// "fast"_str or true_bool
+// A value of regina.ini or mono.ini: one literal with its type, as 2d5_f32,
+// "fast"_str or true_bool; example is what a message shows after KEY =
 gboolean parse_ini_value(Interp *in, const gchar *key, const gchar *value,
-                         CorelaValue *out) {
+                         const gchar *example, CorelaValue *out) {
   g_autofree gchar *copy = g_strdup(value);
   g_autoptr(GPtrArray) joule_list = g_ptr_array_new();
   if (!split_joules(in, copy, joule_list)) {
@@ -1065,7 +1065,7 @@ gboolean parse_ini_value(Interp *in, const gchar *key, const gchar *value,
                          .b = g_str_equal(joule, "true_bool")};
     return TRUE;
   }
-  // A value of mono.ini is there, so it is never an optional
+  // A value of an ini file is there, so it is never an optional
   const gchar *close = joule[0] == '"' ? strchr(joule + 1, '"') : NULL;
   if (joule[0] == '"' &&
       (close == NULL || !g_str_has_prefix(close + 1, OPTIONAL_MARK))) {
@@ -1075,10 +1075,8 @@ gboolean parse_ini_value(Interp *in, const gchar *key, const gchar *value,
       !is_optional_joule(joule)) {
     return parse_literal(in, joule, out);
   }
-  return fail(in,
-              "%s is one corela value with its type, as in %s = 2d5_f32, "
-              "\"fast\"_str or true_bool",
-              key, key);
+  return fail(in, "%s is one corela value with its type, as in %s = %s", key,
+              key, example);
 }
 
 gboolean parse_literal(Interp *in, const gchar *joule, CorelaValue *out) {
