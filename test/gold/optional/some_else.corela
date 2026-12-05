@@ -1,0 +1,72 @@
+// some_else.corela
+
+// 'val NAME to OPTIONAL some_else LEAVE' names the value inside an
+// optional, and when it is none, leaves with LEAVE: return, break or
+// continue. The lines after it run only with the value there, so they are
+// no block of their own. A value worked out first, as the result of a fn,
+// goes on to it on a then line, 'then some_else LEAVE'
+
+// Half of an even number, and none_i32 for an odd one
+fn half_fn n_i32 ret half_optional_i32
+di
+  val rest to math_mod n_i32 2_i32
+  if rest not_eq 0_i32
+  di
+    return none_i32
+  do
+  val half to math_divide n_i32 2_i32
+  return half
+do
+
+// A quarter of a number that halves twice, and -1 for any other
+fn quarter_fn n_i32 ret quarter_i32
+di
+  val half to half_fn of n_i32
+    then some_else return -1_i32
+  val quarter to half_fn of half
+    then some_else return -1_i32
+  return quarter
+do
+
+// The name of a pick, if there is one
+fn greet_fn picked_optional_str ret greeting_str
+di
+  val name to picked_optional_str some_else return "nobody"_str
+  val greeting to "Hi, "_str str_add name
+  return greeting
+do
+
+// Adds the halves of the even numbers from 0 to below last_i32, and stops at
+// the first number past 11 that is odd
+fn halves_fn last_i32 ret sum_i32
+di
+  var sum to 0_i32
+  for n from 0_i32 to last_i32
+  di
+    val half to half_fn of n
+    if n gt 11_i32
+    di
+      val past to half some_else break
+      sum to math_add sum past
+      continue
+    do
+    val counted to half some_else continue
+    sum to math_add sum counted
+  do
+  return sum
+do
+
+main
+di
+  assert quarter_fn of 12_i32 expect 3_i32
+  assert quarter_fn of 6_i32 expect -1_i32
+  assert quarter_fn of 7_i32 expect -1_i32
+  assert greet_fn of "Ada"_str expect "Hi, Ada"_str
+  assert greet_fn of none_str expect "nobody"_str
+  // 0, 1, 2, 3, 4 and 5 for 0 to 11, then 6 for 12, and 13 stops it
+  assert halves_fn of 20_i32 expect 21_i32
+  // main returns as a fn does, so here the value is there and it goes on
+  val picked to 5_optional_u32
+  val count to picked some_else return exit_failure
+  assert count expect 5_u32
+do

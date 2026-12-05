@@ -1,0 +1,37 @@
+// math_clamp_wrap_basic.corela
+
+// 'math_clamp VALUE LOW HIGH' keeps the value from low to high
+// and 'math_wrap VALUE LOW HIGH' wraps it round into low up
+// to high, as wrapf and wrapi do, so high is low again;
+// both take the numbers of one type
+main
+di
+  val inside to math_clamp 5_i32 0_i32 10_i32
+  assert inside expect 5_i32
+  val under to math_clamp -3_i32 0_i32 10_i32
+  assert under expect 0_i32
+  val over to math_clamp 14_u32 0_u32 10_u32
+  assert over expect 10_u32
+  val tilt to math_clamp 2d0_f32 -1d5_f32 1d5_f32
+  assert tilt expect 1d5_f32
+  // A low that is the high keeps every value there
+  val pinned to math_clamp 7_i64 3_i64 3_i64
+  assert pinned expect 3_i64
+  val ahead to math_wrap 12_i32 0_i32 10_i32
+  assert ahead expect 2_i32
+  val behind to math_wrap -1_i32 0_i32 10_i32
+  assert behind expect 9_i32
+  val high to math_wrap 10_i32 0_i32 10_i32
+  assert high expect 0_i32
+  val far_behind to math_wrap -25_i32 0_i32 10_i32
+  assert far_behind expect 5_i32
+  val hours to math_wrap 26_u32 1_u32 13_u32
+  assert hours expect 2_u32
+  // A turn wraps into 0 up to tau, however far it went either way
+  val turn to math_wrap -0d5_f64 0d0_f64 4d0_f64
+  assert turn expect 3d5_f64
+  val again to math_wrap 9d0_f64 0d0_f64 4d0_f64
+  assert again expect 1d0_f64
+  val degrees to math_wrap 190d0_f64 -180d0_f64 180d0_f64
+  assert degrees expect -170d0_f64
+do

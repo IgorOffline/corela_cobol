@@ -143,6 +143,7 @@ lega some
 // operations
 lega as
 lega some_or
+lega some_else
 lega shift_or
 
 // math
@@ -152,6 +153,7 @@ lega math_add
 lega math_asin
 lega math_atan2
 lega math_ceil
+lega math_clamp
 lega math_cos
 lega math_divide
 lega math_exp
@@ -171,6 +173,7 @@ lega math_sin
 lega math_sqrt
 lega math_subtract
 lega math_tan
+lega math_wrap
 
 // str
 lega str_add

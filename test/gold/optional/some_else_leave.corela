@@ -1,0 +1,11 @@
+// some_else_leave.corela
+
+expect_fail "some_else leaves with return, break or continue, as in 'val tree to nearest some_else return false_bool'"_str
+
+// some_else leaves the block; a value for none is some_or
+main
+di
+  val picked to none_i32
+  val shown to picked some_else 0_i32
+  assert shown expect 0_i32
+do

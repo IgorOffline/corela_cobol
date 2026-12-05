@@ -42,6 +42,7 @@ lega none_str
 lega none_u32
 lega true_bool
 lega true_optional_bool
+lega exit_failure
 
 // sections
 lega main
@@ -59,8 +60,12 @@ lega expect_fail
 
 // statements
 lega assert
+lega break
+lega continue
 lega else
 lega expect
+lega for
+lega from
 lega if
 lega of
 lega return
@@ -73,6 +78,7 @@ lega var
 lega and
 lega eq
 lega eq_3
+lega gt
 lega not
 lega not_eq
 lega some
@@ -80,6 +86,7 @@ lega some
 // operations
 lega as
 lega some_or
+lega some_else
 
 // math
 lega math_add
