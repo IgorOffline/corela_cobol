@@ -1,6 +1,12 @@
 #include "corela_interp.h"
 
 gboolean optional_of(CorelaType inner, CorelaType *out) {
+  if (rec_type(inner) != NULL) {
+    if (out != NULL && is_rec(inner)) {
+      *out = inner + 1;
+    }
+    return is_rec(inner);
+  }
   for (gsize i = 0; i < G_N_ELEMENTS(optionals); i++) {
     if (optionals[i].inner == inner) {
       if (out != NULL) {
@@ -13,6 +19,9 @@ gboolean optional_of(CorelaType inner, CorelaType *out) {
 }
 
 CorelaType inner_of(CorelaType optional) {
+  if (rec_type(optional) != NULL && !is_rec(optional)) {
+    return optional - 1;
+  }
   for (gsize i = 0; i < G_N_ELEMENTS(optionals); i++) {
     if (optionals[i].optional == optional) {
       return optionals[i].inner;
@@ -53,7 +62,7 @@ void report_failure(Interp *in, const gchar *msg) {
   }
 }
 
-const gchar *type_name(CorelaType type) { return types[type].name; }
+const gchar *type_name(CorelaType type) { return type_info(type)->name; }
 
 CorelaValue *value_of(CorelaVar *var) {
   if (var->element != NULL) {
@@ -63,22 +72,25 @@ CorelaValue *value_of(CorelaVar *var) {
 }
 
 gboolean is_number(CorelaType type) {
-  TypeKind kind = types[type].kind;
-  return kind != KIND_SHIFT && kind != KIND_BOOL && kind != KIND_STR &&
-         kind != KIND_OPTIONAL;
+  TypeKind kind = type_info(type)->kind;
+  return kind == KIND_SIGNED || kind == KIND_UNSIGNED || kind == KIND_REAL;
 }
 
-gboolean is_real(CorelaType type) { return types[type].kind == KIND_REAL; }
+gboolean is_real(CorelaType type) { return type_info(type)->kind == KIND_REAL; }
 
 // A value of a type whose value isn't known, as the check pass has it: what a
 // call gives back, or a parameter, which no call has given yet
 CorelaValue blank_value(CorelaType type) {
   CorelaValue v = {.type = type};
+  if (rec_type(type) != NULL) {
+    v.r = rec_type(type)->blank;
+    return v;
+  }
   CorelaType inner = type;
-  if (types[type].kind == KIND_OPTIONAL) {
+  if (type_info(type)->kind == KIND_OPTIONAL) {
     inner = inner_of(type);
   }
-  if (types[inner].kind == KIND_STR) {
+  if (type_info(inner)->kind == KIND_STR) {
     v.s = "";
   }
   return v;
@@ -89,10 +101,10 @@ CorelaValue blank_value(CorelaType type) {
 gboolean type_suffix(const gchar *name, CorelaType *out) {
   gsize len = strlen(name);
   gsize best = 0;
-  for (guint t = 0; t < G_N_ELEMENTS(types); t++) {
-    gsize s = strlen(types[t].suffix);
+  for (guint t = 0; t < type_count(); t++) {
+    gsize s = strlen(type_info(t)->suffix);
     if (s > best && len > s + 1 && name[len - s - 1] == '_' &&
-        g_str_has_suffix(name, types[t].suffix)) {
+        g_str_has_suffix(name, type_info(t)->suffix)) {
       best = s;
       *out = (CorelaType)t;
     }
@@ -101,8 +113,8 @@ gboolean type_suffix(const gchar *name, CorelaType *out) {
 }
 
 static gboolean number_type(const gchar *suffix, CorelaType *out) {
-  for (guint t = 0; t < G_N_ELEMENTS(types); t++) {
-    if (is_number((CorelaType)t) && g_str_equal(suffix, types[t].suffix)) {
+  for (guint t = 0; t < CORELA_TYPE_BUILTIN_COUNT; t++) {
+    if (is_number((CorelaType)t) && g_str_equal(suffix, type_info(t)->suffix)) {
       *out = (CorelaType)t;
       return TRUE;
     }
@@ -141,13 +153,14 @@ static void int_range(CorelaType type, Wide *min, Wide *max) {
     case CORELA_TYPE_OPTIONAL_STR:
     case CORELA_TYPE_OPTIONAL_HEX:
     case CORELA_TYPE_OPTIONAL_HEX8:
+    case CORELA_TYPE_BUILTIN_COUNT:
       break;
   }
   g_assert_not_reached();
 }
 
 Wide int_get(const CorelaValue *v) {
-  return types[v->type].kind == KIND_SIGNED ? (Wide)v->i : (Wide)v->u;
+  return type_info(v->type)->kind == KIND_SIGNED ? (Wide)v->i : (Wide)v->u;
 }
 
 static gboolean int_fits(CorelaType type, Wide w) {
@@ -161,7 +174,7 @@ gboolean int_set(CorelaType type, Wide w, CorelaValue *out) {
     return FALSE;
   }
   out->type = type;
-  if (types[type].kind == KIND_SIGNED) {
+  if (type_info(type)->kind == KIND_SIGNED) {
     out->i = (gint64)w;
   } else {
     out->u = (guint64)w;
@@ -255,7 +268,7 @@ static gchar *real_text(const CorelaValue *v) {
 
 // A number as text, as Java writes it: 15, -3, 1.5 and 3.0
 static gchar *number_text(const CorelaValue *v) {
-  switch (types[v->type].kind) {
+  switch (type_info(v->type)->kind) {
     case KIND_SIGNED:
       return g_strdup_printf("%" G_GINT64_FORMAT, v->i);
     case KIND_UNSIGNED:
@@ -274,17 +287,17 @@ static gchar *real_to_string(const CorelaValue *v) {
   }
   return g_strdup_printf("%s%s_%s", buf,
                          dot == NULL && strchr(buf, 'e') == NULL ? "d0" : "",
-                         types[v->type].suffix);
+                         type_info(v->type)->suffix);
 }
 
 gchar *value_to_string(const CorelaValue *v) {
-  switch (types[v->type].kind) {
+  switch (type_info(v->type)->kind) {
     case KIND_SIGNED:
       return g_strdup_printf("%" G_GINT64_FORMAT "_%s", v->i,
-                             types[v->type].suffix);
+                             type_info(v->type)->suffix);
     case KIND_UNSIGNED:
       return g_strdup_printf("%" G_GUINT64_FORMAT "_%s", v->u,
-                             types[v->type].suffix);
+                             type_info(v->type)->suffix);
     case KIND_REAL:
       return real_to_string(v);
     case KIND_SHIFT: {
@@ -306,18 +319,24 @@ gchar *value_to_string(const CorelaValue *v) {
       return g_strdup(v->b ? "true_bool" : "false_bool");
     case KIND_STR:
       return g_strdup_printf("\"%s\"_%s", v->s != NULL ? v->s : "",
-                             types[v->type].suffix);
+                             type_info(v->type)->suffix);
+    case KIND_REC:
+      return rec_to_string(v);
     case KIND_OPTIONAL: {
       CorelaType inner = inner_of(v->type);
       if (!v->some) {
-        return g_strdup_printf("%s%s", NONE_PREFIX, types[inner].suffix);
+        return g_strdup_printf("%s%s", NONE_PREFIX, type_info(inner)->suffix);
+      }
+      if (is_rec(inner)) {
+        CorelaValue plain = some_inner(v);
+        return rec_to_string(&plain);
       }
       CorelaValue plain = *v;
       plain.type = inner;
       g_autofree gchar *shown = value_to_string(&plain);
-      int keep = (int)(strlen(shown) - strlen(types[inner].suffix) - 1);
+      int keep = (int)(strlen(shown) - strlen(type_info(inner)->suffix) - 1);
       return g_strdup_printf("%.*s%s%s", keep, shown, OPTIONAL_MARK,
-                             types[inner].suffix);
+                             type_info(inner)->suffix);
     }
   }
   g_assert_not_reached();
@@ -327,7 +346,7 @@ gboolean value_equal(const CorelaValue *a, const CorelaValue *b) {
   if (a->type != b->type) {
     return FALSE;
   }
-  switch (types[a->type].kind) {
+  switch (type_info(a->type)->kind) {
     case KIND_SIGNED:
       return a->i == b->i;
     case KIND_UNSIGNED:
@@ -342,6 +361,8 @@ gboolean value_equal(const CorelaValue *a, const CorelaValue *b) {
       // An empty optional or ara element of str holds no text yet, which is
       // the same as ""
       return g_strcmp0(a->s != NULL ? a->s : "", b->s != NULL ? b->s : "") == 0;
+    case KIND_REC:
+      return rec_equal(a, b);
     case KIND_OPTIONAL: {
       if (a->some != b->some || !a->some) {
         return a->some == b->some;
@@ -469,97 +490,6 @@ CorelaVar *top_ara(Interp *in, const gchar *name) {
              : NULL;
 }
 
-Aka *find_aka(Interp *in, const gchar *name) {
-  for (guint i = 0; i < in->akas->len; i++) {
-    Aka *aka = g_ptr_array_index(in->akas, i);
-    if (g_str_equal(aka->name, name)) {
-      return aka;
-    }
-  }
-  return NULL;
-}
-
-// The types an aka can be of: every type of one value but shift
-// and the optionals, as aka_i32, aka_f32, aka_bool and aka_str
-static gboolean aka_of(CorelaType type) {
-  switch (types[type].kind) {
-    case KIND_SIGNED:
-    case KIND_UNSIGNED:
-    case KIND_REAL:
-    case KIND_BOOL:
-    case KIND_STR:
-      return TRUE;
-    default:
-      return FALSE;
-  }
-}
-
-// aka_TYPE, as aka_f32, which declares an aka of that type
-gboolean aka_type(const gchar *joule, CorelaType *type) {
-  if (!g_str_has_prefix(joule, AKA_PREFIX)) {
-    return FALSE;
-  }
-  for (gsize t = 0; t < G_N_ELEMENTS(types); t++) {
-    if (types[t].suffix != NULL && aka_of((CorelaType)t) &&
-        g_str_equal(joule + strlen(AKA_PREFIX), types[t].suffix)) {
-      *type = (CorelaType)t;
-      return TRUE;
-    }
-  }
-  return FALSE;
-}
-
-// Two values of one type are the same: numbers by their value, a bool by
-// true or false, and a str by its text
-gboolean values_same(const CorelaValue *a, const CorelaValue *b) {
-  if (is_number(a->type)) {
-    return compare_numbers(a, b) == 0;
-  }
-  if (a->type == CORELA_TYPE_BOOL) {
-    return a->b == b->b;
-  }
-  return g_str_equal(a->s, b->s);
-}
-
-gboolean aka_has(const Aka *aka, const CorelaValue *value) {
-  if (aka->ranged && (compare_numbers(value, &aka->from) < 0 ||
-                      compare_numbers(value, &aka->to) >= 0)) {
-    return FALSE;
-  }
-  for (guint i = 0; i < aka->except->len; i++) {
-    if (values_same(&g_array_index(aka->except, CorelaValue, i), value)) {
-      return FALSE;
-    }
-  }
-  return TRUE;
-}
-
-static gchar *aka_describe(const Aka *aka) {
-  GString *s = g_string_new(NULL);
-  if (aka->ranged) {
-    g_autofree gchar *from = value_to_string(&aka->from);
-    g_autofree gchar *to = value_to_string(&aka->to);
-    g_string_append_printf(s, " from %s to %s", from, to);
-  }
-  if (aka->except->len > 0) {
-    g_string_append(s, " except");
-  }
-  for (guint i = 0; i < aka->except->len; i++) {
-    g_autofree gchar *text =
-        value_to_string(&g_array_index(aka->except, CorelaValue, i));
-    g_string_append_printf(s, " %s", text);
-  }
-  return g_string_free(s, FALSE);
-}
-
-gboolean aka_refusal(Interp *in, const gchar *fn_name, const Aka *aka,
-                     const CorelaValue *value) {
-  g_autofree gchar *values = aka_describe(aka);
-  g_autofree gchar *given = value_to_string(value);
-  return fail(in, "'%s' needs %s, %s%s, but is given %s", fn_name, aka->name,
-              type_name(aka->type), values, given);
-}
-
 gboolean has_aka_word(const gchar *name, gsize len) {
   g_autofree gchar *part = g_strndup(name, len);
   return g_str_equal(part, "aka") || g_str_has_prefix(part, "aka_") ||
@@ -567,79 +497,17 @@ gboolean has_aka_word(const gchar *name, gsize len) {
 }
 
 // une_ starts a name and is nowhere else in it, so une_count but not
-// count_une; the aka at the end of a parameter starts a name too, as
-// une_dice in roll_une_dice_aka_i32
+// count_une
 gboolean has_une_inside(const gchar *name, gsize len) {
   g_autofree gchar *part = g_strndup(name, len);
   return strstr(part, "_une_") != NULL || g_str_has_suffix(part, "_une");
 }
 
-// Where the _aka_TYPE at the end of a parameter starts,
-// as in view_fov_aka_f32, or NULL
-static const gchar *aka_mark(const gchar *name) {
-  for (const gchar *p = strstr(name, AKA_MARK); p != NULL;
-       p = strstr(p + 1, AKA_MARK)) {
-    CorelaType type;
-    if (aka_type(p + 1, &type)) {
-      return p;
-    }
-  }
-  return NULL;
-}
-
-// The _NAME_aka_TYPE at the end of a parameter, as _fov_aka_i32 of
-// view_fov_aka_i32. The name of an aka is one word, or one word after une_,
-// and une is no word in the middle of a name,
-// so view_une_fov_aka_i32 is of une_fov
-const gchar *aka_tail(const gchar *name) {
-  const gchar *mark = aka_mark(name);
-  if (mark == NULL) {
-    return NULL;
-  }
-  gsize une = strlen(UNE_PREFIX);
-  for (gsize i = (gsize)(mark - name); i-- > 1;) {
-    if (name[i] != '_') {
-      continue;
-    }
-    if (i > une && name[i - une] == '_' &&
-        strncmp(name + i - une + 1, UNE_PREFIX, une) == 0) {
-      return name + i - une;
-    }
-    return name + i;
-  }
-  return NULL;
-}
-
-gchar *aka_tail_name(const gchar *tail) {
-  return g_strndup(tail + 1, (gsize)(aka_mark(tail + 1) - (tail + 1)));
-}
-
-CorelaType aka_tail_type(const gchar *tail) {
-  CorelaType type = CORELA_TYPE_I32;
-  aka_type(aka_mark(tail + 1) + 1, &type);
-  return type;
-}
-
 gboolean aka_reserved(Interp *in, const gchar *name) {
   return fail(in,
-              "'%s': the word 'aka' is reserved for parameters of an aka, as "
-              "in view_fov_aka_i32",
+              "'%s': the word 'aka' is reserved for akas, which the "
+              "language will have again; name it otherwise",
               name);
-}
-
-// The name of a parameter before its aka, as view of view_fov_aka_i32
-int aka_base_len(const CorelaVar *var) {
-  return (int)(strlen(var->name) - strlen(var->aka->name) - 1 -
-               strlen(AKA_MARK) - strlen(types[var->aka->type].suffix));
-}
-
-static gboolean aka_unconverted(Interp *in, const CorelaVar *var) {
-  const gchar *suffix = types[var->aka->type].suffix;
-  return fail(in,
-              "'%s' is %s, an aka_%s, which is converted before its other "
-              "uses, as in 'val %.*s to %s as %s'",
-              var->name, var->aka->name, suffix, aka_base_len(var), var->name,
-              var->name, suffix);
 }
 
 CorelaVar *owner_of(CorelaVar *var) {
@@ -651,9 +519,9 @@ gboolean is_ara_type(const gchar *joule) {
     return FALSE;
   }
   gsize len = strlen(joule) - strlen(ARA_SUFFIX);
-  for (gsize t = 0; t < G_N_ELEMENTS(types); t++) {
-    if (strlen(types[t].suffix) == len &&
-        g_str_has_prefix(joule, types[t].suffix)) {
+  for (gsize t = 0; t < type_count(); t++) {
+    if (strlen(type_info(t)->suffix) == len &&
+        g_str_has_prefix(joule, type_info(t)->suffix)) {
       return TRUE;
     }
   }
@@ -669,10 +537,17 @@ gboolean ara_element(const gchar *joule, CorelaType *out) {
     return FALSE;
   }
   gsize len = strlen(joule) - strlen(ARA_SUFFIX);
+  for (guint t = CORELA_TYPE_BUILTIN_COUNT; t < type_count(); t++) {
+    const gchar *suffix = type_info(t)->suffix;
+    if (strlen(suffix) == len && g_str_has_prefix(joule, suffix)) {
+      *out = (CorelaType)t;
+      return TRUE;
+    }
+  }
   for (gsize i = 0; i < G_N_ELEMENTS(optionals); i++) {
     const CorelaType both[] = {optionals[i].inner, optionals[i].optional};
     for (gsize k = 0; k < G_N_ELEMENTS(both); k++) {
-      const gchar *suffix = types[both[k]].suffix;
+      const gchar *suffix = type_info(both[k])->suffix;
       if (strlen(suffix) == len && g_str_has_prefix(joule, suffix)) {
         *out = both[k];
         return TRUE;
@@ -702,8 +577,8 @@ gboolean all_digits(const gchar *s) {
   return s[0] != '\0' && s[strspn(s, "0123456789")] == '\0';
 }
 
-static gboolean is_optional(CorelaType type) {
-  return types[type].kind == KIND_OPTIONAL;
+gboolean is_optional(CorelaType type) {
+  return type_info(type)->kind == KIND_OPTIONAL;
 }
 
 void fit_optional(CorelaType want, CorelaValue *v) {
@@ -726,7 +601,7 @@ CorelaValue some_inner(const CorelaValue *optional) {
   CorelaValue inner = *optional;
   inner.type = inner_of(optional->type);
   inner.some = FALSE;
-  if (types[inner.type].kind == KIND_STR && inner.s == NULL) {
+  if (type_info(inner.type)->kind == KIND_STR && inner.s == NULL) {
     inner.s = "";
   }
   return inner;
@@ -900,8 +775,18 @@ static gboolean optional_atom(Interp *in, const gchar *joule,
   const gchar *suffix = none           ? joule + strlen(NONE_PREFIX)
                         : mark != NULL ? mark + strlen(OPTIONAL_MARK)
                                        : "";
+  CorelaType rec;
+  if (none && rec_word(suffix, &rec) && is_rec(rec)) {
+    RecType *rt = rec_type(rec);
+    if (!check_visible(in, rt->word, rt->scope, rt->pub)) {
+      return FALSE;
+    }
+    rt->used = TRUE;
+    *out = blank_value(rec + 1);
+    return TRUE;
+  }
   for (gsize i = 0; i < G_N_ELEMENTS(optionals); i++) {
-    if (!g_str_equal(suffix, types[optionals[i].inner].suffix)) {
+    if (!g_str_equal(suffix, type_info(optionals[i].inner)->suffix)) {
       continue;
     }
     if (none) {
@@ -935,7 +820,7 @@ static gboolean is_optional_joule(const gchar *joule) {
 // written is the suffix of the literal, as _hex_str or _optional_hex_str
 static gboolean check_hex(Interp *in, const gchar *text, CorelaType type,
                           const gchar *written) {
-  const gchar *suffix = types[type].suffix;
+  const gchar *suffix = type_info(type)->suffix;
   gsize want = type == CORELA_TYPE_HEX ? 6 : 8;
   const gchar *example = type == CORELA_TYPE_HEX ? "FF8800" : "FF8800CC";
   g_autoptr(GString) fixed = g_string_new(NULL);
@@ -1010,7 +895,7 @@ static gboolean parse_str(Interp *in, const gchar *joule, gboolean ini,
   suffix += optional ? strlen(OPTIONAL_MARK) : (*suffix == '_');
   gsize k = 0;
   while (k < G_N_ELEMENTS(text_types) &&
-         !g_str_equal(suffix, types[text_types[k]].suffix)) {
+         !g_str_equal(suffix, type_info(text_types[k])->suffix)) {
     k++;
   }
   if (strchr(close + 1, '"') != NULL && ini) {
@@ -1142,14 +1027,14 @@ gboolean parse_literal(Interp *in, const gchar *joule, CorelaValue *out) {
     return fail(in, "literal '%s': %s can't have a fraction", joule,
                 type_name(type));
   }
-  if (digits[0] == '-' && types[type].kind == KIND_UNSIGNED) {
+  if (digits[0] == '-' && type_info(type)->kind == KIND_UNSIGNED) {
     return fail(in, "literal '%s': %s can't be negative", joule,
                 type_name(type));
   }
 
   gboolean ok;
   Wide min, max;
-  switch (types[type].kind) {
+  switch (type_info(type)->kind) {
     case KIND_SIGNED: {
       gint64 n;
       int_range(type, &min, &max);
@@ -1215,6 +1100,9 @@ static const struct {
 };
 
 gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
+  if (g_str_equal(joule, REC_COLON) || g_str_equal(joule, REC_COMMA)) {
+    return fail(in, "%s", REC_MARKS);
+  }
   if (g_str_equal(joule, "true_bool") || g_str_equal(joule, "false_bool")) {
     *out = (CorelaValue){.type = CORELA_TYPE_BOOL,
                          .b = g_str_equal(joule, "true_bool")};
@@ -1266,6 +1154,14 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
     }
     return element > 0;
   }
+  if (g_str_has_suffix(joule, REC_SUFFIX) &&
+      !g_str_has_prefix(joule, NONE_PREFIX) && find_var(in, joule) == NULL &&
+      find_top_val(in, joule) == NULL) {
+    gint field = rec_field_read(in, joule, out, NULL);
+    if (field != 0) {
+      return field > 0;
+    }
+  }
   if (is_optional_joule(joule) && find_var(in, joule) == NULL) {
     return optional_atom(in, joule, out);
   }
@@ -1282,9 +1178,6 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
   }
   if (var != NULL) {
     var->read = TRUE;
-    if (var->aka != NULL) {
-      return aka_unconverted(in, var);
-    }
     if (is_ara(var)) {
       return ara_as_value(in, var);
     }
@@ -1310,13 +1203,6 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
     return fail(in,
                 "'%s' went out of scope at the 'do' on line %" G_GSIZE_FORMAT,
                 joule, local_line(in, GPOINTER_TO_SIZE(line)));
-  }
-  const Aka *aka = find_aka(in, joule);
-  if (aka != NULL) {
-    return fail(in,
-                "'%s' is an aka_%s, which is only the type of a parameter, "
-                "as in value_%s_aka_%s",
-                joule, types[aka->type].suffix, joule, types[aka->type].suffix);
   }
   if (is_keyword(joule)) {
     return fail(in, "expected a value, got the keyword '%s'", joule);
@@ -1402,10 +1288,10 @@ static gboolean out_of_range(Interp *in, const MathEntry *m, CorelaType type,
                              const gchar *joule) {
   if (joule == NULL) {
     return fail(in, "%s: the result is outside the %s range", m->name,
-                types[type].suffix);
+                type_info(type)->suffix);
   }
   return fail(in, "%s: the result is outside the %s range (at '%s')", m->name,
-              types[type].suffix, joule);
+              type_info(type)->suffix, joule);
 }
 
 static gboolean int_pow(CorelaType type, Wide base, Wide exp, Wide *out) {
@@ -1757,7 +1643,8 @@ gboolean shift_or_tail(Interp *in, gchar **joules, gsize n, CorelaValue *acc) {
 // and keeps the text of a str, hex_str or hex8_str
 static gboolean as_str(Interp *in, CorelaValue *acc) {
   gboolean is_bool = acc->type == CORELA_TYPE_BOOL;
-  if (!is_bool && !is_number(acc->type) && types[acc->type].kind != KIND_STR) {
+  if (!is_bool && !is_number(acc->type) &&
+      type_info(acc->type)->kind != KIND_STR) {
     return fail(in,
                 "'as str' takes a number, a bool or a str, but the value is "
                 "%s",
@@ -1776,7 +1663,7 @@ static gboolean as_str(Interp *in, CorelaValue *acc) {
 
 static gboolean as_step(Interp *in, const gchar *type_joule, CorelaValue *acc) {
   for (gsize i = 0; i < G_N_ELEMENTS(optionals); i++) {
-    if (g_str_equal(type_joule, types[optionals[i].optional].suffix)) {
+    if (g_str_equal(type_joule, type_info(optionals[i].optional)->suffix)) {
       if (acc->type != optionals[i].inner) {
         return fail(in, "'as %s' takes %s, but the value is %s", type_joule,
                     type_name(optionals[i].inner), type_name(acc->type));
@@ -1925,13 +1812,6 @@ gboolean some_or_step(Interp *in, const gchar *fallback, CorelaValue *acc) {
 
 static gboolean eval_cast(Interp *in, gchar **joules, gsize n,
                           CorelaValue *out) {
-  CorelaVar *var = find_var(in, joules[0]);
-  if (var != NULL && var->aka != NULL && n >= 3 &&
-      g_str_equal(joules[2], types[var->aka->type].suffix)) {
-    var->read = TRUE;
-    *out = *value_of(var);
-    return as_tail(in, joules + 3, n - 3, out);
-  }
   return eval_atom(in, joules[0], out) && as_tail(in, joules + 1, n - 1, out);
 }
 
@@ -1969,7 +1849,7 @@ gboolean join_rest(Interp *in, gchar **joules, gsize n, const gchar *what,
       return FALSE;
     }
     if (!is_number(r.type) && r.type != CORELA_TYPE_BOOL &&
-        types[r.type].kind != KIND_STR) {
+        type_info(r.type)->kind != KIND_STR) {
       return fail(in,
                   "%s joins strs, numbers and bools to a str, as in '%s', "
                   "but '%s' is %s",
@@ -2020,6 +1900,9 @@ gboolean eval_expr(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
   }
   if (g_str_has_suffix(joules[0], "_fn")) {
     return eval_call(in, joules, n, out);
+  }
+  if (is_rec_expr(joules, n)) {
+    return eval_rec(in, joules, n, out);
   }
   for (gsize i = 0; i < n; i++) {
     if (g_str_equal(joules[i], "str_add")) {
@@ -2202,7 +2085,7 @@ static gboolean eval_comparison(Interp *in, gchar **joules, gsize n,
                   "a condition is a bool or 'A OP B', but %s is %s; compare "
                   "it, as in '%s gt 0_%s'",
                   shown, type_name(value.type), joules[0],
-                  types[value.type].suffix);
+                  type_info(value.type)->suffix);
     }
     *out = value.b;
     return TRUE;
@@ -2277,11 +2160,12 @@ static gboolean eval_comparison(Interp *in, gchar **joules, gsize n,
       if (left.type != want || right.type != want) {
         if (is_real(left.type) && left.type == right.type) {
           return fail(in, "%s compares two %s values, got two %s; use %s_eq",
-                      name, types[want].suffix, types[left.type].suffix,
-                      types[left.type].suffix);
+                      name, type_info(want)->suffix,
+                      type_info(left.type)->suffix,
+                      type_info(left.type)->suffix);
         }
         return fail(in, "%s compares two %s values, got %s and %s", name,
-                    types[want].suffix, type_name(left.type),
+                    type_info(want)->suffix, type_name(left.type),
                     type_name(right.type));
       }
       *out = op == COND_F32_EQ

@@ -172,7 +172,7 @@ static gboolean has_item(const gchar *text) {
     gsize len = strcspn(lines[i], " \t\r");
     g_autofree gchar *head = g_strndup(lines[i], len);
     if (g_str_equal(head, "fn") || g_str_equal(head, "pub") ||
-        aka_type(head, &(CorelaType){0})) {
+        g_str_equal(head, "rec")) {
       return TRUE;
     }
   }
@@ -303,7 +303,7 @@ static gboolean read_one(Interp *in, GPtrArray *all, gchar **joules, gsize n,
     return FALSE;
   }
   if (!has_item(text)) {
-    fail(in, "%s has no fn or aka, and a file read with %s has at least one",
+    fail(in, "%s has no fn or rec, and a file read with %s has at least one",
          name, word);
     g_free(path);
     return FALSE;
@@ -393,6 +393,36 @@ gboolean check_text(Interp *in, const gchar *path, const gchar *text,
   return ok;
 }
 
+// A line that starts with of gives more 'NAME: VALUE' pairs to the line
+// right above it, in its file, so every pass reads them as one line,
+// at the first
+static gboolean join_of_lines(Interp *in, GPtrArray *all) {
+  gsize into = G_MAXSIZE;
+  for (gsize i = 0; i < all->len; i++) {
+    gchar *line = g_ptr_array_index(all, i);
+    gboolean of = g_str_has_prefix(line, "of") &&
+                  (line[2] == '\0' || line[2] == ' ' || line[2] == '\t');
+    if (!of) {
+      into = is_code(line) ? i : G_MAXSIZE;
+      continue;
+    }
+    in->line = i + 1;
+    if (into == G_MAXSIZE || g_array_index(in->line_source, guint, into) !=
+                                 g_array_index(in->line_source, guint, i)) {
+      return fail(in,
+                  "a line that starts with of gives more values to the line "
+                  "right above it, as in 'call burst_fn of x: x, y: y' and "
+                  "then 'of z: z'");
+    }
+    gchar *joined = g_strconcat(g_ptr_array_index(all, into), " ", line, NULL);
+    g_free(g_ptr_array_index(all, into));
+    all->pdata[into] = joined;
+    g_free(line);
+    all->pdata[i] = g_strdup("");
+  }
+  return TRUE;
+}
+
 gboolean read_sources(Interp *in, const gchar *source, GPtrArray *all) {
   in->sources = g_array_new(FALSE, TRUE, sizeof(Source));
   in->scopes = g_array_new(FALSE, TRUE, sizeof(Scope));
@@ -428,6 +458,9 @@ gboolean read_sources(Interp *in, const gchar *source, GPtrArray *all) {
         return FALSE;
       }
     }
+  }
+  if (!join_of_lines(in, all)) {
+    return FALSE;
   }
   g_ptr_array_add(all, NULL);
   in->lines = (gchar **)all->pdata;

@@ -17,20 +17,63 @@
 // one, by rotation.y and rotation.x, looks along -sin y cos x, sin x and
 // -cos y cos x. The locked mouse moves x right and y down
 //
-// A gfx statement takes its values by name, never as literals, so its line
-// says what each one is; a parameter of an aka, as x_place_aka_f32, is its
-// value as it is, and the aka says what it is and checks it
+// A gfx statement takes its values by name, never as literals,
+// so its line says what each one is
 
 static const gchar TRIANGLE_EXAMPLE[] =
-    "gfx_draw_triangle x1 y1 x2 y2 x3 y3 ink";
+    "gfx_draw_triangle x1: x1, y1: y1, x2: x2, y2: y2, x3: x3, y3: y3, "
+    "color: ink";
 static const gchar CAMERA_EXAMPLE[] =
-    "gfx_camera_3d eye_x eye_y eye_z target_x target_y target_z";
+    "gfx_camera_3d eye_x: eye_x, eye_y: eye_y, eye_z: eye_z, target_x: "
+    "target_x, target_y: target_y, target_z: target_z";
 static const gchar RECTANGLE_EXAMPLE[] =
-    "gfx_draw_rectangle left top width height shade";
+    "gfx_draw_rectangle left: left, top: top, width: width, height: height, "
+    "color: shade";
 static const gchar FONT_EXAMPLE[] =
     "label = \"font/IntelOneMono-Medium.ttf\"_str";
 static const gchar CUBE_EXAMPLE[] =
-    "gfx_draw_cube x y z width height depth leaves";
+    "gfx_draw_cube x: x, y: y, z: z, width: width, height: height, depth: "
+    "depth, color: leaves";
+
+// The names a gfx statement takes its values by, in their order
+typedef struct {
+  const gchar *head;
+  const gchar *names[CORELA_GFX_VALUES_MAX];
+  guint count;
+} GfxNames;
+
+static const GfxNames gfx_names[] = {
+    {"gfx_draw_triangle", {"x1", "y1", "x2", "y2", "x3", "y3", "color"}, 7},
+    {"gfx_draw_rectangle", {"left", "top", "width", "height", "color"}, 5},
+    {"gfx_draw_text",
+     {"x", "baseline", "align", "font", "size", "color", "text"},
+     7},
+    {"gfx_draw_cube", {"x", "y", "z", "width", "height", "depth", "color"}, 7},
+    {"gfx_camera_3d",
+     {"eye_x", "eye_y", "eye_z", "target_x", "target_y", "target_z"},
+     6},
+};
+
+// A gfx statement of several values takes each as 'NAME: VALUE',
+// and buf gets the statement with its values in their order
+gboolean gfx_named(Interp *in, gchar ***joules, gsize *n, gchar **buf) {
+  const gchar *head = (*joules)[0];
+  for (gsize g = 0; g < G_N_ELEMENTS(gfx_names); g++) {
+    const GfxNames *names = &gfx_names[g];
+    if (!g_str_equal(head, names->head)) {
+      continue;
+    }
+    buf[0] = (*joules)[0];
+    if (!named_values(in, head, head, names->names, names->count, *joules + 1,
+                      *n - 1, buf + 1)) {
+      return FALSE;
+    }
+    *joules = buf;
+    *n = names->count + 1;
+    return TRUE;
+  }
+  return TRUE;
+}
 
 // The keys that [key] of regina.ini names, as walk = "W", with the codes of
 // sokol_app
@@ -84,7 +127,7 @@ static guint32 rgba_of(const CorelaValue *color) {
 
 // A value of a gfx statement, its role: a val or var, a parameter, a val of
 // the top level, a value of mono.ini or of the window, as gfx_width,
-// but no literal; a parameter of an aka is its value as it is
+// but no literal
 static gboolean eval_named(Interp *in, const gchar *head, const gchar *role,
                            const gchar *joule, CorelaValue *out) {
   if (is_literal(joule)) {
@@ -93,12 +136,6 @@ static gboolean eval_named(Interp *in, const gchar *head, const gchar *role,
                 "is, and its %s, '%s', is a literal; name it first, as in "
                 "'val %s to %s'",
                 head, role, joule, role, joule);
-  }
-  CorelaVar *var = find_var(in, joule);
-  if (var != NULL && var->aka != NULL) {
-    var->read = TRUE;
-    *out = *value_of(var);
-    return TRUE;
   }
   return eval_atom(in, joule, out);
 }
@@ -234,9 +271,7 @@ gboolean exec_gfx_triangle(Interp *in, gchar **joules, gsize n) {
     return FALSE;
   }
   if (n != 8) {
-    return fail(in,
-                "expected 'gfx_draw_triangle X1 Y1 X2 Y2 X3 Y3 COLOR', as "
-                "in '%s'",
+    return fail(in, "gfx_draw_triangle takes each value by name, as in '%s'",
                 TRIANGLE_EXAMPLE);
   }
   static const gchar *const corners[] = {"x1", "y1", "x2", "y2", "x3", "y3"};
@@ -277,9 +312,7 @@ gboolean exec_gfx_rectangle(Interp *in, gchar **joules, gsize n) {
     return FALSE;
   }
   if (n != 6) {
-    return fail(in,
-                "expected 'gfx_draw_rectangle LEFT TOP WIDTH HEIGHT COLOR', "
-                "as in '%s'",
+    return fail(in, "gfx_draw_rectangle takes each value by name, as in '%s'",
                 RECTANGLE_EXAMPLE);
   }
   static const gchar *const sides[] = {"left", "top", "width", "height"};
@@ -372,9 +405,7 @@ gboolean exec_gfx_text(Interp *in, gchar **joules, gsize n) {
     return FALSE;
   }
   if (n != 8) {
-    return fail(in,
-                "expected 'gfx_draw_text X Y ALIGN FONT SIZE COLOR TEXT', as "
-                "in '%s'",
+    return fail(in, "gfx_draw_text takes each value by name, as in '%s'",
                 TEXT_EXAMPLE);
   }
   static const gchar *const places[] = {"x", "baseline"};
@@ -466,9 +497,7 @@ gboolean begin_camera(Interp *in, gchar **joules, gsize n) {
     return FALSE;
   }
   if (n != 7) {
-    return fail(in,
-                "expected 'gfx_camera_3d EYE_X EYE_Y EYE_Z TARGET_X TARGET_Y "
-                "TARGET_Z', as in '%s'",
+    return fail(in, "gfx_camera_3d takes each value by name, as in '%s'",
                 CAMERA_EXAMPLE);
   }
   if (!h->live) {
@@ -520,9 +549,7 @@ gboolean exec_gfx_cube(Interp *in, gchar **joules, gsize n) {
     return FALSE;
   }
   if (n != 8) {
-    return fail(in,
-                "expected 'gfx_draw_cube X Y Z WIDTH HEIGHT DEPTH COLOR', as "
-                "in '%s'",
+    return fail(in, "gfx_draw_cube takes each value by name, as in '%s'",
                 CUBE_EXAMPLE);
   }
   static const gchar *const parts[] = {"x",     "y",      "z",

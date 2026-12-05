@@ -14,7 +14,12 @@ enum {
   CORELA_SHIFT_BITS = 32,
   CORELA_ARA_MAX = 65536,
   CORELA_PARAMS_MAX = 64,
+  // The most values a gfx statement takes, as 'NAME: VALUE'
+  CORELA_GFX_VALUES_MAX = 7,
   CORELA_FILE_MAX = 1024 * 1024,
+  CORELA_SCRATCH_LEAVES = 65536,
+  CORELA_REC_FIELDS_MAX = 32,
+  CORELA_REC_LEAVES_MAX = 1024,
 };
 
 static const gfloat CORELA_F32_EQ_EPSILON = 1e-5f;
@@ -42,6 +47,9 @@ typedef enum {
   CORELA_TYPE_OPTIONAL_STR,
   CORELA_TYPE_OPTIONAL_HEX,
   CORELA_TYPE_OPTIONAL_HEX8,
+  // The types of the recs a program declares come after these, each rec
+  // then its optional, in the order of the recs
+  CORELA_TYPE_BUILTIN_COUNT,
 } CorelaType;
 
 typedef enum {
@@ -52,13 +60,16 @@ typedef enum {
   KIND_BOOL,
   KIND_STR,
   KIND_OPTIONAL,
+  KIND_REC,
 } TypeKind;
 
-static const struct {
+typedef struct {
   const gchar *suffix;
   const gchar *name;
   TypeKind kind;
-} types[] = {
+} TypeInfo;
+
+static const TypeInfo builtin_types[] = {
     [CORELA_TYPE_I32] = {"i32", "an i32", KIND_SIGNED},
     [CORELA_TYPE_I64] = {"i64", "an i64", KIND_SIGNED},
     [CORELA_TYPE_U32] = {"u32", "a u32", KIND_UNSIGNED},
@@ -111,7 +122,11 @@ static const struct {
 static const gchar OPTIONAL_TYPES[] =
     "bool, i32, i64, u32, u64, f32, f64, str, hex_str or hex8_str";
 
-typedef struct {
+typedef struct CorelaValue CorelaValue;
+
+// A value; a rec's is its leaves, at r, which belong to whatever holds it:
+// a var, a val of the top level, an element, a result or a line's scratch
+struct CorelaValue {
   CorelaType type;
   union {
     gint64 i;
@@ -120,27 +135,46 @@ typedef struct {
     guint32 shift;
     gboolean b;
     const gchar *s;
+    CorelaValue *r;
   };
   gboolean some;
-} CorelaValue;
+};
 
 __extension__ typedef __int128 Wide;
 
-// An aka of a type, as aka_i32 fov: that type by another name, which a
-// parameter ends in, as view_fov_aka_i32, with the values from its range,
-// if it has one, but those of its except
+// A field of a rec: a NAME_TYPE, as a parameter is, and where its value
+// starts among the leaves of the rec
 typedef struct {
   gchar name[CORELA_NAME_MAX];
-  gsize line;
   CorelaType type;
-  gboolean ranged;
-  CorelaValue from;
-  CorelaValue to;
-  GArray *except;
-  gboolean used;
+  guint offset;
+  gsize line;
+} RecField;
+
+// rec NAME: a type of named fields, which never change. Its value is its
+// leaves side by side: one for a field of a plain or optional type, and the
+// leaves of a rec for a field of one, after a leaf that says whether it is
+// there for an optional rec
+typedef struct {
+  gchar name[CORELA_NAME_MAX];
+  gchar word[CORELA_NAME_MAX + 8];
+  gchar optional_word[CORELA_NAME_MAX + 24];
+  gchar a_word[CORELA_NAME_MAX + 16];
+  gchar an_optional_word[CORELA_NAME_MAX + 32];
+  TypeInfo info;
+  TypeInfo optional_info;
+  CorelaType type;
+  GArray *fields;
+  guint leaves;
+  // The leaves of a rec whose value isn't known, as the check pass has it
+  CorelaValue *blank;
+  gsize line;
   guint scope;
   gboolean pub;
-} Aka;
+  gboolean used;
+  // 0 before its leaves are laid out, 1 while they are, 2 after
+  guint layout;
+} RecType;
 
 // A val of the top level: worked out once, before main, and in a module
 // before the files that read it; then read in its file, and in every file
@@ -155,6 +189,9 @@ typedef struct {
   gboolean read;
   // A set_val ara of the top level, whose value is only its element type
   struct CorelaVar *ara;
+  // The leaves of a rec value
+  CorelaValue *store;
+  guint store_cap;
 } TopVal;
 
 // The expected_output block at the end of the program: its body, lines
@@ -176,11 +213,14 @@ struct CorelaVar {
   gboolean mutable;
   const gchar *declared_by;
   CorelaVar *target;
-  const Aka *aka;
   GArray *ara;
   guint32 max_len;
   CorelaValue *element;
   gboolean read;
+  // The leaves of a rec value, or of every element of an ara of recs; a
+  // slot of the stack keeps them for the next var in it
+  CorelaValue *store;
+  guint store_cap;
 };
 
 typedef enum {
@@ -259,9 +299,10 @@ typedef struct {
 
 typedef struct {
   gchar name[CORELA_NAME_MAX];
+  // The name without its type, which a call and a return give it by
+  gchar bare[CORELA_NAME_MAX];
   CorelaType type;
   const gchar *by;
-  const Aka *aka;
   gboolean ara;
 } Slot;
 
@@ -296,10 +337,28 @@ typedef struct {
   guint module;
 } Read;
 
+typedef enum {
+  REC_CHAIN_NONE,
+  // 'TYPE_rec with ...' takes every field in order, so the with lines after
+  // it give the rest
+  REC_CHAIN_BUILD,
+  // 'NAME with ...' changes fields in order, and the with lines after it
+  // those after them
+  REC_CHAIN_UPDATE,
+} RecChain;
+
 typedef struct {
   const gchar *name;
   const Fn *fn;
   CorelaValue *results;
+  // Where a call's rec results keep their leaves until the caller takes them
+  CorelaValue *result_leaves;
+  // The scratch of this body's lines starts here
+  guint scratch_base;
+  // A line that a with line can go on from, and where it is in the rec
+  gboolean rec_open_ok;
+  RecChain rec_chain;
+  guint rec_next;
   guint stack_base;
   guint heap_mark;
   GHashTable *out_of_scope_at;
@@ -368,7 +427,10 @@ typedef struct {
   GPtrArray *heap;
   GStringChunk *strings;
   GPtrArray *fns;
-  GPtrArray *akas;
+  GPtrArray *recs;
+  // Where a line keeps the leaves of the recs it makes, until the line ends
+  CorelaValue *scratch;
+  guint scratch_len;
   // The vals of the top level, and the lines of those not yet worked out
   GArray *top_vals;
   GArray *top_val_lines;
@@ -472,16 +534,6 @@ static const gchar *const keywords[] = {
     "ret",
     "f32_eq",
     "f64_eq",
-    "aka_i32",
-    "aka_i64",
-    "aka_u32",
-    "aka_u64",
-    "aka_f32",
-    "aka_f64",
-    "aka_bool",
-    "aka_str",
-    "aka_hex_str",
-    "aka_hex8_str",
     "except",
     "expect_fail",
     "expected_output",
@@ -490,6 +542,7 @@ static const gchar *const keywords[] = {
     "filled",
     "some_or",
     "some_else",
+    "rec",
     "ara_len",
     "some",
     "none_bool",
@@ -513,9 +566,6 @@ static const gchar *const keywords[] = {
     "io_raw_import",
 };
 
-// An aka is declared as aka_TYPE, and a parameter of it ends in _aka_TYPE
-static const gchar AKA_PREFIX[] = "aka_";
-static const gchar AKA_MARK[] = "_aka_";
 static const gchar LEGA_FILE[] = "lega.corela";
 static const gchar CORELA_SUFFIX[] = ".corela";
 static const gchar LEGA_LANGUAGE_PATH[] = "corela_lega/lega.corela";
@@ -531,12 +581,25 @@ static const gchar KEY_PREFIX[] = "key_";
 static const gchar FONT_PREFIX[] = "font_";
 static const gchar ALIGN_PREFIX[] = "gfx_align_";
 static const gchar TEXT_EXAMPLE[] =
-    "gfx_draw_text x baseline gfx_align_left font_label size ink greeting";
+    "gfx_draw_text x: x, baseline: baseline, align: gfx_align_left, font: "
+    "font_label, size: size, color: ink, text: greeting";
 static const gchar ARA_EXAMPLE[] =
     "set_var flags_ara to bool_ara max_len 8_u32 filled false_bool";
 static const gchar OPTIONAL_ARA_EXAMPLE[] =
     "set_var picks_ara to optional_u32_ara max_len 8_u32";
 static const gchar SOME_OR_EXAMPLE[] = "val count to picked some_or 0_u32";
+static const gchar REC_SUFFIX[] = "_rec";
+// The marks of 'FIELD: VALUE, FIELD: VALUE', each a joule of its own
+static const gchar REC_COLON[] = ":";
+static const gchar REC_COMMA[] = ",";
+static const gchar REC_MARKS[] =
+    "':' and ',' go in 'NAME: VALUE' pairs, after with, of, return or a gfx "
+    "statement, as in 'val start_rec to place_rec with x: 0d0_f32, y: "
+    "1d6_f32, z: 0d0_f32'";
+static const gchar REC_EXAMPLE[] =
+    "val start_rec to place_rec with x: 0d0_f32, y: 1d6_f32, z: 0d0_f32";
+static const gchar REC_DECLARE_EXAMPLE[] =
+    "rec place, then di, a field on each line, as x_f32, and do";
 static const gchar SOME_ELSE_EXAMPLE[] =
     "val tree to nearest some_else return false_bool";
 static const gchar TOP_ARA_EXAMPLE[] =
@@ -644,23 +707,42 @@ CorelaVar *find_stack(Interp *in, const gchar *name);
 CorelaVar *find_heap(Interp *in, const gchar *name, guint *index);
 Fn *find_fn(Interp *in, const gchar *name);
 CorelaVar *find_var(Interp *in, const gchar *name);
-Aka *find_aka(Interp *in, const gchar *name);
-gboolean aka_type(const gchar *joule, CorelaType *type);
-gboolean aka_has(const Aka *aka, const CorelaValue *value);
-gboolean aka_refusal(Interp *in, const gchar *fn_name, const Aka *aka,
-                     const CorelaValue *value);
 gboolean has_aka_word(const gchar *name, gsize len);
-const gchar *aka_tail(const gchar *name);
 gboolean has_une_inside(const gchar *name, gsize len);
-gchar *aka_tail_name(const gchar *tail);
-CorelaType aka_tail_type(const gchar *tail);
-gboolean values_same(const CorelaValue *a, const CorelaValue *b);
 gboolean aka_reserved(Interp *in, const gchar *name);
-int aka_base_len(const CorelaVar *var);
 CorelaVar *owner_of(CorelaVar *var);
 gboolean is_ara_type(const gchar *joule);
 gboolean ara_element(const gchar *joule, CorelaType *out);
 gboolean is_optional_ara(CorelaVar *ara);
+gboolean is_optional(CorelaType type);
+void rec_registry_use(GPtrArray *recs);
+void rec_free(gpointer p);
+guint type_count(void);
+RecType *rec_type(CorelaType type);
+const TypeInfo *type_info(CorelaType type);
+gboolean is_rec(CorelaType type);
+gboolean rec_word(const gchar *word, CorelaType *out);
+RecType *rec_new(Interp *in, const gchar *name, gboolean pub);
+gboolean rec_lay_out(Interp *in, RecType *rt);
+CorelaValue rec_field_get(const CorelaValue *rec, const RecField *f);
+void value_put(CorelaValue *dst, CorelaValue **store, guint *cap,
+               const CorelaValue *src);
+void element_put(CorelaValue *element, const CorelaValue *v);
+void var_put(CorelaVar *var, const CorelaValue *v);
+gboolean to_scratch(Interp *in, CorelaValue *v);
+gboolean rec_equal(const CorelaValue *a, const CorelaValue *b);
+gchar *rec_to_string(const CorelaValue *v);
+gchar *example_of(CorelaType type);
+gboolean is_rec_expr(gchar **joules, gsize n);
+gboolean eval_rec(Interp *in, gchar **joules, gsize n, CorelaValue *out);
+void rec_chain_start(Interp *in, const CorelaValue *value);
+gboolean rec_chain_end(Interp *in, const CorelaValue *value);
+gboolean exec_with(Interp *in, gchar **joules, gsize n);
+gboolean check_rec_name(Interp *in, const gchar *name, CorelaType type);
+gint rec_field_read(Interp *in, const gchar *joule, CorelaValue *out,
+                    const gchar **holder);
+gboolean scan_recs(Interp *in);
+gboolean check_recs_used(Interp *in);
 CorelaValue some_inner(const CorelaValue *optional);
 gboolean some_or_step(Interp *in, const gchar *fallback, CorelaValue *acc);
 gboolean is_ara(CorelaVar *var);
@@ -697,13 +779,15 @@ void body_close(Interp *in);
 gboolean eval_call(Interp *in, gchar **joules, gsize n, CorelaValue *out);
 gboolean split_joules(Interp *in, gchar *p, GPtrArray *out);
 gboolean is_code(const gchar *line);
+gboolean is_mark(const gchar *joule);
+gboolean named_values(Interp *in, const gchar *who, const gchar *head,
+                      const gchar *const *names, guint count, gchar **joules,
+                      gsize n, gchar **values);
+gboolean gfx_named(Interp *in, gchar ***joules, gsize *n, gchar **buf);
+gboolean find_bare(const GArray *slots, const gchar *name, guint *index);
 gboolean walk_body(Interp *in, gsize di_index, gsize *end);
 gboolean check_program(Interp *in, gsize main_di, gsize main_line);
 void fn_free(gpointer p);
-void aka_free(gpointer p);
-gboolean scan_akas(Interp *in);
-gboolean check_aka_literals(Interp *in);
-gboolean check_akas_used(Interp *in);
 gboolean lega_step(Interp *in);
 gboolean read_expect(Interp *in, const gchar *source);
 gboolean ini_step(Interp *in);

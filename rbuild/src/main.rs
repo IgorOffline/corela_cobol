@@ -12,12 +12,13 @@ const STB_TRUETYPE: &str = "../gfx/stb/stb_truetype.h";
 const FONT_DIR: &str = "build/font";
 const CSRC: &str = "csrc";
 const BUILD: &str = "build";
-const LANG: [&str; 6] = [
+const LANG: [&str; 7] = [
     "corela_eval",
     "corela_gfx",
     "corela_ini",
     "corela_lang",
     "corela_mod",
+    "corela_rec",
     "corela_scan",
 ];
 const MSYS2_SHELLS: [&str; 3] = ["MINGW64", "UCRT64", "CLANG64"];
