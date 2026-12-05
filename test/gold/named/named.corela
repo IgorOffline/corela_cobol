@@ -1,0 +1,268 @@
+// named.corela
+
+// A call gives a fn of two or more values each by its name,
+// in the order of the fn, and a return gives its values so too;
+// each case below is a call or a return that does not
+
+// A fn of two or more values takes each by name
+expect_fail "'add_fn' takes each value by name, as in 'add_fn with a: VALUE, b: VALUE'"_str
+di
+  def add_fn: a_i32, b_i32 ret sum_i32
+  di
+    val sum to math_add a_i32 b_i32
+    return sum
+  do
+
+  main
+  di
+    val sum to add_fn with 1_i32 2_i32
+    assert sum expect 3_i32
+  do
+do
+
+// Every value is given
+expect_fail "'add_fn' needs a value for 'b'; add it after 'a', as in 'b: VALUE'"_str
+di
+  def add_fn: a_i32, b_i32 ret sum_i32
+  di
+    val sum to math_add a_i32 b_i32
+    return sum
+  do
+
+  main
+  di
+    val sum to add_fn with a: 1_i32
+    assert sum expect 3_i32
+  do
+do
+
+// The values come in the order the fn lists them
+expect_fail "'add_fn' needs a value for 'a'; give it before 'b', as in 'a: VALUE'"_str
+di
+  def add_fn: a_i32, b_i32 ret sum_i32
+  di
+    val sum to math_add a_i32 b_i32
+    return sum
+  do
+
+  main
+  di
+    val sum to add_fn with b: 2_i32, a: 1_i32
+    assert sum expect 3_i32
+  do
+do
+
+// Each value is given once
+expect_fail "'add_fn' takes 'a' once"_str
+di
+  def add_fn: a_i32, b_i32 ret sum_i32
+  di
+    val sum to math_add a_i32 b_i32
+    return sum
+  do
+
+  main
+  di
+    val sum to add_fn with a: 1_i32, b: 2_i32, a: 3_i32
+    assert sum expect 3_i32
+  do
+do
+
+// A name is one the fn lists
+expect_fail "'add_fn' has no value named 'c'; its values are a and b"_str
+di
+  def add_fn: a_i32, b_i32 ret sum_i32
+  di
+    val sum to math_add a_i32 b_i32
+    return sum
+  do
+
+  main
+  di
+    val sum to add_fn with a: 1_i32, c: 2_i32
+    assert sum expect 3_i32
+  do
+do
+
+// No two values of a fn go by the same name
+expect_fail "parameter 'x_i32' and 'x_f32' are both given as 'x:'; name one of them otherwise"_str
+di
+  def mixed_fn: x_i32, x_f32 ret sum_i32
+  di
+    return x_i32
+  do
+
+  main
+  di
+    val sum to mixed_fn with x: 1_i32, x: 1d0_f32
+    assert sum expect 1_i32
+  do
+do
+
+// A fn of one value takes it without its name
+expect_fail "'double_fn' takes one value, so it goes without its name, as in 'double_fn with VALUE'"_str
+di
+  def double_fn: x_i32 ret double_i32
+  di
+    val double to math_add x_i32 x_i32
+    return double
+  do
+
+  main
+  di
+    val two to double_fn with x: 1_i32
+    assert two expect 2_i32
+  do
+do
+
+// A line of a call doesn't end in ','
+expect_fail "',' goes between two pairs, so a line doesn't end in it; the next pair goes on a with line of its own, as in 'with b: VALUE'"_str
+di
+  def add_fn: a_i32, b_i32 ret sum_i32
+  di
+    val sum to math_add a_i32 b_i32
+    return sum
+  do
+
+  main
+  di
+    val sum to add_fn with a: 1_i32,
+      with b: 2_i32
+    assert sum expect 3_i32
+  do
+do
+
+// A line of with goes right after the line it goes on from
+expect_fail "a line that starts with with gives more to the line right above it"_str
+di
+  def add_fn: a_i32, b_i32 ret sum_i32
+  di
+    val sum to math_add a_i32 b_i32
+    return sum
+  do
+
+  main
+  di
+    val sum to add_fn with a: 1_i32
+
+      with b: 2_i32
+    assert sum expect 3_i32
+  do
+do
+
+// One value of a fn is picked by a val, so a call takes two or more
+expect_fail "a call with 'with ret' takes two or more values, and a val takes one, as in 'val left to divide_fn ... with ret remainder'"_str
+di
+  def divide_fn: dividend_i32, divisor_i32 ret quotient_i32, remainder_i32
+  di
+    val quotient to math_divide dividend_i32 divisor_i32
+    val remainder to math_mod dividend_i32 divisor_i32
+    return quotient: quotient, remainder: remainder
+  do
+
+  main
+  di
+    call divide_fn with dividend: 7_i32, divisor: 2_i32 with ret remainder: left
+    assert left expect 1_i32
+  do
+do
+
+// The one value of a fn is taken by a val
+expect_fail "'double_fn' returns one value, double, so a val takes it, as in 'val double to double_fn ...'"_str
+di
+  def double_fn: x_i32 ret double_i32
+  di
+    val double to math_add x_i32 x_i32
+    return double
+  do
+
+  main
+  di
+    call double_fn with 4_i32 with ret double: eight
+    assert eight expect 8_i32
+  do
+do
+
+// with ret names the val of each value it takes
+expect_fail "'with ret' gives each value it takes a name, as in 'with ret quotient: NAME'"_str
+di
+  def divide_fn: dividend_i32, divisor_i32 ret quotient_i32, remainder_i32
+  di
+    val quotient to math_divide dividend_i32 divisor_i32
+    val remainder to math_mod dividend_i32 divisor_i32
+    return quotient: quotient, remainder: remainder
+  do
+
+  main
+  di
+    call divide_fn with dividend: 7_i32, divisor: 2_i32 with ret quotient
+    assert quotient expect 3_i32
+  do
+do
+
+// with ret takes the values in the order of the rets
+expect_fail "'with ret' takes the values in the order 'divide_fn' returns them, so 'quotient' comes before 'remainder'"_str
+di
+  def divide_fn: dividend_i32, divisor_i32 ret quotient_i32, remainder_i32
+  di
+    val quotient to math_divide dividend_i32 divisor_i32
+    val remainder to math_mod dividend_i32 divisor_i32
+    return quotient: quotient, remainder: remainder
+  do
+
+  main
+  di
+    call divide_fn with dividend: 7_i32, divisor: 2_i32 with ret remainder: r, quotient: q
+    assert q expect 3_i32
+    assert r expect 1_i32
+  do
+do
+
+// In a value, with ret picks one by its name
+expect_fail "here 'with ret' picks one value of 'divide_fn' by its name, as in 'with ret quotient'"_str
+di
+  def divide_fn: dividend_i32, divisor_i32 ret quotient_i32, remainder_i32
+  di
+    val quotient to math_divide dividend_i32 divisor_i32
+    val remainder to math_mod dividend_i32 divisor_i32
+    return quotient: quotient, remainder: remainder
+  do
+
+  main
+  di
+    val q to divide_fn with dividend: 7_i32, divisor: 2_i32 with ret quotient: q
+    assert q expect 3_i32
+  do
+do
+
+// A fn of two or more rets returns each by name
+expect_fail "'return' takes each value by name, as in 'return quotient: VALUE, remainder: VALUE'"_str
+di
+  def divide_fn: dividend_i32, divisor_i32 ret quotient_i32, remainder_i32
+  di
+    val quotient to math_divide dividend_i32 divisor_i32
+    val remainder to math_mod dividend_i32 divisor_i32
+    return quotient remainder
+  do
+
+  main
+  di
+    call divide_fn with dividend: 7_i32, divisor: 2_i32 with ret quotient: q
+    assert q expect 3_i32
+  do
+do
+
+// A fn of one ret returns it without its name
+expect_fail "'double_fn' returns one value, so 'return' gives it without its name, as in 'return VALUE'"_str
+di
+  def double_fn: x_i32 ret double_i32
+  di
+    val double to math_add x_i32 x_i32
+    return double: double
+  do
+
+  main
+  di
+    assert double_fn with 1_i32 expect 2_i32
+  do
+do

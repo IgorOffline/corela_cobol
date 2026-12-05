@@ -1,0 +1,181 @@
+// math.corela
+
+// 'math_clamp VALUE LOW HIGH' keeps the value from low to high
+// and 'math_wrap VALUE LOW HIGH' wraps it round into low up
+// to high, as wrapf and wrapi do, so high is low again;
+// both take the numbers of one type
+main
+di
+  val inside to math_clamp 5_i32 0_i32 10_i32
+  assert inside expect 5_i32
+  val under to math_clamp -3_i32 0_i32 10_i32
+  assert under expect 0_i32
+  val over to math_clamp 14_u32 0_u32 10_u32
+  assert over expect 10_u32
+  val tilt to math_clamp 2d0_f32 -1d5_f32 1d5_f32
+  assert tilt expect 1d5_f32
+  // A low that is the high keeps every value there
+  val pinned to math_clamp 7_i64 3_i64 3_i64
+  assert pinned expect 3_i64
+  val ahead to math_wrap 12_i32 0_i32 10_i32
+  assert ahead expect 2_i32
+  val behind to math_wrap -1_i32 0_i32 10_i32
+  assert behind expect 9_i32
+  val at_high to math_wrap 10_i32 0_i32 10_i32
+  assert at_high expect 0_i32
+  val far_behind to math_wrap -25_i32 0_i32 10_i32
+  assert far_behind expect 5_i32
+  val hours to math_wrap 26_u32 1_u32 13_u32
+  assert hours expect 2_u32
+  // A turn wraps into 0 up to tau, however far it went either way
+  val turn to math_wrap -0d5_f64 0d0_f64 4d0_f64
+  assert turn expect 3d5_f64
+  val again to math_wrap 9d0_f64 0d0_f64 4d0_f64
+  assert again expect 1d0_f64
+  val degrees to math_wrap 190d0_f64 -180d0_f64 180d0_f64
+  assert degrees expect -170d0_f64
+  // On a line of then, the value so far is the value,
+  // and the line has the low and the high
+  val pitch to math_add 1d0_f64 0d75_f64
+    then math_clamp -1d5_f64 1d5_f64
+  assert pitch expect 1d5_f64
+  val yaw to math_subtract 1d0_f64 1d5_f64
+    then math_wrap 0d0_f64 4d0_f64
+  assert yaw expect 3d5_f64
+  val low to 2_i32
+  val high to 6_i32
+  val step to math_multiply 3_i32 3_i32
+    then math_wrap low high
+    then math_clamp low 4_i32
+  assert step expect 4_i32
+
+  val first to math_abs -7_i32
+  assert first expect 7_i32
+  val second to math_min 4_i64 -2_i64 9_i64
+  assert second expect -2_i64
+  val third to math_max 4_u32 2_u32 9_u32
+  assert third expect 9_u32
+  val fourth to math_abs -2d5_f64
+  assert fourth expect 2d5_f64
+  val fifth to math_max -1d5_f32 -0d5_f32
+  assert fifth expect -0d5_f32
+  // A line of then works on the value so far
+  val distance to math_subtract 3_i32 10_i32
+    then math_abs
+  assert distance expect 7_i32
+  val capped to math_multiply 6_i32 7_i32
+    then math_max 0_i32
+    then math_min 10_i32
+  assert capped expect 10_i32
+  val share to math_subtract 1d0_f64 4d5_f64
+    then math_max 0d0_f64
+    then math_min 1d0_f64
+  assert share expect 0d0_f64
+
+  val power_1 to math_pow 2_i32 10_i32
+  assert power_1 expect 1_024_i32
+  val power_2 to math_pow -2_i32 31_i32
+  assert power_2 expect -2_147_483_648_i32
+  val power_3 to math_pow 2_u64 63_u64
+  assert power_3 expect 9_223_372_036_854_775_808_u64
+  val power_4 to math_pow 1d5_f64 2d0_f64
+  assert power_4 expect 2d25_f64
+  val power_5 to math_pow 4d0_f32 0d5_f32
+  assert power_5 expect 2d0_f32
+  // A line of then works on the value so far
+  val power to math_add 1_i64 2_i64
+    then math_pow 4_i64
+  assert power expect 81_i64
+  val quarter to math_pow 2d0_f64 -1d0_f64
+    then math_pow 2d0_f64
+  assert quarter expect 0d25_f64
+
+  val root to math_sqrt 16d0_f64
+  assert root expect 4d0_f64
+  val low_bound to math_floor -2d5_f32
+  assert low_bound expect -3d0_f32
+  val high_bound to math_ceil -2d5_f32
+  assert high_bound expect -2d0_f32
+  val near to math_round 2d5_f64
+  assert near expect 3d0_f64
+  val side to math_hypot 3d0_f64 4d0_f64
+  assert side expect 5d0_f64
+  val one to math_exp 0d0_f64
+  assert one expect 1d0_f64
+  // A line of then works on the value so far
+  val rounded to math_multiply 2d0_f64 8d0_f64
+    then math_sqrt
+    then math_add 0d4_f64
+    then math_round
+  assert rounded expect 4d0_f64
+  val far_side to math_hypot 3d0_f32 4d0_f32
+    then math_hypot 12d0_f32
+  assert far_side expect 13d0_f32
+  val half_pi to math_asin 1d0_f64
+  val quarter_pi to math_atan2 1d0_f64 1d0_f64
+  val sine to math_sin 1d570_796_326_794_896_6_f64
+  val cosine to math_cos 3d141_592_653_589_793_f64
+  val tangent to math_tan 0d785_398_163_397_448_3_f64
+  val arc to math_acos 0d0_f32
+  val natural to math_log 2d718_281_828_459_045_f64
+  val decimal to math_log10 1_000d0_f64
+  val tiny_log to math_log1p 0d000_001_f64
+  val tiny_exp to math_expm1 0d000_001_f64
+  val pi_again to math_divide 3d141_592_653_589_793_f64 6d0_f64
+    then math_sin
+    then math_asin
+    then math_multiply 6d0_f64
+  var all_near to false_bool
+  if half_pi eq_6 1d570_796_f64
+    and quarter_pi eq_6 0d785_398_f64
+    and sine eq_6 1d0_f64
+    and cosine eq_6 -1d0_f64
+    and tangent eq_6 1d0_f64
+    and arc eq_6 1d570_796_f32
+    and natural eq_6 1d0_f64
+    and decimal eq_6 3d0_f64
+    and tiny_log eq_6 0d000_001_f64
+    and tiny_exp eq_6 0d000_001_f64
+    and pi_again eq_6 3d141_593_f64
+  di
+    all_near to true_bool
+  do
+  assert all_near expect true_bool
+do
+
+// On a then line, math_clamp takes the low and the high
+expect_fail "'then math_clamp' needs exactly two values, the low and the high; the value so far is the one it works on"_str
+di
+  main
+  di
+    val kept to math_add 2_i32 3_i32
+      then math_clamp 10_i32
+    assert kept expect 5_i32
+  do
+do
+
+// A low above the high is found before the program runs when both are
+// literals, even in a block that never runs
+expect_fail "math_clamp needs a low of at most its high, but '10_i32' is 10 and '0_i32' is 0"_str
+di
+  main
+  di
+    if 1_i32 eq 2_i32
+    di
+      val kept to math_clamp 5_i32 10_i32 0_i32
+      assert kept expect 5_i32
+    do
+  do
+do
+
+// math_wrap wraps round a range that has room, so its low is below its high
+expect_fail "math_wrap needs a low below its high, but 'low' is 3 and 'high' is 3"_str
+di
+  main
+  di
+    val low to 3_i32
+    val high to 3_i32
+    val wrapped to math_wrap 5_i32 low high
+    assert wrapped expect 3_i32
+  do
+do

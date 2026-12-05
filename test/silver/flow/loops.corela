@@ -1,0 +1,139 @@
+// loops.corela
+
+// for counts from one value up to another,
+// while runs as long as its condition holds, break leaves the innermost loop,
+// and continue skips the rest of its body
+main
+di
+  var total to 0_i32
+  for index from 0_i32 to 4_i32
+  di
+    total to math_add total index
+  do
+  assert total expect 6_i32
+  // From is inclusive and to is exclusive, so this runs no time
+  for une_never from 5_i32 to 5_i32
+  di
+    return exit_failure
+  do
+  // To is read once, before the first time
+  var limit to 3_u64
+  var count to 0_u64
+  for step from 0_u64 to limit
+  di
+    count to math_add count step
+    limit to math_add limit 1_u64
+  do
+  assert count expect 3_u64
+  assert limit expect 6_u64
+  // The counter is a new name each time the loop starts
+  for index from 2_i32 to 3_i32
+  di
+    total to math_add total index
+  do
+  assert total expect 8_i32
+  var last to 0_u32
+  for top from 4_294_967_293_u32 to 4_294_967_295_u32
+  di
+    last to top
+  do
+  assert last expect 4_294_967_294_u32
+
+  // while true_bool runs until a break
+  var rounds to 0_i32
+  while true_bool
+  di
+    rounds to math_add rounds 1_i32
+    if rounds eq 5_i32
+    di
+      break
+    do
+  do
+  assert rounds expect 5_i32
+  // continue skips the rest of the body; here, the even numbers
+  var odd_sum to 0_i32
+  for n from 0_i32 to 10_i32
+  di
+    if math_mod n 2_i32 eq 0_i32
+    di
+      continue
+    do
+    odd_sum to math_add odd_sum n
+  do
+  assert odd_sum expect 25_i32
+  // A while moves its counter before the continue
+  var position to 0_u32
+  var kept to 0_u32
+  while position lt 6_u32
+  di
+    position to math_add position 1_u32
+    if position eq 2_u32
+      or position eq 4_u32
+    di
+      continue
+    do
+    kept to math_add kept position
+  do
+  assert kept expect 15_u32
+  // A break leaves only the innermost loop
+  var pairs to 0_i32
+  for row from 0_i32 to 4_i32
+  di
+    for column from 0_i32 to 4_i32
+    di
+      if column gt row
+      di
+        break
+      do
+      pairs to math_add pairs 1_i32
+    do
+  do
+  assert pairs expect 10_i32
+  // After a break, neither the rest of the body nor an else runs
+  var after to 0_i32
+  for step from 0_i32 to 3_i32
+  di
+    if step eq 1_i32
+    di
+      if step gt 0_i32
+      di
+        break
+      do
+      after to 100_i32
+    do
+    else
+    di
+      after to math_add after 1_i32
+    do
+    after to math_add after 10_i32
+  do
+  assert after expect 11_i32
+
+  var walked to 0_i32
+  var wide_total to 0_i64
+  while walked lt 5_i32
+  di
+    val step to walked as i64
+    wide_total to math_add wide_total step
+    walked to math_add walked 1_i32
+  do
+  assert walked expect 5_i32
+  assert wide_total expect 10_i64
+  // A while whose condition fails at once runs no time
+  while walked lt 0_i32
+  di
+    return exit_failure
+  do
+  // A return leaves the loop
+  var countdown to 3_u32
+  while countdown gt 0_u32
+    and wide_total gt 0_i64
+  di
+    countdown to math_subtract countdown 1_u32
+    if countdown eq 1_u32
+    di
+      return exit_success
+    do
+  do
+  return exit_failure
+do

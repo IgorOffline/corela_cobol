@@ -1,0 +1,202 @@
+// checked.corela
+
+// The check pass reads every block once before the program runs,
+// those that never run too, so each case below fails before it runs
+
+// A block that never runs is still checked
+expect_fail "'x' is an i32 and can't become an f64"_str
+di
+  main
+  di
+    var x to 1_i32
+    val shown to false_bool
+    if shown
+    di
+      x to 1_i32 as f64
+    do
+    assert x expect 1_i32
+  do
+do
+
+// A call in a block that never runs is still checked
+expect_fail "'nope_fn' is not a fn"_str
+di
+  main
+  di
+    val shown to false_bool
+    if shown
+    di
+      call nope_fn
+    do
+  do
+do
+
+// A block that never runs is still checked, so a wrong type in it is found
+expect_fail "math_add works on one type"_str
+di
+  main
+  di
+    val shown to false_bool
+    if shown
+    di
+      val x to math_add 1_i32 "a"_str
+      assert x expect 1_i32
+    do
+  do
+do
+
+// The body of a fn that is never called is still checked
+expect_fail "math_add works on one type"_str
+di
+  def une_f_fn
+  di
+    val x to math_add 1_i32 "a"_str
+    assert x expect 1_i32
+  do
+  main
+  di
+    pass
+  do
+do
+
+// An else that never runs is still checked
+expect_fail "'z' is not declared"_str
+di
+  main
+  di
+    val shown to true_bool
+    if shown
+    di
+      assert shown expect true_bool
+    do
+    else
+    di
+      assert z expect 1_i32
+    do
+  do
+do
+
+// A for over no values is still checked, as if it ran once
+expect_fail "'y' is not declared"_str
+di
+  main
+  di
+    for i from 3_i32 to 0_i32
+    di
+      assert math_add i y expect 1_i32
+    do
+  do
+do
+
+// A while whose condition is never true is still checked
+expect_fail "'y' is not declared"_str
+di
+  main
+  di
+    val going to false_bool
+    while going
+    di
+      assert y expect 1_i32
+    do
+  do
+do
+
+// The check pass reads every condition of an if,
+// even one after a false_bool that never lets it run
+expect_fail "gt compares two numbers"_str
+di
+  main
+  di
+    val shown to false_bool
+    if shown
+      and 1_i32 gt 1_i64
+    di
+      assert shown expect true_bool
+    do
+  do
+do
+
+// The check pass reads every condition of an if,
+// even one after a true_bool that makes it unneeded
+expect_fail "'nope' is not declared"_str
+di
+  main
+  di
+    val shown to true_bool
+    if shown
+      or nope
+    di
+      assert shown expect true_bool
+    do
+  do
+do
+
+// A name is gone after the 'do' of its block
+expect_fail "'x' went out of scope"_str
+di
+  main
+  di
+    val shown to false_bool
+    if shown
+    di
+      val x to 1_i32
+      assert x expect 1_i32
+    do
+    assert x expect 1_i32
+  do
+do
+
+// A literal index past a literal max_len is found before the program runs,
+// even in a block that never runs
+expect_fail "index 4_u32 is out of bounds for 'flags_ara', whose max_len is 4_u32"_str
+di
+  main
+  di
+    var flags_ara to bool_ara max_len 4_u32 filled false_bool
+    val shown to false_bool
+    if shown
+    di
+      4_flags_ara to true_bool
+    do
+    assert 0_flags_ara expect false_bool
+  do
+do
+
+// assert compares two values of one type
+expect_fail "assert compares two values of one type, got an i32 and an i64"_str
+di
+  main
+  di
+    assert 1_i32 expect 1_i64
+  do
+do
+
+// A call is checked against the types of the parameters of its fn
+expect_fail "'f_fn' needs an i32 for n_i32, but '1_i64' is an i64"_str
+di
+  def f_fn: n_i32 ret r_i32
+  di
+    return n_i32
+  do
+  main
+  di
+    val shown to false_bool
+    if shown
+    di
+      assert f_fn with 1_i64 expect 1_i32
+    do
+  do
+do
+
+// return gives the types of the ret values of its fn
+expect_fail "is a str, but r_i32 is an i32"_str
+di
+  def f_fn ret r_i32
+  di
+    return "a"_str
+  do
+  main
+  di
+    assert f_fn expect 1_i32
+  do
+do

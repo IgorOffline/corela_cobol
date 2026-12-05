@@ -1,0 +1,115 @@
+// number.corela
+
+// A number is written one way: its digits in threes from the right,
+// with an _ between two groups, as 1_000_000_i32,
+// and a fraction in threes from its d, as 0d000_001_f64;
+// three digits or fewer have no _
+main
+di
+  val million to math_multiply 1_000_i32 1_000_i32
+  assert million expect 1_000_000_i32
+  val lowest to math_subtract -2_147_483_647_i32 1_i32
+  assert lowest expect -2_147_483_648_i32
+  val millionth to math_divide 1d0_f64 1_000_000d0_f64
+  assert millionth expect 0d000_001_f64
+  val more to math_add 1_000d0_f32 0d5_f32
+  assert more expect 1_000d5_f32
+  val few to math_add 990_u32 9_u32
+  assert few expect 999_u32
+
+  // Each type holds its range,
+  // and a line of then keeps the type of the value so far
+  val first to -2_147_483_648_i32
+  assert first expect -2_147_483_648_i32
+  val second to math_multiply 2_147_483_648_i64 4_i64
+  assert second expect 8_589_934_592_i64
+  val third to math_add 4_294_967_294_u32 1_u32
+  assert third expect 4_294_967_295_u32
+  val fourth to math_subtract 18_446_744_073_709_551_615_u64 1_u64
+  assert fourth expect 18_446_744_073_709_551_614_u64
+  val fifth to math_divide 3d0_f32 2d0_f32
+  assert fifth expect 1d5_f32
+  val sixth to math_multiply -0d25_f64 4d0_f64
+  assert sixth expect -1d0_f64
+  val trillions to math_add 2_i64 3_i64
+    then math_multiply 1_000_000_000_000_i64
+  assert trillions expect 5_000_000_000_000_i64
+  val most to math_multiply 65_536_u32 65_535_u32
+    then math_add 65_535_u32
+  assert most expect 4_294_967_295_u32
+  val left to math_subtract 10_u64 3_u64
+    then math_mod 4_u64
+  assert left expect 3_u64
+  val quarters to math_add 0d5_f32 0d25_f32
+    then math_multiply 4d0_f32
+  assert quarters expect 3d0_f32
+  val eighth to math_divide 1d0_f64 8d0_f64
+    then math_mod 0d1_f64
+  var near to false_bool
+  if eighth eq_6 0d025_f64
+  di
+    near to true_bool
+  do
+  assert near expect true_bool
+do
+
+// A number is written one way, with digits in threes
+expect_fail "'1000000_i32' is written 1_000_000_i32"_str
+di
+  main
+  di
+    val number to 1000000_i32
+    assert number expect 1_000_000_i32
+  do
+do
+
+// A number is written one way, with no 0 before its first digit
+expect_fail "'007_i32' is written 7_i32"_str
+di
+  main
+  di
+    val number to 007_i32
+    assert number expect 7_i32
+  do
+do
+
+// A number is written one way, with after the last of a fraction
+expect_fail "'1d50_f32' is written 1d5_f32"_str
+di
+  main
+  di
+    val number to 1d50_f32
+    assert number expect 1d5_f32
+  do
+do
+
+// A number is written one way, with no - before an integer 0
+expect_fail "'-0_i32' is written 0_i32"_str
+di
+  main
+  di
+    val number to -0_i32
+    assert number expect 0_i32
+  do
+do
+
+// A number is written one way, with an f32 or f64 with its d
+expect_fail "'2_f32' is written 2d0_f32"_str
+di
+  main
+  di
+    val number to 2_f32
+    assert number expect 2d0_f32
+  do
+do
+
+// An _ in a number is between two digits,
+// so not next to the - of a negative number,
+// the d of a fraction, or the _ of its type
+expect_fail "an _ in a number goes alone between two digits"_str
+di
+  main
+  di
+    assert 1_000_d5_f64 expect 1_000d5_f64
+  do
+do

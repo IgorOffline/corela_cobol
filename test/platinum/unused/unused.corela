@@ -1,0 +1,97 @@
+// unused.corela
+
+// Every name is read and every fn called,
+// unless its name starts with une_
+
+// Writing to a var is not reading it
+expect_fail "'x' is never read"_str
+di
+  main
+  di
+    var x to 1_i32
+    x to 2_i32
+  do
+do
+
+// A name declared in an inner block is read in that block
+expect_fail "'inner' is never read"_str
+di
+  main
+  di
+    val outer to 1_i32
+    if outer gt 0_i32
+    di
+      val inner to 2_i32
+    do
+  do
+do
+
+// The name that 'if some' gives the value is read
+expect_fail "'inner' is never read"_str
+di
+  main
+  di
+    val m to 3_i32 as optional_i32
+    if some m to inner
+    di
+      assert m expect 3_i32
+    do
+  do
+do
+
+// The name of a for is read, or it starts with une_, as for une_step
+expect_fail "'i' is never read"_str
+di
+  main
+  di
+    for i from 0_i32 to 2_i32
+    di
+      pass
+    do
+  do
+do
+
+// A parameter is read, or its name starts with une_, as une_n_i32
+expect_fail "parameter 'n_i32' is never read"_str
+di
+  def f_fn: n_i32
+  di
+    pass
+  do
+  main
+  di
+    call f_fn with 1_i32
+  do
+do
+
+// Every ret value taken with 'call ... with ret' is read,
+// or starts with une_
+expect_fail "'b_i32' is never read"_str
+di
+  def two_fn ret a_i32, b_i32
+  di
+    return a: 1_i32, b: 2_i32
+  do
+  main
+  di
+    call two_fn with ret a: a_i32, b: b_i32
+    assert a_i32 expect 1_i32
+  do
+do
+
+// A fn that only calls itself is still never called
+expect_fail "'f_fn' is never called"_str
+di
+  def f_fn: n_i32
+  di
+    if n_i32 gt 0_i32
+    di
+      val less to math_subtract n_i32 1_i32
+      call f_fn with less
+    do
+  do
+  main
+  di
+    pass
+  do
+do
