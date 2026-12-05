@@ -68,7 +68,10 @@ fn format(source: &str) -> String {
             Line::Comment(text) => (text.to_string(), None, ""),
             Line::Code(joules) => (joules.join(" "), block_joule(&joules), joules[0]),
         };
-        let nested = matches!(head, "then" | "and" | "or" | "str_add" | "shift_or");
+        let nested = matches!(
+            head,
+            "then" | "and" | "or" | "str_add" | "shift_or" | "with"
+        );
         let continuation = nested || head == "else";
         if block == Some("do") {
             depth = depth.saturating_sub(1);
@@ -78,7 +81,7 @@ fn format(source: &str) -> String {
         }
         pending_blank = false;
         // A line that goes on is one in from its line, at the top level too,
-        // where a val goes on with then, str_add and shift_or
+        // where a val goes on with then, str_add, shift_or and with
         let indent = depth + usize::from(nested);
         out.push(format!("{}{text}", INDENT.repeat(indent)));
         if block == Some("di") {

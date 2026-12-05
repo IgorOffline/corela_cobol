@@ -191,31 +191,11 @@ static gboolean real_set(CorelaType type, gdouble f, CorelaValue *out) {
   return TRUE;
 }
 
-// The fewest digits that read back as the same f32 or f64
-static void shortest_real(const CorelaValue *v,
-                          gchar buf[G_ASCII_DTOSTR_BUF_SIZE]) {
-  for (gint precision = 1; precision <= 17; precision++) {
-    gchar format[8];
-    g_snprintf(format, sizeof format, "%%.%dg", precision);
-    g_ascii_formatd(buf, G_ASCII_DTOSTR_BUF_SIZE, format, v->f);
-    gdouble back = g_ascii_strtod(buf, NULL);
-    if (v->type == CORELA_TYPE_F32 ? (gfloat)back == (gfloat)v->f
-                                   : back == v->f) {
-      return;
-    }
-  }
-}
-
-// A real as text: 1.5 and 3.0 from 0.001 up to 10^7, and
-// 1.0E8 or 2.5E-4 past those, with the fewest digits that read back as it
+// A real as its digits, with the fewest that read back as it,
+// as 1.5, 3.0 or 0.00025;
+// a real is never NaN or infinite, as real_set keeps it
 static gchar *real_text(const CorelaValue *v) {
   gdouble f = v->f;
-  if (isnan(f)) {
-    return g_strdup("NaN");
-  }
-  if (isinf(f)) {
-    return g_strdup(f < 0 ? "-Infinity" : "Infinity");
-  }
   const gchar *sign = signbit(f) ? "-" : "";
   gdouble size = fabs(f);
   if (size == 0) {
@@ -242,10 +222,6 @@ static gchar *real_text(const CorelaValue *v) {
       g_string_append_c(digits, *p);
     }
   }
-  if (size < 1e-3 || size >= 1e7) {
-    return g_strdup_printf("%s%c.%sE%d", sign, digits->str[0],
-                           digits->len > 1 ? digits->str + 1 : "0", exponent);
-  }
   g_autoptr(GString) text = g_string_new(sign);
   if (exponent < 0) {
     g_string_append(text, "0.");
@@ -266,43 +242,26 @@ static gchar *real_text(const CorelaValue *v) {
   return g_string_free(g_steal_pointer(&text), FALSE);
 }
 
-// A number as text, as Java writes it: 15, -3, 1.5 and 3.0
-static gchar *number_text(const CorelaValue *v) {
-  switch (type_info(v->type)->kind) {
-    case KIND_SIGNED:
-      return g_strdup_printf("%" G_GINT64_FORMAT, v->i);
-    case KIND_UNSIGNED:
-      return g_strdup_printf("%" G_GUINT64_FORMAT, v->u);
-    default:
-      return real_text(v);
-  }
-}
-
-static gchar *real_to_string(const CorelaValue *v) {
-  gchar buf[G_ASCII_DTOSTR_BUF_SIZE];
-  shortest_real(v, buf);
-  gchar *dot = strchr(buf, '.');
-  if (dot != NULL) {
-    *dot = 'd';
-  }
-  return g_strdup_printf("%s%s_%s", buf,
-                         dot == NULL && strchr(buf, 'e') == NULL ? "d0" : "",
-                         type_info(v->type)->suffix);
-}
-
+// A value in its one form wherever it is shown: in an assert, a message,
+// print, or a str that str_add joins it to. A number is its literal
+// without its type, which the line already knows, as 2_000 or 2d063_485_1,
+// and a bool is true_bool or false_bool
 gchar *value_to_string(const CorelaValue *v) {
   switch (type_info(v->type)->kind) {
     case KIND_SIGNED:
-      return g_strdup_printf("%" G_GINT64_FORMAT "_%s", v->i,
-                             type_info(v->type)->suffix);
     case KIND_UNSIGNED:
-      return g_strdup_printf("%" G_GUINT64_FORMAT "_%s", v->u,
-                             type_info(v->type)->suffix);
-    case KIND_REAL:
-      return real_to_string(v);
+    case KIND_REAL: {
+      g_autofree gchar *plain =
+          type_info(v->type)->kind == KIND_SIGNED
+              ? g_strdup_printf("%" G_GINT64_FORMAT, v->i)
+          : type_info(v->type)->kind == KIND_UNSIGNED
+              ? g_strdup_printf("%" G_GUINT64_FORMAT, v->u)
+              : real_text(v);
+      return written_number(plain, is_real(v->type));
+    }
     case KIND_SHIFT: {
       if (v->shift == 0) {
-        return g_strdup("no shift");
+        return g_strdup(SHIFT_NONE);
       }
       g_autoptr(GString) s = g_string_new(NULL);
       for (guint bit = 0; bit < CORELA_SHIFT_BITS; bit++) {
@@ -318,6 +277,9 @@ gchar *value_to_string(const CorelaValue *v) {
     case KIND_BOOL:
       return g_strdup(v->b ? "true_bool" : "false_bool");
     case KIND_STR:
+      if (v->type == CORELA_TYPE_STR && (v->s == NULL || v->s[0] == '\0')) {
+        return g_strdup("str_empty");
+      }
       return g_strdup_printf("\"%s\"_%s", v->s != NULL ? v->s : "",
                              type_info(v->type)->suffix);
     case KIND_REC:
@@ -472,10 +434,10 @@ TopVal *find_top_val(Interp *in, const gchar *name) {
 }
 
 const gchar *top_kind(const TopVal *top) {
-  return top->ara != NULL ? "set_val" : "val";
+  return top->ara != NULL ? "val ara" : "val";
 }
 
-// A set_val ara of the top level that the current line sees
+// A val ara of the top level that the current line sees
 CorelaVar *top_ara(Interp *in, const gchar *name) {
   const TopVal *top = find_top_val(in, name);
   return top != NULL && top->ara != NULL && is_visible(in, top->scope, top->pub)
@@ -634,8 +596,8 @@ gint element_of(Interp *in, const gchar *joule, CorelaVar **out, guint *index) {
   }
   CorelaVar *named = ara_ending(in, joule);
   if (named == NULL) {
-    // An element of a set_val ara of the top level that
-    // this file doesn't see
+    // An element of a val ara of the top level
+    // that this file doesn't see
     gsize len = strlen(joule);
     for (guint i = 0; i < in->top_vals->len; i++) {
       const TopVal *top = &g_array_index(in->top_vals, TopVal, i);
@@ -660,6 +622,14 @@ gint element_of(Interp *in, const gchar *joule, CorelaVar **out, guint *index) {
     if (!g_ascii_string_to_unsigned(number, 10, 0, G_MAXUINT32, &at, NULL)) {
       fail(in, "index %s of '%s' is outside the u32 range", prefix,
            named->name);
+      return -1;
+    }
+    g_autofree gchar *written = written_number(number, FALSE);
+    if (!g_str_equal(written, prefix)) {
+      fail(in,
+           "'%s' is written %s_%s, as an index is written as a number is, "
+           "its digits in threes from the right, with no 0 before them",
+           joule, written, named->name);
       return -1;
     }
   } else if (g_ascii_isdigit(prefix[0])) {
@@ -732,6 +702,51 @@ const gchar *number_end(const gchar *joule) {
     p = q > p ? q : p + 1;
   }
   return p;
+}
+
+// Digits in threes, the first group the shorter when from_right,
+// as 1_000 and 65_536, or the last when not, as the 000_001 of a fraction
+static void append_threes(GString *out, const gchar *digits, gsize len,
+                          gboolean from_right) {
+  gsize first = len < 4 ? len : from_right && len % 3 != 0 ? len % 3 : 3;
+  g_string_append_len(out, digits, (gssize)first);
+  for (gsize i = first; i < len; i += 3) {
+    g_string_append_c(out, '_');
+    g_string_append_len(out, digits + i, (gssize)MIN(3, len - i));
+  }
+}
+
+// A number as it is written, from one with no _, as -1000000 or 0.000001:
+// digits of 4 or more in threes from the right, as 1_000_000,
+// a fraction of 4 or more in threes from its d, as 0d000_001,
+// no 0 before the first digit or after the last of a fraction,
+// an f32 or f64 with its d, as 2d0, and no - before an integer 0
+gchar *written_number(const gchar *plain, gboolean real) {
+  gboolean negative = plain[0] == '-';
+  const gchar *p = plain + negative;
+  gsize whole = strspn(p, "0123456789");
+  const gchar *fraction =
+      p[whole] == 'd' || p[whole] == '.' ? p + whole + 1 : NULL;
+  gsize decimals = fraction != NULL ? strspn(fraction, "0123456789") : 0;
+  while (whole > 1 && p[0] == '0') {
+    p++;
+    whole--;
+  }
+  while (decimals > 1 && fraction[decimals - 1] == '0') {
+    decimals--;
+  }
+  GString *out = g_string_new(NULL);
+  gboolean zero = whole == 1 && p[0] == '0';
+  if (negative && (real || !zero)) {
+    g_string_append_c(out, '-');
+  }
+  append_threes(out, p, whole, TRUE);
+  if (real) {
+    g_string_append_c(out, 'd');
+    append_threes(out, fraction != NULL ? fraction : "0", MAX(decimals, 1),
+                  FALSE);
+  }
+  return g_string_free(out, FALSE);
 }
 
 // The number without the _ that groups its digits, as 1000000 of 1_000_000,
@@ -919,6 +934,13 @@ static gboolean parse_str(Interp *in, const gchar *joule, gboolean ini,
                 "\"FF8800\"_hex_str");
   }
   CorelaType type = text_types[k];
+  // The str that holds nothing is the one word str_empty
+  if (close == joule + 1 && type == CORELA_TYPE_STR && !ini) {
+    return fail(in,
+                "'%s' is written str_empty, as in 'val name to "
+                "str_empty'",
+                joule);
+  }
   g_autofree gchar *text = g_strndup(joule + 1, (gsize)(close - joule - 1));
   if (strchr(text, '\\') != NULL && ini) {
     return fail(in, "%s, and has no escapes, so it holds no backslash",
@@ -1028,6 +1050,16 @@ gboolean parse_literal(Interp *in, const gchar *joule, CorelaValue *out) {
     return fail(in, "literal '%s': %s can't be negative", joule,
                 type_name(type));
   }
+  g_autofree gchar *written = written_number(digits, is_real(type));
+  if (!g_str_equal(written, grouped)) {
+    return fail(in,
+                "'%s' is written %s_%s, as a number is written one way: its "
+                "digits in threes from the right, as in 65_536_u32, a "
+                "fraction in threes from its d, as in 0d000_001_f64, no 0 "
+                "before its first digit or after the last of a fraction, and "
+                "an f32 or f64 with its d, as in 2d0_f32",
+                joule, written, suffix);
+  }
 
   gboolean ok;
   Wide min, max;
@@ -1067,6 +1099,10 @@ gboolean parse_literal(Interp *in, const gchar *joule, CorelaValue *out) {
 }
 
 static gboolean parse_shift(Interp *in, const gchar *joule, CorelaValue *out) {
+  if (g_str_equal(joule, SHIFT_NONE)) {
+    *out = (CorelaValue){.type = CORELA_TYPE_SHIFT, .shift = 0};
+    return TRUE;
+  }
   const gchar *digits = joule + strlen(SHIFT_PREFIX);
   guint64 bit;
   gboolean canonical = digits[0] != '\0' &&
@@ -1074,15 +1110,18 @@ static gboolean parse_shift(Interp *in, const gchar *joule, CorelaValue *out) {
                        g_ascii_isdigit(digits[0]);
   if (!canonical || !g_ascii_string_to_unsigned(
                         digits, 10, 0, CORELA_SHIFT_BITS - 1, &bit, NULL)) {
-    return fail(in, "'%s' is not a shift; shifts are %s0 .. %s%d", joule,
-                SHIFT_PREFIX, SHIFT_PREFIX, CORELA_SHIFT_BITS - 1);
+    return fail(in,
+                "'%s' is not a shift; shifts are %s0 .. %s%d, and %s has "
+                "none of them",
+                joule, SHIFT_PREFIX, SHIFT_PREFIX, CORELA_SHIFT_BITS - 1,
+                SHIFT_NONE);
   }
   *out = (CorelaValue){.type = CORELA_TYPE_SHIFT, .shift = 1u << bit};
   return TRUE;
 }
 
-// What a literal can't hold, or
-// would hold unseen, each a str of that one character
+// What a literal can't hold,
+// or would hold unseen, each a str of that one character
 static const struct {
   const gchar *name;
   const gchar *text;
@@ -1482,14 +1521,12 @@ static gboolean is_trim_space(const gchar *p) {
   return g_unichar_isspace(g_utf8_get_char(p));
 }
 
-// The text of a str, a number or a bool as str_add joins it
+// The text of a str as str_add joins it, or of a number or a bool,
+// which is in the one form it has everywhere, as 3 or true_bool
 static const gchar *joined_text(gchar **number, const CorelaValue *v) {
-  if (is_number(v->type)) {
-    *number = number_text(v);
+  if (is_number(v->type) || v->type == CORELA_TYPE_BOOL) {
+    *number = value_to_string(v);
     return *number;
-  }
-  if (v->type == CORELA_TYPE_BOOL) {
-    return v->b ? "true" : "false";
   }
   return v->s;
 }
@@ -1618,6 +1655,8 @@ gboolean math_apply(Interp *in, const MathEntry *m, const gchar *first,
   return TRUE;
 }
 
+static gchar *joules_text(gchar **joules, gsize from, gsize to);
+
 gboolean shift_or_tail(Interp *in, gchar **joules, gsize n, CorelaValue *acc) {
   if (n == 0 || n % 2 != 0) {
     return fail(in, "expected 'shift_or SHIFT', repeated as needed");
@@ -1625,6 +1664,13 @@ gboolean shift_or_tail(Interp *in, gchar **joules, gsize n, CorelaValue *acc) {
   for (gsize i = 0; i < n; i += 2) {
     if (!g_str_equal(joules[i], "shift_or")) {
       return fail(in, "expected 'shift_or', got '%s'", joules[i]);
+    }
+    if (g_str_equal(joules[i + 1], SHIFT_NONE)) {
+      return fail(in,
+                  "'shift_or %s' adds no flag, so it goes; %s starts a "
+                  "shift that flags are added to later, as in 'var flags to "
+                  "%s'",
+                  SHIFT_NONE, SHIFT_NONE, SHIFT_NONE);
     }
     CorelaValue v;
     if (!eval_typed_atom(in, joules[i + 1], CORELA_TYPE_SHIFT, "shift_or",
@@ -1668,6 +1714,12 @@ static gboolean as_step(Interp *in, const gchar *type_joule, CorelaValue *acc) {
   if (!is_number(acc->type)) {
     return fail(in, "'as %s' converts numbers, but the value is %s", type_joule,
                 type_name(acc->type));
+  }
+  if (acc->type == to) {
+    return fail(in,
+                "'as %s' converts to another type, and the value is %s "
+                "already, so 'as %s' goes",
+                type_joule, type_name(to), type_joule);
   }
   if (in->checking) {
     *acc = blank_value(to);
@@ -1918,6 +1970,13 @@ gboolean eval_expr(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
   }
 
   if (g_str_equal(joules[1], "shift_or")) {
+    if (g_str_equal(joules[0], SHIFT_NONE)) {
+      g_autofree gchar *rest = joules_text(joules, 2, n);
+      return fail(in,
+                  "'%s shift_or' adds flags to no flag, so it goes, and the "
+                  "flags are written '%s'",
+                  SHIFT_NONE, rest);
+    }
     return eval_typed_atom(in, joules[0], CORELA_TYPE_SHIFT, "shift_or", out) &&
            shift_or_tail(in, joules + 1, n - 1, out);
   }
@@ -1941,8 +2000,6 @@ typedef enum {
   COND_EQ_6,
   COND_NOT_EQ_3,
   COND_NOT_EQ_6,
-  COND_F32_EQ,
-  COND_F64_EQ,
 } CondOp;
 
 static const struct {
@@ -1960,34 +2017,122 @@ static const struct {
     {"eq_6", COND_EQ_6},
     {"not_eq_3", COND_NOT_EQ_3},
     {"not_eq_6", COND_NOT_EQ_6},
-    {"f32_eq", COND_F32_EQ},
-    {"f64_eq", COND_F64_EQ},
 };
 
-static gboolean f32_nearly_equal(gfloat a, gfloat b) {
-  gfloat abs_a = fabsf(a);
-  gfloat abs_b = fabsf(b);
-  gfloat diff = fabsf(a - b);
-  if (a == b) {
-    return TRUE;
+// Each comparison has one word, so not goes before a bool
+// or before shift_has, the one comparison that has no opposite word
+static const struct {
+  const gchar *word;
+  const gchar *opposite;
+} cond_opposites[] = {
+    {"eq", "not_eq"},     {"not_eq", "eq"},     {"gt", "le"},
+    {"le", "gt"},         {"lt", "ge"},         {"ge", "lt"},
+    {"eq_3", "not_eq_3"}, {"not_eq_3", "eq_3"}, {"eq_6", "not_eq_6"},
+    {"not_eq_6", "eq_6"},
+};
+
+// The joules from..to of a line, as they are written
+static gchar *joules_text(gchar **joules, gsize from, gsize to) {
+  GString *s = g_string_new(NULL);
+  for (gsize i = from; i < to; i++) {
+    g_string_append_printf(s, i > from ? " %s" : "%s", joules[i]);
   }
-  if (a == 0.0f || b == 0.0f || abs_a + abs_b < FLT_MIN) {
-    return diff < CORELA_F32_EQ_EPSILON * FLT_MIN;
-  }
-  return diff / fminf(abs_a + abs_b, FLT_MAX) < CORELA_F32_EQ_EPSILON;
+  return g_string_free(s, FALSE);
 }
 
-static gboolean f64_nearly_equal(gdouble a, gdouble b) {
-  gdouble abs_a = fabs(a);
-  gdouble abs_b = fabs(b);
-  gdouble diff = fabs(a - b);
-  if (a == b) {
+// Where the word of a comparison is, or n when there is none
+static gsize find_cond_op(gchar **joules, gsize n, CondOp *op) {
+  for (gsize k = 0; k < n; k++) {
+    for (gsize c = 0; c < G_N_ELEMENTS(cond_ops); c++) {
+      if (g_str_equal(joules[k], cond_ops[c].name)) {
+        *op = cond_ops[c].op;
+        return k;
+      }
+    }
+  }
+  return n;
+}
+
+// The way to the first f32 or f64 field of a rec, as FIELD_FIELD_ reads
+// into the recs it holds, or NULL when it has none
+static gchar *real_field(CorelaType type, CorelaType *real) {
+  RecType *rt = rec_type(type);
+  for (guint i = 0; i < rt->fields->len; i++) {
+    const RecField *f = &g_array_index(rt->fields, RecField, i);
+    if (is_real(f->type)) {
+      *real = f->type;
+      return g_strdup_printf("%s_", f->name);
+    }
+    if (is_rec(f->type)) {
+      g_autofree gchar *inner = real_field(f->type, real);
+      if (inner != NULL) {
+        return g_strdup_printf("%s%s_", inner, f->name);
+      }
+    }
+  }
+  return NULL;
+}
+
+// A value that eq would compare exactly in f32 or f64: one of them,
+// an optional of one, or a rec with one among its fields
+static gboolean holds_real(CorelaType type) {
+  if (is_real(type)) {
     return TRUE;
   }
-  if (a == 0.0 || b == 0.0 || abs_a + abs_b < DBL_MIN) {
-    return diff < CORELA_F64_EQ_EPSILON * DBL_MIN;
+  if (is_optional(type)) {
+    return holds_real(inner_of(type));
   }
-  return diff / fmin(abs_a + abs_b, DBL_MAX) < CORELA_F64_EQ_EPSILON;
+  if (is_rec(type)) {
+    RecType *rt = rec_type(type);
+    for (guint i = 0; i < rt->fields->len; i++) {
+      if (holds_real(g_array_index(rt->fields, RecField, i).type)) {
+        return TRUE;
+      }
+    }
+  }
+  return FALSE;
+}
+
+// eq and not_eq on f32 or f64 would ask for the same bits,
+// which a sum rarely gives, so they name the comparisons that allow for it
+static gboolean real_eq(Interp *in, const gchar *name, const gchar *left,
+                        CorelaType type, const gchar *right) {
+  gboolean eq = g_str_equal(name, "eq");
+  const gchar *three = eq ? "eq_3" : "not_eq_3";
+  const gchar *six = eq ? "eq_6" : "not_eq_6";
+  if (is_real(type)) {
+    const gchar *suffix = type_info(type)->suffix;
+    return fail(in,
+                "%s does not compare %s values, which a sum rarely makes "
+                "exact; %s and %s compare them within a thousandth and a "
+                "millionth, as in '%s %s %s'",
+                name, suffix, three, six, left, three, right);
+  }
+  if (is_optional(type)) {
+    const gchar *suffix = type_info(inner_of(type))->suffix;
+    return fail(in,
+                "%s does not compare %s, which holds an %s, and a sum "
+                "rarely makes one exact; take the %s out, as in 'if some %s "
+                "to number', then compare it with %s or %s",
+                name, type_name(type), suffix, suffix, left, three, six);
+  }
+  CorelaType real = CORELA_TYPE_F32;
+  g_autofree gchar *field = real_field(type, &real);
+  if (field == NULL) {
+    return fail(in,
+                "%s does not compare %s, which holds optional f32 or f64 "
+                "fields, and a sum rarely makes one exact; take each out, as "
+                "in 'if some FIELD_%s to number', then compare it with %s "
+                "or %s",
+                name, type_name(type), left, three, six);
+  }
+  const gchar *suffix = type_info(real)->suffix;
+  return fail(in,
+              "%s does not compare %s, which holds %s fields, and a sum "
+              "rarely makes one exact; compare the fields with %s or %s, as "
+              "in '%s%s %s %s%s'",
+              name, type_name(type), suffix, three, six, field, left, three,
+              field, right);
 }
 
 gint compare_numbers(const CorelaValue *a, const CorelaValue *b) {
@@ -2030,17 +2175,9 @@ static gboolean eval_comparison(Interp *in, gchar **joules, gsize n,
   if (n > 0 && g_str_equal(joules[0], "some")) {
     return eval_some(in, joules + 1, n - 1, NULL, out);
   }
-  gsize k = 0;
-  const gchar *name = NULL;
   CondOp op = COND_EQ;
-  for (; k < n && name == NULL; k++) {
-    for (gsize c = 0; c < G_N_ELEMENTS(cond_ops); c++) {
-      if (g_str_equal(joules[k], cond_ops[c].name)) {
-        name = cond_ops[c].name;
-        op = cond_ops[c].op;
-      }
-    }
-  }
+  gsize k = find_cond_op(joules, n, &op);
+  const gchar *name = k < n ? joules[k] : NULL;
   if (name == NULL && n > 0) {
     CorelaValue value;
     if (!eval_expr(in, joules, n, &value)) {
@@ -2067,12 +2204,11 @@ static gboolean eval_comparison(Interp *in, gchar **joules, gsize n,
     *out = value.b;
     return TRUE;
   }
-  k--;
   if (name == NULL || k == 0 || k == n - 1) {
     return fail(in,
-                "expected a condition: a bool, or '[not] A OP B' (OP: eq, "
+                "expected a condition: a bool, or 'A OP B' (OP: eq, "
                 "not_eq, gt, lt, ge, le, eq_3, eq_6, not_eq_3, not_eq_6, "
-                "f32_eq, f64_eq, shift_has)");
+                "shift_has)");
   }
 
   CorelaValue left, right;
@@ -2087,6 +2223,13 @@ static gboolean eval_comparison(Interp *in, gchar **joules, gsize n,
         return fail(in, "shift_has needs a shift on both sides, got %s and %s",
                     type_name(left.type), type_name(right.type));
       }
+      if (g_str_equal(joules[n - 1], SHIFT_NONE)) {
+        return fail(in,
+                    "'shift_has %s' is true of every shift, so it asks "
+                    "nothing; a shift with no flag is asked with eq, as in "
+                    "'flags eq %s'",
+                    SHIFT_NONE, SHIFT_NONE);
+      }
       *out = (left.shift & right.shift) == right.shift;
       return TRUE;
 
@@ -2097,6 +2240,29 @@ static gboolean eval_comparison(Interp *in, gchar **joules, gsize n,
       if (left.type != right.type) {
         return fail(in, "%s compares two values of one type, got %s and %s",
                     name, type_name(left.type), type_name(right.type));
+      }
+      if (left.type == CORELA_TYPE_BOOL) {
+        gboolean lit_right = g_str_equal(joules[n - 1], "true_bool") ||
+                             g_str_equal(joules[n - 1], "false_bool");
+        gboolean lit_left = g_str_equal(joules[0], "true_bool") ||
+                            g_str_equal(joules[0], "false_bool");
+        if ((lit_right && k + 2 == n) || (lit_left && k == 1)) {
+          gboolean right_lit = lit_right && k + 2 == n;
+          const gchar *lit = right_lit ? joules[n - 1] : joules[0];
+          g_autofree gchar *other = right_lit ? joules_text(joules, 0, k)
+                                              : joules_text(joules, k + 1, n);
+          g_autofree gchar *said = joules_text(joules, 0, n);
+          gboolean holds = g_str_equal(lit, "true_bool") == (op == COND_EQ);
+          return fail(in,
+                      "a bool is a condition of its own, so '%s' is written "
+                      "'%s%s'",
+                      said, holds ? "" : "not ", other);
+        }
+      }
+      if (holds_real(left.type)) {
+        g_autofree gchar *l = joules_text(joules, 0, k);
+        g_autofree gchar *r = joules_text(joules, k + 1, n);
+        return real_eq(in, name, l, left.type, r);
       }
       *out = value_equal(&left, &right) == (op == COND_EQ);
       return TRUE;
@@ -2130,26 +2296,6 @@ static gboolean eval_comparison(Interp *in, gchar **joules, gsize n,
       *out = close == (op == COND_EQ_3 || op == COND_EQ_6);
       return TRUE;
     }
-
-    case COND_F32_EQ:
-    case COND_F64_EQ: {
-      CorelaType want = op == COND_F32_EQ ? CORELA_TYPE_F32 : CORELA_TYPE_F64;
-      if (left.type != want || right.type != want) {
-        if (is_real(left.type) && left.type == right.type) {
-          return fail(in, "%s compares two %s values, got two %s; use %s_eq",
-                      name, type_info(want)->suffix,
-                      type_info(left.type)->suffix,
-                      type_info(left.type)->suffix);
-        }
-        return fail(in, "%s compares two %s values, got %s and %s", name,
-                    type_info(want)->suffix, type_name(left.type),
-                    type_name(right.type));
-      }
-      *out = op == COND_F32_EQ
-                 ? f32_nearly_equal((gfloat)left.f, (gfloat)right.f)
-                 : f64_nearly_equal(left.f, right.f);
-      return TRUE;
-    }
   }
   g_assert_not_reached();
 }
@@ -2159,6 +2305,23 @@ gboolean eval_cond(Interp *in, gchar **joules, gsize n, gboolean *out) {
   if (negate) {
     joules++;
     n--;
+    CondOp op;
+    gsize k = find_cond_op(joules, n, &op);
+    for (gsize c = 0; k < n && c < G_N_ELEMENTS(cond_opposites); c++) {
+      if (g_str_equal(joules[k], cond_opposites[c].word)) {
+        g_autofree gchar *said = joules_text(joules, 0, n);
+        g_autofree gchar *l = joules_text(joules, 0, k);
+        g_autofree gchar *r = joules_text(joules, k + 1, n);
+        g_autofree gchar *meant =
+            g_strdup_printf("%s %s %s", l, cond_opposites[c].opposite, r);
+        const gchar *word = joules[k];
+        return fail(in,
+                    "'not %s' is written '%s', since %s has its opposite "
+                    "word; not goes before a bool, or before shift_has, "
+                    "which has none, as in 'not flags shift_has shift_2'",
+                    said, meant, word);
+      }
+    }
   }
   if (!eval_comparison(in, joules, n, out)) {
     return FALSE;

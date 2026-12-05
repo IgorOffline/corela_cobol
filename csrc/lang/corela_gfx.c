@@ -138,6 +138,13 @@ static gboolean eval_typed(Interp *in, const gchar *joule, CorelaType type,
   return TRUE;
 }
 
+// The check pass knows a value written as a literal, as in 1d0_f32,
+// and a value a name holds only as the program runs
+static gboolean known(Interp *in, const gchar *joule) {
+  return !in->checking ||
+         (is_literal(joule) && g_str_has_suffix(joule, "_f32"));
+}
+
 static gboolean eval_color(Interp *in, const gchar *head, const gchar *joule,
                            guint32 *out) {
   CorelaValue color;
@@ -313,17 +320,17 @@ gboolean exec_gfx_rectangle(Interp *in, gchar **joules, gsize n) {
                       "after its do")) {
     return FALSE;
   }
-  if (in->checking) {
-    return TRUE;
-  }
   // A bar that is empty is 0 wide, so a rectangle can be
   for (gsize i = 2; i < 4; i++) {
-    if (!(v[i] >= 0.0f)) {
+    if (known(in, joules[i + 1]) && !(v[i] >= 0.0f)) {
       return fail(in,
                   "a rectangle is 0 or more wide and high, as in 160d0_f32, "
                   "but '%s' is %g",
                   joules[i + 1], (gdouble)v[i]);
     }
+  }
+  if (in->checking) {
+    return TRUE;
   }
   if (in->scene.triangles + 2 > CORELA_TRIANGLES_MAX) {
     return fail(in,
@@ -416,16 +423,16 @@ gboolean exec_gfx_text(Interp *in, gchar **joules, gsize n) {
                       "after its do")) {
     return FALSE;
   }
-  if (in->checking) {
-    return TRUE;
-  }
   text.align = (guint8)align;
   text.v[2] = (gfloat)size.f;
-  if (!(text.v[2] > 0.0f)) {
+  if (known(in, joules[5]) && !(text.v[2] > 0.0f)) {
     return fail(in,
                 "a text is more than 0 pixels in size, as in 18d0_f32, but "
                 "'%s' is %g",
                 joules[5], (gdouble)text.v[2]);
+  }
+  if (in->checking) {
+    return TRUE;
   }
   if (strpbrk(str.s, "\n\t") != NULL) {
     return fail(in,
@@ -497,14 +504,18 @@ gboolean begin_camera(Interp *in, gchar **joules, gsize n) {
                 "gfx_camera_3d sees from one eye at a time, so its block "
                 "holds no other gfx_camera_3d");
   }
-  if (in->checking) {
-    return TRUE;
-  }
-  if (h->camera[3] == h->camera[0] && h->camera[5] == h->camera[2]) {
+  gboolean beside = !known(in, joules[1]) || !known(in, joules[3]) ||
+                    !known(in, joules[4]) || !known(in, joules[6]) ||
+                    h->camera[3] != h->camera[0] ||
+                    h->camera[5] != h->camera[2];
+  if (!beside) {
     return fail(in,
                 "gfx_camera_3d keeps y up, so its target is beside its eye, "
                 "not at it or straight above or below it, as in '%s'",
                 CAMERA_EXAMPLE);
+  }
+  if (in->checking) {
+    return TRUE;
   }
   if (in->scene.cameras == CORELA_CAMERAS_MAX) {
     G_STATIC_ASSERT(CORELA_CAMERAS_MAX == 256);
@@ -550,16 +561,16 @@ gboolean exec_gfx_cube(Interp *in, gchar **joules, gsize n) {
                 "gfx_draw_cube draws in 3D, so it is in the block of "
                 "gfx_camera_3d, between its di and do");
   }
-  if (in->checking) {
-    return TRUE;
-  }
   for (gsize i = 3; i < 6; i++) {
-    if (!(cube.v[i] > 0.0f)) {
+    if (known(in, joules[i + 1]) && !(cube.v[i] > 0.0f)) {
       return fail(in,
                   "a cube is more than 0 wide, high and deep, as in 1d0_f32, "
                   "but '%s' is %g",
                   joules[i + 1], (gdouble)cube.v[i]);
     }
+  }
+  if (in->checking) {
+    return TRUE;
   }
   if (in->scene.cubes == CORELA_CUBES_MAX) {
     G_STATIC_ASSERT(CORELA_CUBES_MAX == 8192);

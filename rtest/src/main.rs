@@ -124,9 +124,19 @@ fn load_case(root: &Path, path: PathBuf) -> Result<Case, String> {
         .display()
         .to_string();
     let source = fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))?;
-    // A program with an expect_fail ends at its failure, before any window
+    // A case, the block of an expect_fail, runs with no window,
+    // so only a gfx_main at the top level opens one
     let gfx_main = first_joules(&source).any(|a| a == "gfx_main");
-    let expect_window = gfx_main && !first_joules(&source).any(|a| a == "expect_fail");
+    let mut depth = 0usize;
+    let mut expect_window = false;
+    for joule in first_joules(&source) {
+        match joule {
+            "di" => depth += 1,
+            "do" => depth = depth.saturating_sub(1),
+            "gfx_main" => expect_window |= depth == 0,
+            _ => {}
+        }
+    }
     Ok(Case {
         path,
         name,
@@ -307,7 +317,7 @@ fn main() {
                         continue;
                     }
                 };
-                // An expect_fail can fail as gfx_main runs, with its window
+                // A corela without a window refuses gfx_main
                 if case.gfx_main && !has_window(no_gfx) {
                     eprintln!("SKIP {}: corela has no window here", case.name);
                     expected -= 1;

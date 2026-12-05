@@ -22,9 +22,6 @@ enum {
   CORELA_REC_LEAVES_MAX = 1024,
 };
 
-static const gfloat CORELA_F32_EQ_EPSILON = 1e-5f;
-static const gdouble CORELA_F64_EQ_EPSILON = 1e-12;
-
 typedef enum {
   CORELA_TYPE_I32,
   CORELA_TYPE_I64,
@@ -187,7 +184,7 @@ typedef struct {
   guint scope;
   gboolean pub;
   gboolean read;
-  // A set_val ara of the top level, whose value is only its element type
+  // A val ara of the top level, whose value is only its element type
   struct CorelaVar *ara;
   // The leaves of a rec value
   CorelaValue *store;
@@ -217,6 +214,11 @@ struct CorelaVar {
   guint32 max_len;
   CorelaValue *element;
   gboolean read;
+  // A var that a line changes: by to, by an element,
+  // or by a fn that gets it with mut
+  gboolean changed;
+  // The ara the element of a for ... in is of, which a change of it changes
+  struct CorelaVar *holder;
   // The leaves of a rec value, or of every element of an ara of recs; a
   // slot of the stack keeps them for the next var in it
   CorelaValue *store;
@@ -283,8 +285,8 @@ typedef struct {
   gchar counter[CORELA_NAME_MAX];
   gchar element[CORELA_NAME_MAX];
   CorelaVar *each;
-  // The ara is a set_val, or a parameter after with_val, so its elements
-  // are read only
+  // The ara is a val, or a parameter without mut,
+  // so its elements are read only
   gboolean each_fixed;
   // 'in some' visits only the elements of an optional ara that are there,
   // and names a read only copy of the value inside each
@@ -302,6 +304,9 @@ typedef struct {
   // The name without its type, which a call and a return give it by
   gchar bare[CORELA_NAME_MAX];
   CorelaType type;
+  // How a parameter that is an ara comes: "val",
+  // read where the caller keeps it, or "mut",
+  // the caller's own var that the fn changes; NULL for a copy
   const gchar *by;
   gboolean ara;
 } Slot;
@@ -337,16 +342,6 @@ typedef struct {
   guint module;
 } Read;
 
-typedef enum {
-  REC_CHAIN_NONE,
-  // 'TYPE_rec with ...' takes every field in order, so the with lines after
-  // it give the rest
-  REC_CHAIN_BUILD,
-  // 'NAME with ...' changes fields in order, and the with lines after it
-  // those after them
-  REC_CHAIN_UPDATE,
-} RecChain;
-
 typedef struct {
   const gchar *name;
   const Fn *fn;
@@ -355,10 +350,6 @@ typedef struct {
   CorelaValue *result_leaves;
   // The scratch of this body's lines starts here
   guint scratch_base;
-  // A line that a with line can go on from, and where it is in the rec
-  gboolean rec_open_ok;
-  RecChain rec_chain;
-  guint rec_next;
   guint stack_base;
   guint heap_mark;
   GHashTable *out_of_scope_at;
@@ -447,8 +438,11 @@ typedef struct {
   GHashTable *mono;
   gboolean has_mono;
 
+  // A case: the line of its expect_fail, and the text its failure has
   gsize expect_at;
   gchar *expect_text;
+  // The file has cases, so it can have no program of its own
+  gboolean cases;
   gchar *failure_path;
   gsize failure_line;
   gchar *failure_msg;
@@ -490,12 +484,10 @@ static const gchar *const keywords[] = {
     "di",
     "do",
     "val",
-    "set_val",
     "var",
     "to",
     "assert",
     "expect",
-    "set_var",
     "then",
     "pass",
     "shift_or",
@@ -526,14 +518,11 @@ static const gchar *const keywords[] = {
     "false_bool",
     "break",
     "continue",
-    "fn",
+    "def",
     "call",
-    "of",
     "with",
-    "with_val",
+    "mut",
     "ret",
-    "f32_eq",
-    "f64_eq",
     "except",
     "expect_fail",
     "expected_output",
@@ -569,6 +558,8 @@ static const gchar CORELA_SUFFIX[] = ".corela";
 static const gchar LEGA_LANGUAGE_PATH[] = "corela_lega/lega.corela";
 
 static const gchar SHIFT_PREFIX[] = "shift_";
+// The shift with no flag set, as 0 is the number with no digit set
+static const gchar SHIFT_NONE[] = "shift_none";
 static const gchar ARA_PREFIX[] = "ara_";
 static const gchar ARA_SUFFIX[] = "_ara";
 static const gchar OPTIONAL_MARK[] = "_optional_";
@@ -582,17 +573,18 @@ static const gchar TEXT_EXAMPLE[] =
     "gfx_draw_text x: x, baseline: baseline, align: gfx_align_left, font: "
     "font_label, size: size, color: ink, text: greeting";
 static const gchar ARA_EXAMPLE[] =
-    "set_var flags_ara to bool_ara max_len 8_u32 filled false_bool";
+    "var flags_ara to bool_ara max_len 8_u32 filled false_bool";
 static const gchar OPTIONAL_ARA_EXAMPLE[] =
-    "set_var picks_ara to optional_u32_ara max_len 8_u32";
+    "var picks_ara to optional_u32_ara max_len 8_u32";
 static const gchar SOME_OR_EXAMPLE[] = "val count to picked some_or 0_u32";
 static const gchar REC_SUFFIX[] = "_rec";
 // The marks of 'FIELD: VALUE, FIELD: VALUE', each a joule of its own
 static const gchar REC_COLON[] = ":";
 static const gchar REC_COMMA[] = ",";
 static const gchar REC_MARKS[] =
-    "':' and ',' go in 'NAME: VALUE' pairs, after with, of, return or a gfx "
-    "statement, as in 'val start_rec to place_rec with x: 0d0_f32, y: "
+    "':' and ',' go in 'NAME: VALUE' pairs, after with, return or a gfx "
+    "statement, and in the lists of a def line, as in 'val start_rec to "
+    "place_rec with x: 0d0_f32, y: "
     "1d6_f32, z: 0d0_f32'";
 static const gchar REC_EXAMPLE[] =
     "val start_rec to place_rec with x: 0d0_f32, y: 1d6_f32, z: 0d0_f32";
@@ -601,9 +593,9 @@ static const gchar REC_DECLARE_EXAMPLE[] =
 static const gchar SOME_ELSE_EXAMPLE[] =
     "val tree to nearest some_else return false_bool";
 static const gchar TOP_ARA_EXAMPLE[] =
-    "set_val letters_ara to str_ara with \"A\"_str \"B\"_str \"C\"_str";
+    "val letters_ara to str_ara with \"A\"_str \"B\"_str \"C\"_str";
 static const gchar ARA_WITH_EXAMPLE[] =
-    "set_val primes_ara to u32_ara with 2_u32 3_u32 5_u32";
+    "val primes_ara to u32_ara with 2_u32 3_u32 5_u32";
 
 typedef enum {
   MATH_ADD,
@@ -733,9 +725,6 @@ gchar *rec_to_string(const CorelaValue *v);
 gchar *example_of(CorelaType type);
 gboolean is_rec_expr(gchar **joules, gsize n);
 gboolean eval_rec(Interp *in, gchar **joules, gsize n, CorelaValue *out);
-void rec_chain_start(Interp *in, const CorelaValue *value);
-gboolean rec_chain_end(Interp *in, const CorelaValue *value);
-gboolean exec_with(Interp *in, gchar **joules, gsize n);
 gboolean check_rec_name(Interp *in, const gchar *name, CorelaType type);
 gint rec_field_read(Interp *in, const gchar *joule, CorelaValue *out,
                     const gchar **holder);
@@ -753,6 +742,7 @@ gint element_of(Interp *in, const gchar *joule, CorelaVar **out, guint *index);
 gboolean is_literal(const gchar *joule);
 const gchar *number_end(const gchar *joule);
 gchar *ungrouped(const gchar *number);
+gchar *written_number(const gchar *plain, gboolean real);
 gboolean is_index(const gchar *s);
 gboolean parse_literal(Interp *in, const gchar *joule, CorelaValue *out);
 gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out);
@@ -787,7 +777,17 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end);
 gboolean check_program(Interp *in, gsize main_di, gsize main_line);
 void fn_free(gpointer p);
 gboolean lega_step(Interp *in);
-gboolean read_expect(Interp *in, const gchar *source);
+// A block of expect_fail: a program that fails,
+// with the lines of the file outside the block blank,
+// and the text its failure has, at line
+typedef struct {
+  gchar *source;
+  gchar *text;
+  gsize line;
+} ExpectCase;
+void expect_case_free(gpointer p);
+gboolean split_cases(Interp *in, const gchar *source, gchar **outer,
+                     GPtrArray *cases);
 gboolean ini_step(Interp *in);
 gboolean mono_value(Interp *in, const gchar *joule, CorelaValue *out);
 gboolean parse_ini_value(Interp *in, const gchar *key, const gchar *value,
