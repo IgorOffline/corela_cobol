@@ -13,7 +13,10 @@ lega _str
 lega _hex_str
 lega _hex8_str
 
-// prefix of shifts, shift_0 to shift_31
+// suffix fn
+lega _fn
+
+// prefix of shifts, shift_0 to shift_31 and shift_none
 lega shift_
 
 // prefix of names that can go unread or uncalled
@@ -38,19 +41,22 @@ lega main
 lega di
 lega do
 
-// tests: a program that passes by failing
+// items
+lega def
+
+// tests
 lega expect_fail
 lega expected_output
 
 // statements
 lega assert
+lega call
 lega expect
 lega for
 lega from
 lega if
 lega print
 lega return
-lega set_val
 lega then
 lega to
 lega val
@@ -59,12 +65,12 @@ lega var
 // conditions
 lega and
 lega eq
-lega eq_3
 lega eq_6
 lega gt
 lega lt
 lega not
 lega not_eq
+lega not_eq_3
 lega or
 lega shift_has
 

@@ -7,6 +7,10 @@ lega _i32
 lega _i64
 lega _u32
 lega _u64
+lega _str
+
+// suffix fn
+lega _fn
 
 // prefix of names that can go unread or uncalled, as une_index
 lega une_
@@ -23,9 +27,16 @@ lega main
 lega di
 lega do
 
+// items
+lega def
+
+// tests
+lega expect_fail
+
 // statements
 lega assert
 lega break
+lega call
 lega continue
 lega else
 lega expect

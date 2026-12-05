@@ -23,7 +23,7 @@ lega di
 lega do
 
 // items
-lega fn
+lega def
 lega ret
 
 // files
@@ -38,10 +38,8 @@ lega expect_fail
 lega assert
 lega expect
 lega if
-lega of
 lega return
 lega to
-lega set_val
 lega val
 lega with
 

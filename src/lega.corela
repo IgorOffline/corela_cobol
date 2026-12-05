@@ -28,7 +28,7 @@ lega _optional_hex8_str
 // suffix of fns
 lega _fn
 
-// prefix of shifts, shift_0 to shift_31
+// prefix of shifts, shift_0 to shift_31 and shift_none
 lega shift_
 
 // prefix of names that can go unread or uncalled
@@ -81,7 +81,7 @@ lega aka_str
 lega aka_u32
 lega aka_u64
 lega except
-lega fn
+lega def
 lega ret
 
 // files
@@ -89,7 +89,7 @@ lega io_raw_import
 lega mod
 lega pub
 
-// tests: a program that passes by failing
+// tests
 lega expect_fail
 lega expected_output
 
@@ -104,12 +104,9 @@ lega for
 lega from
 lega if
 lega in
-lega of
 lega pass
 lega print
 lega return
-lega set_val
-lega set_var
 lega sleep_ms
 lega then
 lega to
@@ -117,15 +114,13 @@ lega val
 lega var
 lega while
 lega with
-lega with_val
+lega mut
 
 // conditions
 lega and
 lega eq
 lega eq_3
 lega eq_6
-lega f32_eq
-lega f64_eq
 lega ge
 lega gt
 lega le

@@ -27,10 +27,10 @@ lega di
 lega do
 
 // items
-lega fn
+lega def
 lega ret
 
-// tests: a program that passes by failing, as expect_fail "is never read"_str
+// tests
 lega expect_fail
 
 // statements
@@ -41,14 +41,13 @@ lega expect
 lega for
 lega from
 lega if
-lega of
 lega pass
 lega return
-lega set_var
 lega to
 lega val
 lega var
 lega while
+lega with
 
 // conditions
 lega and

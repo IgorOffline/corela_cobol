@@ -30,7 +30,7 @@ lega di
 lega do
 
 // items
-lega fn
+lega def
 lega ret
 
 // tests
@@ -40,11 +40,11 @@ lega expect_fail
 lega assert
 lega expect
 lega if
-lega of
 lega return
 lega to
 lega val
 lega var
+lega with
 
 // math
 lega math_add

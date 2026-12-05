@@ -9,10 +9,11 @@ lega _u32
 lega _u64
 lega _f32
 lega _f64
+lega _str
 
 // values
-lega exit_failure
-lega exit_success
+lega false_bool
+lega true_bool
 
 // sections
 lega main
@@ -21,7 +22,7 @@ lega main
 lega di
 lega do
 
-// tests: a program that passes by failing
+// tests
 lega expect_fail
 
 // statements
@@ -29,13 +30,14 @@ lega assert
 lega expect
 lega if
 lega return
-lega set_val
 lega then
 lega to
 lega val
+lega var
 
 // conditions
 lega and
+lega eq
 lega eq_6
 
 // math

@@ -38,6 +38,7 @@ lega none_hex8_str
 lega none_i32
 lega none_str
 lega none_u32
+lega str_empty
 lega true_bool
 lega exit_failure
 
@@ -49,10 +50,10 @@ lega di
 lega do
 
 // items
-lega fn
+lega def
 lega ret
 
-// tests: a program that passes by failing
+// tests
 lega expect_fail
 
 // statements
@@ -64,12 +65,12 @@ lega expect
 lega for
 lega from
 lega if
-lega of
 lega return
 lega then
 lega to
 lega val
 lega var
+lega with
 
 // conditions
 lega and

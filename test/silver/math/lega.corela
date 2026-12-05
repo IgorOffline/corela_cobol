@@ -15,7 +15,6 @@ lega do
 // statements
 lega assert
 lega expect
-lega set_val
 lega then
 lega to
 lega val

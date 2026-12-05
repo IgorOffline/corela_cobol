@@ -14,7 +14,6 @@ lega _str
 lega _hex_str
 lega _hex8_str
 lega _optional_i32
-lega _optional_str
 
 // suffix of fns
 lega _fn
@@ -39,10 +38,10 @@ lega di
 lega do
 
 // items
-lega fn
+lega def
 lega ret
 
-// tests: a program that passes by failing
+// tests
 lega expect_fail
 
 // statements
@@ -55,17 +54,14 @@ lega for
 lega from
 lega if
 lega in
-lega of
 lega return
-lega set_val
-lega set_var
 lega then
 lega to
 lega val
 lega var
 lega while
 lega with
-lega with_val
+lega mut
 
 // conditions
 lega eq
@@ -109,7 +105,6 @@ lega u32_ara
 lega u64_ara
 lega str_ara
 lega hex_str_ara
-lega hex8_str_ara
 lega optional_bool_ara
 lega optional_hex8_str_ara
 lega optional_i32_ara
