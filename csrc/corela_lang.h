@@ -12,7 +12,7 @@ typedef struct {
   gboolean line_open;
 } CorelaResult;
 
-#define CORELA_VERSION "0.1.0"
+#define CORELA_VERSION "0.1.1"
 
 // What a frame of gfx_main holds at most: triangles, cubes, and blocks of
 // gfx_camera_3d, which the cubes are seen from
