@@ -13,7 +13,7 @@ do
 main
 di
   val start_rec to place_rec with x: 1d0_f32, z: 2d0_f32
-  set_var spots_ara to place_rec_ara max_len 3_u32 filled start_rec
+  var spots_ara to place_rec_ara max_len 3_u32 filled start_rec
   // An element takes a new rec, on with lines too
   1_spots_ara to place_rec
     with x: 7d0_f32
@@ -29,7 +29,7 @@ di
   val third_rec to 2_spots_ara
   assert x_third_rec expect 0d0_f32
   assert z_third_rec expect 2d0_f32
-  set_var picks_ara to optional_place_rec_ara max_len 4_u32
+  var picks_ara to optional_place_rec_ara max_len 4_u32
   2_picks_ara to start_rec
   3_picks_ara to second_rec
   var sum to 0d0_f32
@@ -41,6 +41,6 @@ di
   do
   assert sum expect 10d0_f32
   assert indexes expect 5_u32
-  set_val corners_ara to place_rec_ara with start_rec second_rec
+  val corners_ara to place_rec_ara with start_rec second_rec
   assert ara_len corners_ara expect 2_u32
 do

@@ -2,42 +2,42 @@
 
 main
 di
-  var read_flag to shift_0
-  var write_flag to shift_1
+  val read_flag to shift_0
+  val write_flag to shift_1
   val read_write_flags to read_flag shift_or write_flag
-  var bit_0 to shift_0
-  var bit_1 to shift_1
-  var bit_2 to shift_2
-  var bit_3 to shift_3
-  var bit_4 to shift_4
-  var bit_5 to shift_5
-  var bit_6 to shift_6
-  var bit_7 to shift_7
-  var bit_8 to shift_8
-  var bit_9 to shift_9
-  var bit_10 to shift_10
-  var bit_11 to shift_11
-  var bit_12 to shift_12
-  var bit_13 to shift_13
-  var bit_14 to shift_14
-  var bit_15 to shift_15
-  var bit_16 to shift_16
-  var bit_17 to shift_17
-  var bit_18 to shift_18
-  var bit_19 to shift_19
-  var bit_20 to shift_20
-  var bit_21 to shift_21
-  var bit_22 to shift_22
-  var bit_23 to shift_23
-  var bit_24 to shift_24
-  var bit_25 to shift_25
-  var bit_26 to shift_26
-  var bit_27 to shift_27
-  var bit_28 to shift_28
-  var bit_29 to shift_29
-  var bit_30 to shift_30
-  var bit_31 to shift_31
-  var all_flags to bit_0
+  val bit_0 to shift_0
+  val bit_1 to shift_1
+  val bit_2 to shift_2
+  val bit_3 to shift_3
+  val bit_4 to shift_4
+  val bit_5 to shift_5
+  val bit_6 to shift_6
+  val bit_7 to shift_7
+  val bit_8 to shift_8
+  val bit_9 to shift_9
+  val bit_10 to shift_10
+  val bit_11 to shift_11
+  val bit_12 to shift_12
+  val bit_13 to shift_13
+  val bit_14 to shift_14
+  val bit_15 to shift_15
+  val bit_16 to shift_16
+  val bit_17 to shift_17
+  val bit_18 to shift_18
+  val bit_19 to shift_19
+  val bit_20 to shift_20
+  val bit_21 to shift_21
+  val bit_22 to shift_22
+  val bit_23 to shift_23
+  val bit_24 to shift_24
+  val bit_25 to shift_25
+  val bit_26 to shift_26
+  val bit_27 to shift_27
+  val bit_28 to shift_28
+  val bit_29 to shift_29
+  val bit_30 to shift_30
+  val bit_31 to shift_31
+  val all_flags to bit_0
     shift_or bit_1
     shift_or bit_2
     shift_or bit_3
@@ -69,6 +69,7 @@ di
     shift_or bit_29
     shift_or bit_30
     shift_or bit_31
+  var all_set to false_bool
   if read_write_flags shift_has read_flag
     and read_write_flags shift_has write_flag
     and all_flags shift_has bit_0
@@ -104,7 +105,65 @@ di
     and all_flags shift_has bit_30
     and all_flags shift_has bit_31
   di
-    return exit_success
+    all_set to true_bool
   do
-  return exit_failure
+  assert all_set expect true_bool
+
+  // eq and not_eq compare two shifts, flag by flag
+  val bits to shift_0 shift_or shift_4
+  var same to false_bool
+  if bits eq shift_4 shift_or shift_0
+    and bits not_eq shift_4
+    and shift_31 not_eq shift_30
+  di
+    same to true_bool
+  do
+  assert same expect true_bool
+  assert bits expect shift_0 shift_or shift_4
+
+  // shift_none is the shift with no flag set, as 0 is the number with
+  // no digit set, so a var of flags starts there and gets its flags as it goes;
+  // eq asks whether a shift has no flag
+  var flags to shift_none
+  if flags eq shift_none
+  di
+    flags to flags shift_or shift_2
+  do
+  assert flags expect shift_2
+  val cleared to shift_none
+  assert cleared expect shift_none
+do
+
+// Every shift has no flag among its flags
+expect_fail "'shift_has shift_none' is true of every shift, so it asks nothing; a shift with no flag is asked with eq, as in 'flags eq shift_none'"_str
+di
+  main
+  di
+    var flags to shift_none
+    if flags shift_has shift_none
+    di
+      flags to shift_1
+    do
+    assert flags expect shift_1
+  do
+do
+
+// shift_or shift_none leaves the flags as they are
+expect_fail "'shift_or shift_none' adds no flag, so it goes"_str
+di
+  main
+  di
+    val flags to shift_1 shift_or shift_none
+    assert flags expect shift_1
+  do
+do
+
+// Flags added to shift_none are those flags alone
+expect_fail "'shift_none shift_or' adds flags to no flag, so it goes, and the flags are written 'shift_1 shift_or shift_3'"_str
+di
+  main
+  di
+    val flags to shift_none shift_or shift_1 shift_or shift_3
+    assert flags expect shift_1 shift_or shift_3
+  do
 do

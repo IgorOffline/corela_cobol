@@ -8,8 +8,7 @@ di
   count to math_add count 2_i32
   assert count expect 7_i32
   // An assignment chains like a declaration does
-  count to count
-    then math_multiply 3_i32
+  count to math_multiply count 3_i32
     then math_subtract 1_i32
   assert count expect 20_i32
   // On the way it can change type, as long as it ends with the type of count
@@ -28,4 +27,42 @@ di
     total to 9_u64
   do
   assert total expect 9_u64
+do
+
+// A chain starts with an operation, and each then line does one more to
+// what the line before it made; a value alone on the first line would be
+// a second way to write the same chain
+expect_fail "a chain starts with an operation, so 'spot' goes into the first one, as in 'val column to math_subtract spot 40_i32', and the then lines after that one stay"_str
+di
+  main
+  di
+    val spot to 100_i32
+    val column to spot
+      then math_subtract 40_i32
+      then math_divide 20_i32
+    assert column expect 3_i32
+  do
+do
+
+// A line changes a name to what it is not
+expect_fail "'count to count' leaves count as it is, so the line goes"_str
+di
+  main
+  di
+    var count to 3_i32
+    count to count
+    count to 4_i32
+    assert count expect 4_i32
+  do
+do
+
+// A var is a name that changes; one that never does is a val, so a
+// reader knows which names move
+expect_fail "'count' never changes, so it is a val, as in 'val count to 3_i32'"_str
+di
+  main
+  di
+    var count to 3_i32
+    assert count expect 3_i32
+  do
 do

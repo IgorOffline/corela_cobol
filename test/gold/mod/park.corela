@@ -7,7 +7,7 @@ pub val chunk_columns to 8_i32
 pub val chunk_rows to 7_i32
 pub val park_chunks to math_multiply 5_i32 4_i32
 
-pub fn trees_fn chunks_i32 ret trees_i32
+pub def trees_fn: chunks_i32 ret trees_i32
 di
   val per_chunk to math_multiply chunk_columns chunk_rows
   val trees to math_multiply per_chunk chunks_i32

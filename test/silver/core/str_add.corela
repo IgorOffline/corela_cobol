@@ -1,5 +1,11 @@
 // str_add.corela
 
+// Values joined with str_add start with a str, and strs,
+// numbers and bools join it, each number as its literal without its type,
+// as 15 or 1d5, and each bool as true_bool or false_bool.
+// A join that starts with a number is refused, so it starts with str_empty
+// A real has the fewest digits that read back as it,
+// however large or small it is
 main
 di
   val greeting to "Hello,  world"_str
@@ -7,7 +13,7 @@ di
   val name to "Corela"_str
   val line to "Hi, "_str str_add name str_add "!"_str
   assert line expect "Hi, Corela!"_str
-  var built to ""_str
+  var built to str_empty
   for une_index from 0_i32 to 3_i32
   di
     built to built str_add "ab"_str
@@ -19,11 +25,71 @@ di
   assert chained expect "Corela COBOL!"_str
   val accents to "čćž"_str str_add "đš"_str
   assert accents expect "čćžđš"_str
+  var same to false_bool
   if line eq "Hi, Corela!"_str
     and line not_eq "Hi, Corela"_str
-    and ""_str eq ""_str
+    and str_empty eq str_empty
   di
-    return exit_success
+    same to true_bool
   do
-  return exit_failure
+  assert same expect true_bool
+
+  val joined to "Lorem"_str str_add 15_i32 str_add 30_i32 str_add 45_i32 str_add "Ipsum"_str
+  assert joined expect "Lorem153045Ipsum"_str
+  val slot to 3_u32
+  val slot_line to "slot "_str str_add slot str_add ", "_str str_add -7_i64 str_add " and "_str str_add 247_u64
+  assert slot_line expect "slot 3, -7 and 247"_str
+  val ready to true_bool
+  val flags to "ready: "_str str_add ready str_add ", done: "_str str_add false_bool
+  assert flags expect "ready: true_bool, done: false_bool"_str
+  val reals to str_empty str_add 1d5_f32 str_add " "_str str_add 3d0_f64 str_add " "_str str_add 0d1_f32
+  assert reals expect "1d5 3d0 0d1"_str
+  // as converts a number before it joins, so 1_i32 as f64 joins as 1d0
+  val real to str_empty str_add 1_i32 as f64
+  assert real expect "1d0"_str
+  val far to str_empty str_add 100_000_000d0_f64 str_add " "_str str_add 0d000_25_f64
+  assert far expect "100_000_000d0 0d000_25"_str
+  // A chain joins numbers too, as it starts with a str
+  val number_chained to "x = "_str
+    str_add slot
+    str_add "!"_str
+  assert number_chained expect "x = 3!"_str
+  // A hex_str joins as its digits
+  val tint to "#"_str str_add "FF8800"_hex_str
+  assert tint expect "#FF8800"_str
+  // str_new_line is a str of one new line, as math_pi is a number
+  val two to "a"_str str_add str_new_line str_add "b"_str
+  assert two expect "a"_str str_add str_new_line str_add "b"_str
+do
+
+// A line of str_add goes on with a str, and count is not one
+expect_fail "'str_add' joins to a str, but 'count' is an i32"_str
+di
+  main
+  di
+    var count to 1_i32
+      str_add "a"_str
+    assert count expect 1_i32
+  do
+do
+
+// A number joins as text only after a str
+expect_fail "str_add starts with a str, then joins strs, numbers and bools to it"_str
+di
+  main
+  di
+    val text to 15_i32 str_add "Lorem"_str
+    assert text expect "15Lorem"_str
+  do
+do
+
+// A str goes on in one way only: on a line of str_add
+expect_fail "a str goes on with a line of str_add, not 'then str_add'"_str
+di
+  main
+  di
+    val line to "Hi, "_str
+      then str_add "Corela"_str
+    assert line expect "Hi, Corela"_str
+  do
 do

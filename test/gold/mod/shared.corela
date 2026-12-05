@@ -13,6 +13,42 @@ main
 di
   assert park_cells expect 1_120_i32
   assert chunk_cells expect 56_i32
-  assert trees_fn of 2_i32 expect 112_i32
-  assert cells_fn of 3_i32 expect 168_i32
+  assert trees_fn with 2_i32 expect 112_i32
+  assert cells_fn with 3_i32 expect 168_i32
+do
+
+expect_fail "shared.corela already reads park.corela with mod, and one"_str
+di
+  mod "park.corela"_str
+  mod "park.corela"_str
+
+  main
+  di
+    assert park_chunks expect 20_i32
+  do
+do
+
+// path.corela uses park.corela, which only this file reads:
+// a module sees the pub items of the files it reads itself
+expect_fail "'chunk_columns' is pub in park.corela, which this file doesn't read; a file sees it once it reads it"_str
+di
+  mod "park.corela"_str
+  mod "path.corela"_str
+
+  main
+  di
+    assert path_fn expect 8_i32
+  do
+do
+
+// Each would need the vals of the other first, so a file never reads,
+// even through other modules, a file that reads it
+expect_fail "lane.corela can't read gate.corela with mod, as gate.corela reads lane.corela, itself or through the modules it reads; what both use goes in a module that both read"_str
+di
+  mod "gate.corela"_str
+
+  main
+  di
+    assert gate_fn expect 1_i32
+  do
 do

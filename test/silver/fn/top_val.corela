@@ -1,9 +1,9 @@
 // top_val.corela
 
-// A val can stand at the top level, as a const of Bosonoga: it is
-// worked out once, before main, from literals and the vals above it, and it
-// never changes, so it is no global
-// A var or set_var can't stand there, as nothing of corela is global
+// A val can stand at the top level, as a const of Bosonoga:
+// it is worked out once, before main, from literals and the vals above it,
+// and it never changes, so it is no global
+// A var can't stand there, as nothing of corela is global
 
 val tile to 16_i32
 val row to math_multiply tile 8_i32
@@ -16,22 +16,21 @@ val tree_columns to 8_i32
 val tree_spacing to 6d0_f64
 val chunk_width to tree_columns as f64
   then math_multiply tree_spacing
-val tree_inset to tree_spacing
+val tree_inset to math_multiply tree_spacing 0d5_f64
 // A comment can stand between the lines of the val
-  then math_multiply 0d5_f64
 val title to "chunk "_str
   str_add tree_columns
   str_add " trees wide"_str
 
 // A fn reads a val of the top level as main does
-fn rows_fn count_i32 ret height_i32
+def rows_fn: count_i32 ret height_i32
 di
   val height to math_multiply row count_i32
   return height
 do
 
 // A parameter on the stack is the fn's own copy, which it can change
-fn clamp_fn n_i32 ret clamped_i32
+def clamp_fn: n_i32 ret clamped_i32
 di
   if n_i32 gt 9_i32
   di
@@ -44,12 +43,80 @@ main
 di
   assert tile expect 16_i32
   assert row expect 128_i32
-  assert rows_fn of 2_i32 expect 256_i32
+  assert rows_fn with 2_i32 expect 256_i32
   assert name expect "corela"_str
-  var n to 12_i32
-  assert clamp_fn of n expect 9_i32
+  val n to 12_i32
+  assert clamp_fn with n expect 9_i32
   assert n expect 12_i32
   assert chunk_width expect 48d0_f64
   assert tree_inset expect 3d0_f64
   assert title expect "chunk 8 trees wide"_str
+do
+
+// A val of the top level never changes, in main or in a fn
+expect_fail "'speed' is a val of the top level (line 59), which never changes"_str
+di
+  val speed to 25_i32
+
+  main
+  di
+    speed to 30_i32
+    assert speed expect 30_i32
+  do
+do
+
+// A val of the top level is worked out before main,
+// from literals and other vals, so no fn runs for it
+expect_fail "is worked out before main, so it calls no fn"_str
+di
+  def one_fn ret one_i32
+  di
+    return 1_i32
+  do
+
+  val one to one_fn
+
+  main
+  di
+    assert one expect 1_i32
+  do
+do
+
+// A name of the top level is not declared again in a block
+expect_fail "'speed' is already a val of the top level, at line 88"_str
+di
+  val speed to 25_i32
+
+  main
+  di
+    val speed to 30_i32
+    assert speed expect 30_i32
+  do
+do
+
+// A line of then goes on with the val right above it, and a fn is no val
+expect_fail "'then' goes on from a val of the top level, on the lines right after it"_str
+di
+  def half_fn: width_f64 ret half_f64
+  di
+    val half to math_multiply width_f64 0d5_f64
+    return half
+  do
+    then math_multiply 2d0_f64
+
+  main
+  di
+    assert half_fn with 4d0_f64 expect 2d0_f64
+  do
+do
+
+// A value of the top level is a val, which never changes
+expect_fail "a var at the top level would be global"_str
+di
+  var speed to 25_i32
+
+  main
+  di
+    assert speed expect 25_i32
+  do
 do

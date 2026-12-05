@@ -4,7 +4,7 @@
 // shows is refused
 mod "gate.corela"_str
 
-pub fn lane_fn ret lane_i32
+pub def lane_fn ret lane_i32
 di
   val gate to gate_fn
   return gate

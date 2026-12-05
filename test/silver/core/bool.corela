@@ -3,26 +3,64 @@
 main
 di
   val yes to true_bool
+  val no to false_bool
   var done to false_bool
   assert yes expect true_bool
   assert done expect false_bool
   done to true_bool
   assert done expect true_bool
+  // A bool is a condition of its own, and not asks its opposite
+  var both to false_bool
   if yes
     and done
-    and not false_bool
+    and not no
   di
     if not yes
       or yes not_eq done
-      or false_bool
+      or no
     di
       return exit_failure
     do
-    if done eq true_bool
-      and false_bool not_eq true_bool
+    if done
+      and no not_eq yes
     di
-      return exit_success
+      both to true_bool
     do
   do
-  return exit_failure
+  assert both expect true_bool
+
+  val zero to 0_i32
+  val flags to shift_1 shift_or shift_4
+  // and binds tighter than or: (a and b) or (c and d)
+  var grouped to false_bool
+  if zero gt 0_i32
+    and zero lt 10_i32
+    or zero eq 0_i32
+    and flags shift_has shift_4
+  di
+    if not flags shift_has shift_2
+      and zero eq 0_i32
+    di
+      if zero eq 1_i32
+        or zero eq 2_i32
+        or 1d0_f64 not_eq_3 1d000_5_f64
+      di
+        return exit_failure
+      do
+      // Once a group of 'or' holds, the rest is not evaluated,
+      // so the division by zero never happens
+      if zero eq 0_i32
+        or math_divide 1_i32 zero eq 0_i32
+      di
+        // Once an 'and' fails, the rest is not evaluated
+        if zero not_eq 0_i32
+          and math_divide 1_i32 zero eq 0_i32
+        di
+          return exit_failure
+        do
+        grouped to true_bool
+      do
+    do
+  do
+  assert grouped expect true_bool
 do

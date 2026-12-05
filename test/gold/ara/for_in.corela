@@ -4,7 +4,7 @@
 // the element itself, so 'NAME to VALUE' changes the ara. 'for NAME with INDEX
 // in ARA' also names the u32 index, which can't be changed
 
-fn fill_fn value_i32 with values_i32_ara
+def fill_fn: value_i32, mut values_i32_ara
 di
   for value in values_i32_ara
   di
@@ -12,9 +12,25 @@ di
   do
 do
 
+// 'for NAME in some ARA' visits only the elements of an optional ara that
+// are there, and NAME is the value inside, which is read only; 'for NAME
+// with INDEX in some ARA' also names the index. An element is changed with
+// INDEX_ARA, as in 'index_picks_ara to none_i32'
+
+// The sum of the scores that are there
+def sum_fn: scores_optional_i32_ara ret sum_i32
+di
+  var score_sum to 0_i32
+  for score in some scores_optional_i32_ara
+  di
+    score_sum to math_add score_sum score
+  do
+  return score_sum
+do
+
 main
 di
-  set_var flags_ara to optional_bool_ara max_len 4_u32
+  var flags_ara to optional_bool_ara max_len 4_u32
   1_flags_ara to true_bool
   3_flags_ara to false_bool
   var visits to 0_i32
@@ -35,14 +51,14 @@ di
     flag to none_bool
   do
   assert 1_flags_ara expect none_bool
-  set_var squares_ara to u32_ara max_len 5_u32 filled 0_u32
+  var squares_ara to u32_ara max_len 5_u32 filled 0_u32
   for square with i in squares_ara
   di
     square to math_multiply i i
   do
   assert 4_squares_ara expect 16_u32
   // An element set ahead of the loop is seen when the loop reaches it
-  set_var steps_ara to optional_i32_ara max_len 3_u32
+  var steps_ara to optional_i32_ara max_len 3_u32
   var seen to 0_i32
   for step with i in steps_ara
   di
@@ -72,8 +88,8 @@ di
   do
   // 0, 4 and 9, as 1 is skipped and the loop ends before 16
   assert sum expect 13_u32
-  set_var counts_ara to i32_ara max_len 2_u32 filled 0_i32
-  call fill_fn of value: 7_i32, values: counts_ara
+  var counts_ara to i32_ara max_len 2_u32 filled 0_i32
+  call fill_fn with value: 7_i32, values: counts_ara
   assert 1_counts_ara expect 7_i32
   var pairs to 0_i32
   for une_outer in flags_ara
@@ -84,4 +100,69 @@ di
     do
   do
   assert pairs expect 16_i32
+
+  var picks_ara to optional_i32_ara max_len 6_u32
+  1_picks_ara to 10_i32
+  2_picks_ara to 20_i32
+  5_picks_ara to 50_i32
+  assert sum_fn with picks_ara expect 80_i32
+  var indexes to 0_u32
+  for pick with index in some picks_ara
+  di
+    indexes to math_add indexes index
+    // Doubles each pick there, and empties the one of 20
+    if pick eq 20_i32
+    di
+      index_picks_ara to none_i32
+      continue
+    do
+    index_picks_ara to math_multiply pick 2_i32
+  do
+  assert indexes expect 8_u32
+  assert sum_fn with picks_ara expect 120_i32
+  // With no element there, the block never runs
+  var names_ara to optional_str_ara max_len 3_u32
+  var present_visits to 0_i32
+  for une_name in some names_ara
+  di
+    present_visits to math_add present_visits 1_i32
+  do
+  assert present_visits expect 0_i32
+  // The element at the last index is visited too
+  2_names_ara to "Ada"_str
+  var greeting to str_empty
+  for name with index in some names_ara
+  di
+    greeting to "Hi, "_str str_add name
+    assert index expect 2_u32
+  do
+  assert greeting expect "Hi, Ada"_str
+do
+
+// Every element of a u32_ara is there
+expect_fail "'in some' visits the elements of an optional ara that are there, but 'counts_ara' holds u32 elements, which are always there; it needs no some, as in 'for count in counts_ara'"_str
+di
+  main
+  di
+    val counts_ara to u32_ara with 1_u32 2_u32
+    for count in some counts_ara
+    di
+      assert count expect 1_u32
+    do
+  do
+do
+
+// The name of 'in some' is a copy of the value inside,
+// so it can't change the ara
+expect_fail "'pick' is a copy of the value inside an element, from the 'for' on line 162, so it can't be changed; the element changes by its index, as in 'for pick with index in some ARA' and 'index_ARA to VALUE'"_str
+di
+  main
+  di
+    var picks_ara to optional_i32_ara max_len 2_u32
+    0_picks_ara to 3_i32
+    for pick in some picks_ara
+    di
+      pick to 4_i32
+    do
+  do
 do

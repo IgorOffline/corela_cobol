@@ -27,7 +27,7 @@ di
     do
   do
   assert primes expect 15_i32
-  assert sum expect 10466_i64
+  assert sum expect 10_466_i64
   // A FizzBuzz-like count from 1 to 30
   var fizz to 0_i32
   var buzz to 0_i32

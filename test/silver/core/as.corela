@@ -2,22 +2,20 @@
 
 main
 di
-  val first to -2147483648_i32 as i64
-  assert first expect -2147483648_i64
-  val second to 4294967295_i64 as u32
-  assert second expect 4294967295_u32
-  set_val third to 9007199254740993_u64 as f64
-  assert third expect 9007199254740992d0_f64
+  val first to -2_147_483_648_i32 as i64
+  assert first expect -2_147_483_648_i64
+  val second to 4_294_967_295_i64 as u32
+  assert second expect 4_294_967_295_u32
+  val third to 9_007_199_254_740_993_u64 as f64
+  assert third expect 9_007_199_254_740_992d0_f64
   val fourth to -2d9_f64 as i32
   assert fourth expect -2_i32
   val fifth to 0d1_f64 as f32
   assert fifth expect 0d1_f32
-  val sixth to 18446744073709549568d0_f64 as u64
-  assert sixth expect 18446744073709549568_u64
-  val seventh to 7_i32 as i32
-  assert seventh expect 7_i32
-  val eighth to fourth as i64 as f32
-  assert eighth expect -2d0_f32
+  val sixth to 18_446_744_073_709_549_568d0_f64 as u64
+  assert sixth expect 18_446_744_073_709_549_568_u64
+  val seventh to fourth as i64 as f32
+  assert seventh expect -2d0_f32
   // as goes on a line of then too, as a step of the value so far
   val rounded to math_divide 7_i32 2_i32
     then as f64
@@ -31,7 +29,7 @@ di
     then math_multiply 3d0_f32
     then as u32
   assert truncated expect 7_u32
-  set_val wide to math_subtract 3_i32 10_i32
+  val wide to math_subtract 3_i32 10_i32
     then math_multiply -1_i32
     then as u64
     then math_multiply 4_000_000_000_u64
@@ -39,10 +37,30 @@ di
   val widened to math_add 1_i32 2_i32
     then as i64 as f64
   assert widened expect 3d0_f64
-  if second as i64 eq 4294967295_i64
+  if second as i64 eq 4_294_967_295_i64
     and fourth as f64 lt 0d0_f64
   di
     return exit_success
   do
   return exit_failure
+do
+
+// as converts a number to another type, never to its own
+expect_fail "'as i32' converts to another type, and the value is an i32 already, so 'as i32' goes"_str
+di
+  main
+  di
+    val count to 3_i32 as i32
+    assert count expect 3_i32
+  do
+do
+
+// str_add is the one way to make a str of a number or a bool
+expect_fail "'as str': as converts numbers, and str_add makes a str of a value"_str
+di
+  main
+  di
+    val count to 15_i32 as str
+    assert count expect "15"_str
+  do
 do

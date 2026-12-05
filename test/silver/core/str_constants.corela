@@ -8,13 +8,12 @@ main
 di
   assert str_single_quote expect "'"_str
   // str_empty is the empty str, so a join of a number starts with it
-  assert str_empty expect ""_str
+  assert str_empty expect str_empty
   val count to str_empty str_add 15_i32
   assert count expect "15"_str
   val padded to "a"_str
     str_add str_tab
-  val trimmed to padded
-    then str_trim_right
+  val trimmed to str_trim_right padded
   assert trimmed expect "a"_str
   if padded eq "a"_str
     or str_double_quote eq str_single_quote
@@ -30,4 +29,57 @@ expected_output
 di
   "say "_str str_add str_double_quote str_add "hi"_str str_add str_double_quote str_add str_new_line
   "C:"_str str_add str_backslash str_add "corela"_str str_add str_tab str_add str_single_quote str_add str_new_line
+do
+
+// The str below holds an escape character, U+001B,
+// which a terminal would read as the start of a command,
+// and which can't be seen
+expect_fail "a str holds no control characters, and this one has U+001B"_str
+di
+  main
+  di
+    val line to "a[2Jb"_str
+    assert line expect "a"_str
+  do
+do
+
+// A str ends at its second double quote
+expect_fail "a str ends at its second double quote, so one in it is written str_double_quote"_str
+di
+  main
+  di
+    val line to "say "hi""_str
+    assert line expect "say"_str
+  do
+do
+
+// The str that holds nothing is the one word str_empty
+expect_fail "_str' is written str_empty, as in 'val name to str_empty'"_str
+di
+  main
+  di
+    val name to ""_str
+    assert name expect str_empty
+  do
+do
+
+// A backslash in a str is only ever str_backslash,
+// so a new line written as in C is refused, not read as two characters
+expect_fail "a str has no escapes, so a backslash is written str_backslash"_str
+di
+  main
+  di
+    val line to "a\nb"_str
+    assert line expect "a"_str
+  do
+do
+
+// A raw tab in a str looks like spaces, so it is written str_tab
+expect_fail "a tab in a str is written str_tab"_str
+di
+  main
+  di
+    val line to "a	b"_str
+    assert line expect "a"_str
+  do
 do

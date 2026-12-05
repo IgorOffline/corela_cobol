@@ -3,7 +3,7 @@
 // Read by shape.corela with io_raw_import. Without pub, square_fn is seen in
 // shape.corela, but not in mod.corela, which reads shape.corela with mod
 
-fn square_fn n_i32 ret square_i32
+def square_fn: n_i32 ret square_i32
 di
   val square to math_multiply n_i32 n_i32
   return square

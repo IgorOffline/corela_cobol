@@ -1,26 +1,48 @@
 // eq_3_eq_6.corela
 
+// eq_3 and eq_6 compare f32 or f64 values within a thousandth or a
+// millionth, as a position, a color or a time on screen is close enough there;
+// corela is for multimedia, so a value is never so large or so small
+// that a fixed difference stops meaning much
 main
 di
+  // 0.1 plus 0.2 is a hair past 0.3, and eq_6 sees them as one
+  val sum to math_add 0d1_f64 0d2_f64
   // eq_3 and eq_6 hold when the difference is at most 0.001 or 0.000001,
   // however large the values are; not_eq_3 and not_eq_6 hold when they don't
-  if 1000000d0_f64 eq_3 1000000d0009_f64
-    and 1d0_f64 eq_3 1d0009_f64
-    and 1d0_f64 eq_6 1d0000009_f64
-    and 0d1_f32 eq_6 0d1000001_f32
+  if sum eq_6 0d3_f64
+    and 1_000_000d0_f64 eq_3 1_000_000d000_9_f64
+    and 1d0_f64 eq_3 1d000_9_f64
+    and 1d0_f64 eq_6 1d000_000_9_f64
+    and 0d1_f32 eq_6 0d100_000_1_f32
     and 1d0_f64 not_eq_3 1d002_f64
-    and 1d0_f64 not_eq_6 1d00001_f64
-    and 1000000d0_f32 not_eq_3 1000900d0_f32
+    and 1d0_f64 not_eq_6 1d000_01_f64
+    and 1_000_000d0_f32 not_eq_3 1_000_900d0_f32
   di
-    if 1000000d0_f64 eq_3 1000900d0_f64
-      or 1d0_f64 eq_6 1d00001_f64
+    if 1_000_000d0_f64 eq_3 1_000_900d0_f64
+      or 1d0_f64 eq_6 1d000_01_f64
       or 1d0_f32 eq_3 1d002_f32
-      or 1d0_f64 not_eq_3 1d0009_f64
-      or 1d0_f64 not_eq_6 1d0000009_f64
+      or 1d0_f64 not_eq_3 1d000_9_f64
+      or 1d0_f64 not_eq_6 1d000_000_9_f64
     di
       return exit_failure
     do
     return exit_success
   do
   return exit_failure
+do
+
+// 0.1 plus 0.2 is a hair past 0.3 in f64, so eq and not_eq would ask
+// for the same bits; eq_3 and eq_6 are the ways to compare them
+expect_fail "eq does not compare f64 values, which a sum rarely makes exact; eq_3 and eq_6 compare them within a thousandth and a millionth, as in 'sum eq_3 0d3_f64'"_str
+di
+  main
+  di
+    val sum to math_add 0d1_f64 0d2_f64
+    if sum eq 0d3_f64
+    di
+      return exit_success
+    do
+    return exit_failure
+  do
 do

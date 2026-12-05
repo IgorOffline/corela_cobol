@@ -8,7 +8,7 @@ di
   z_f32
 do
 
-fn shifted_fn from_place_rec by_f32 ret shifted_place_rec
+def shifted_fn: from_place_rec, by_f32 ret shifted_place_rec
 di
   val x to math_add x_from_place_rec by_f32
   val shifted_rec to from_place_rec with x: x
@@ -16,7 +16,7 @@ di
 do
 
 // Two recs back, which the caller takes by their names, a and b
-fn pair_fn first_place_rec second_place_rec ret a_place_rec b_place_rec
+def pair_fn: first_place_rec, second_place_rec ret a_place_rec, b_place_rec
 di
   val one_rec to first_place_rec with x: 10d0_f32
   val two_rec to second_place_rec with z: 20d0_f32
@@ -24,30 +24,30 @@ di
 do
 
 // Steps x on by 1 count_i32 times, a call deeper each time
-fn walk_fn count_i32 at_place_rec ret walked_place_rec
+def walk_fn: count_i32, at_place_rec ret walked_place_rec
 di
   if count_i32 eq 0_i32
   di
     return at_place_rec
   do
-  val next_rec to shifted_fn of from: at_place_rec, by: 1d0_f32
+  val next_rec to shifted_fn with from: at_place_rec, by: 1d0_f32
   val less to math_subtract count_i32 1_i32
-  val walked_rec to walk_fn of count: less, at: next_rec
+  val walked_rec to walk_fn with count: less, at: next_rec
   return walked_rec
 do
 
 main
 di
   val start_rec to place_rec with x: 1d0_f32, z: 2d0_f32
-  val moved_rec to shifted_fn of from: start_rec, by: 4d0_f32
+  val moved_rec to shifted_fn with from: start_rec, by: 4d0_f32
   assert x_moved_rec expect 5d0_f32
   assert x_start_rec expect 1d0_f32
-  call pair_fn of first: start_rec
-    of second: start_rec with ret a: first_rec, b: second_rec
+  call pair_fn with first: start_rec
+    with second: start_rec with ret a: first_rec, b: second_rec
   assert x_first_rec expect 10d0_f32
   assert z_first_rec expect 2d0_f32
   assert x_second_rec expect 1d0_f32
   assert z_second_rec expect 20d0_f32
-  val far_rec to walk_fn of count: 50_i32, at: start_rec
+  val far_rec to walk_fn with count: 50_i32, at: start_rec
   assert x_far_rec expect 51d0_f32
 do

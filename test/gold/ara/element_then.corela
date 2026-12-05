@@ -4,7 +4,7 @@
 // right after it, so its value is worked out a step a line, and the element
 // gets it at the end
 
-fn place_fn row_u32 ahead_f32 with places_f32_ara labels_str_ara
+def place_fn: row_u32, ahead_f32, mut places_f32_ara, mut labels_str_ara
 di
   row_u32_places_f32_ara to math_multiply ahead_f32 0d6_f32
     then math_add 1d5_f32
@@ -14,14 +14,14 @@ do
 
 main
 di
-  set_var places_ara to f32_ara max_len 3_u32 filled 0d0_f32
-  set_var labels_ara to str_ara max_len 3_u32 filled str_empty
-  call place_fn of row: 2_u32, ahead: 5d0_f32, places: places_ara
-    of labels: labels_ara
+  var places_ara to f32_ara max_len 3_u32 filled 0d0_f32
+  var labels_ara to str_ara max_len 3_u32 filled str_empty
+  call place_fn with row: 2_u32, ahead: 5d0_f32, places: places_ara
+    with labels: labels_ara
   assert 2_places_ara expect 4d5_f32
   assert 2_labels_ara expect "row 2"_str
   // The steps can change the type, as long as the element takes the last
-  set_var halves_ara to f32_ara max_len 2_u32 filled 0d0_f32
+  var halves_ara to f32_ara max_len 2_u32 filled 0d0_f32
   for i from 0_u32 to 2_u32
   di
     i_halves_ara to math_add i 1_u32
@@ -29,4 +29,17 @@ di
       then math_divide 2d0_f32
   do
   assert 1_halves_ara expect 1d0_f32
+do
+
+// The element takes the value of the last line of its chain,
+// which has to be of its type
+expect_fail "'0_counts_ara' is an optional_u32, so it takes a u32, an optional_u32 or none_u32, not an f32"_str
+di
+  main
+  di
+    var counts_ara to optional_u32_ara max_len 2_u32
+    0_counts_ara to math_add 1_u32 2_u32
+      then as f32
+    assert 0_counts_ara expect 3_u32
+  do
 do

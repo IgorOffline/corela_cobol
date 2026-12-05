@@ -22,6 +22,13 @@ di
   name_str
 do
 
+// A rec of no f32 or f64, which eq compares field by field
+rec score
+di
+  points_i32
+  name_str
+do
+
 // A val of the top level can be a rec, and its with lines give the rest
 val origin_rec to place_rec with x: 0d0_f32
   with y: 0d0_f32
@@ -48,22 +55,266 @@ di
   // A var takes a new rec where the old one was
   var where_rec to origin_rec
   where_rec to where_rec with y: 9d0_f32
-  where_rec to where_rec
     with z: 4d0_f32
   assert y_where_rec expect 9d0_f32
   assert z_where_rec expect 4d0_f32
   assert y_origin_rec expect 0d0_f32
-  // Two recs are eq when every field is
+  // Two recs are eq when every field is; a rec with an f32 or f64 field
+  // compares those fields with eq_3 or eq_6, as rec_eq_real says
   val same_rec to place_rec with x: 1d0_f32, y: 2d0_f32, z: 3d0_f32
   assert same_rec expect start_rec
+  val first_rec to score_rec with points: 3_i32, name: "ada"_str
+  val again_rec to score_rec with points: 3_i32, name: "ada"_str
+  val other_rec to first_rec with points: 4_i32
   var count to 0_i32
-  if same_rec eq start_rec
+  if first_rec eq again_rec
   di
     count to 1_i32
   do
-  if moved_rec not_eq start_rec
+  if other_rec not_eq first_rec
   di
     count to math_add count 1_i32
   do
   assert count expect 2_i32
+do
+
+// A name that holds a rec ends in _rec
+expect_fail "'spot' holds a place_rec, so its name ends in _rec, as in 'val spot_rec to ...'"_str
+di
+  rec place
+  di
+    x_f32
+    z_f32
+  do
+
+  main
+  di
+    val spot to place_rec with x: 1d0_f32, z: 2d0_f32
+    assert spot expect spot
+  do
+do
+
+// A rec can't hold itself, even through another rec
+expect_fail "a_rec holds itself, through its fields, so it would never end; a rec holds other recs, as in 'spot_place_rec'"_str
+di
+  rec a
+  di
+    next_b_rec
+  do
+
+  rec b
+  di
+    back_a_rec
+  do
+
+  main
+  di
+    val une_first_rec to none_a_rec
+  do
+do
+
+// A rec has every field, so none is missing
+expect_fail "place_rec needs every field, but 'z' has none; add it after 'x', as in 'with z: 0d0_f32'"_str
+di
+  rec place
+  di
+    x_f32
+    z_f32
+  do
+
+  main
+  di
+    val spot_rec to place_rec with x: 1d0_f32
+    assert x_spot_rec expect 1d0_f32
+  do
+do
+
+// A field the rec doesn't have is refused
+expect_fail "place_rec has no field 'y'; its fields are x and z"_str
+di
+  rec place
+  di
+    x_f32
+    z_f32
+  do
+
+  main
+  di
+    val spot_rec to place_rec with x: 1d0_f32, z: 2d0_f32
+    val height to y_spot_rec
+    assert height expect 0d0_f32
+  do
+do
+
+// The fields come in the order the rec declares them
+expect_fail "place_rec takes its fields in the order it declares them, so 'x' comes before 'z'"_str
+di
+  rec place
+  di
+    x_f32
+    z_f32
+  do
+
+  main
+  di
+    val spot_rec to place_rec with z: 2d0_f32, x: 1d0_f32
+    assert x_spot_rec expect 1d0_f32
+  do
+do
+
+// Each field takes a value of its type
+expect_fail "'z' of place_rec is an f32, but '2_i32' is an i32, as in 'with z: 0d0_f32'"_str
+di
+  rec place
+  di
+    x_f32
+    z_f32
+  do
+
+  main
+  di
+    val spot_rec to place_rec with x: 1d0_f32, z: 2_i32
+    assert x_spot_rec expect 1d0_f32
+  do
+do
+
+// A field takes a value worked out on a line of its own
+expect_fail "a field takes one name or literal; work it out on a line before, as in 'val start_x to math_add eye_x 1d0_f32', then 'with x: start_x'"_str
+di
+  rec place
+  di
+    x_f32
+    z_f32
+  do
+
+  main
+  di
+    val spot_rec to place_rec with x: math_add 1d0_f32 2d0_f32, z: 2d0_f32
+    assert x_spot_rec expect 3d0_f32
+  do
+do
+
+// A rec never changes, so a field can't be changed in it
+expect_fail "'x_spot_rec' is a field of a rec, which never changes; make a new one with what changes, as in 'spot_rec to spot_rec with x: VALUE'"_str
+di
+  rec place
+  di
+    x_f32
+    z_f32
+  do
+
+  main
+  di
+    var spot_rec to place_rec with x: 1d0_f32, z: 2d0_f32
+    x_spot_rec to 5d0_f32
+    assert x_spot_rec expect 5d0_f32
+  do
+do
+
+// Each field names itself with ':'
+expect_fail "a field names itself with ':', as in 'with x: 1d0_f32'"_str
+di
+  rec place
+  di
+    x_f32
+    z_f32
+  do
+
+  main
+  di
+    val spot_rec to place_rec with x 1d0_f32, z: 2d0_f32
+    assert x_spot_rec expect 1d0_f32
+  do
+do
+
+// ':' and ',' go right after a word, with a space after them
+expect_fail "':' has a space after it, as in 'val start_rec to place_rec with x: 0d0_f32, y: 1d6_f32, z: 0d0_f32'"_str
+di
+  rec place
+  di
+    x_f32
+    z_f32
+  do
+
+  main
+  di
+    val spot_rec to place_rec with x:1d0_f32, z: 2d0_f32
+    assert x_spot_rec expect 1d0_f32
+  do
+do
+
+// A ',' goes between two 'FIELD: VALUE' pairs
+expect_fail "'x: 1d0_f32' and 'z' need a ',' between them, as in 'val start_rec to place_rec with x: 0d0_f32, y: 1d6_f32, z: 0d0_f32'"_str
+di
+  rec place
+  di
+    x_f32
+    z_f32
+  do
+
+  main
+  di
+    val spot_rec to place_rec with x: 1d0_f32 z: 2d0_f32
+    assert x_spot_rec expect 1d0_f32
+  do
+do
+
+// A line doesn't end in ','; a with line gives the next pair
+expect_fail "',' goes between two pairs, so a line doesn't end in it; the next pair goes on a with line of its own, as in 'with z: VALUE'"_str
+di
+  rec place
+  di
+    x_f32
+    z_f32
+  do
+
+  main
+  di
+    val spot_rec to place_rec with x: 1d0_f32,
+      with z: 2d0_f32
+    assert x_spot_rec expect 1d0_f32
+  do
+do
+
+// A math_ op takes its values one after another, with no ',' between them
+expect_fail "':' and ',' go in 'NAME: VALUE' pairs, after with, return or a gfx statement, and in the lists of a def line"_str
+di
+  main
+  di
+    val sum to math_add 1_i32, 2_i32
+    assert sum expect 3_i32
+  do
+do
+
+// A with line gives more to the line above it, and a value of no fn, rec
+// or ara takes none
+expect_fail "with changes the fields of a rec, but '3_i32' is an i32"_str
+di
+  main
+  di
+    val count to 3_i32
+      with x: 1_i32
+    assert count expect 3_i32
+  do
+do
+
+// A rec with an f32 or f64 field, here or in a rec it holds, is not
+// compared with eq, as those fields are not
+expect_fail "eq does not compare a place_rec, which holds f32 fields, and a sum rarely makes one exact; compare the fields with eq_3 or eq_6, as in 'x_start_rec eq_3 x_moved_rec'"_str
+di
+  rec place
+  di
+    x_f32
+  do
+
+  main
+  di
+    val start_rec to place_rec with x: 0d3_f32
+    val sum to math_add 0d1_f32 0d2_f32
+    val moved_rec to start_rec with x: sum
+    if start_rec eq moved_rec
+    di
+      return
+    do
+  do
 do

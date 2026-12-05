@@ -1,23 +1,26 @@
 // top_ara.corela
 
-// A set_val ara can stand at the top level, as a val can: its elements are
-// given after with, and it never changes, so it is no global. A fn and main
-// read it, a for ... in goes through it, and a fn gets it after with_val
+// A val ara can stand at the top level, as a val can:
+// its elements are given after with, and it never changes, so it is no global.
+// A fn and main read it, a for ... in goes through it,
+// and a fn gets it without mut
 
-set_val letters_ara to str_ara with "A"_str "B"_str "C"_str "D"_str "E"_str
-set_val primes_ara to i32_ara with 2_i32 3_i32 5_i32 7_i32
+// A line that starts with with gives more elements
+val letters_ara to str_ara with "A"_str "B"_str "C"_str
+  with "D"_str "E"_str
+val primes_ara to i32_ara with 2_i32 3_i32 5_i32 7_i32
 // A val of the top level can read an element of an ara above it
 val third to 2_primes_ara
 
 // The name of a chunk, as C1
-fn chunk_name_fn column_u32 rank_i32 ret name_str
+def chunk_name_fn: column_u32, rank_i32 ret name_str
 di
   val number to math_add rank_i32 1_i32
   val name to column_u32_letters_ara str_add number
   return name
 do
 
-fn sum_fn with_val values_i32_ara ret sum_i32
+def sum_fn: values_i32_ara ret sum_i32
 di
   var sum to 0_i32
   for value in values_i32_ara
@@ -29,9 +32,21 @@ do
 
 main
 di
-  assert chunk_name_fn of column: 2_u32, rank: 0_i32 expect "C1"_str
-  assert chunk_name_fn of column: 4_u32, rank: 3_i32 expect "E4"_str
+  assert chunk_name_fn with column: 2_u32, rank: 0_i32 expect "C1"_str
+  assert chunk_name_fn with column: 4_u32, rank: 3_i32 expect "E4"_str
   assert ara_len letters_ara expect 5_u32
-  assert sum_fn of primes_ara expect 17_i32
+  assert sum_fn with primes_ara expect 17_i32
   assert third expect 5_i32
+do
+
+// A val ara of the top level never changes, as nothing there does
+expect_fail "'primes_ara' is a val, so its elements never change"_str
+di
+  val primes_ara to i32_ara with 2_i32 3_i32
+
+  main
+  di
+    0_primes_ara to 1_i32
+    assert 0_primes_ara expect 1_i32
+  do
 do

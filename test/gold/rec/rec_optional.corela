@@ -17,7 +17,7 @@ di
 do
 
 // The place of the fire on tree_rec, or none
-fn fire_fn on_tree_rec ret where_optional_place_rec
+def fire_fn: on_tree_rec ret where_optional_place_rec
 di
   val fire_rec to fire_on_tree_rec some_else return none_place_rec
   return fire_rec
@@ -28,7 +28,7 @@ di
   val home_rec to place_rec with x: 1d0_f32, z: 2d0_f32
   val oak_rec to tree_rec with at: home_rec, fire: none_place_rec
   assert fire_oak_rec expect none_place_rec
-  assert fire_fn of oak_rec expect none_place_rec
+  assert fire_fn with oak_rec expect none_place_rec
   val burning_rec to oak_rec with fire: home_rec
   var found to 0_i32
   if some fire_burning_rec to flame_rec
@@ -37,9 +37,31 @@ di
     found to 1_i32
   do
   assert found expect 1_i32
-  val where_rec to fire_fn of burning_rec
+  val where_rec to fire_fn with burning_rec
     then some_or home_rec
   assert where_rec expect home_rec
   val fallback_rec to fire_oak_rec some_or home_rec
   assert x_fallback_rec expect 1d0_f32
+do
+
+// An optional rec is taken out before its fields are read
+expect_fail "'fire' of tree_rec is an optional_place_rec, so its fields are read once it is there, as in 'val fire_rec to fire_NAME_rec some_else return'"_str
+di
+  rec place
+  di
+    x_f32
+    z_f32
+  do
+
+  rec tree
+  di
+    fire_optional_place_rec
+  do
+
+  main
+  di
+    val oak_rec to tree_rec with fire: none_place_rec
+    val x to x_fire_oak_rec
+    assert x expect 0d0_f32
+  do
 do

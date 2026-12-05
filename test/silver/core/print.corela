@@ -1,8 +1,14 @@
 // print.corela
 
-// print writes its values to stdout, joined as "Lorem " + 15 of Java: a str
-// first, then str_add and a str, a number or a bool, as many times as it
-// takes, and it ends no line of its own: str_new_line ends one
+// print writes its values to stdout, joined as str_add joins them:
+// a str first, then str_add and a str, a number or a bool,
+// as many times as it takes,
+// each number as its literal without its type and each bool as
+// true_bool or false_bool, and it ends no line of its own:
+// str_new_line ends one
+// print shows one value of any type by itself too, in the form it has in an
+// assert: a number as its literal without its type, a bool as
+// true_bool or false_bool, and a shift as its flags
 // The counts of the asserts start a line of their own after a print that
 // left one open
 // The expected_output ends the program, and there is at most one: it is an
@@ -17,6 +23,18 @@ di
   print "half a line, "_str
   print "and the rest of it"_str str_add str_new_line
   print "ready: "_str str_add true_bool str_add str_new_line
+  val count to 2_000_i32
+  print count
+  print str_new_line
+  print 1d5_f32
+  print str_new_line
+  print true_bool
+  print str_new_line
+  val flags to shift_1 shift_or shift_4
+  print flags
+  print str_new_line
+  print shift_none
+  print str_new_line
   print "a line left open"_str
   assert slot expect 3_u32
 do
@@ -25,6 +43,138 @@ expected_output
 di
   "loaded B2 into slot "_str str_add 3_u32 str_add ", 247 cubes"_str str_add str_new_line
   "half a line, and the rest of it"_str str_add str_new_line
-  "ready: true"_str str_add str_new_line
+  "ready: true_bool"_str str_add str_new_line
+  "2_000"_str str_add str_new_line
+  "1d5"_str str_add str_new_line
+  "true_bool"_str str_add str_new_line
+  "shift_1 shift_or shift_4"_str str_add str_new_line
+  "shift_none"_str str_add str_new_line
   "a line left open"_str
+do
+
+// print joins as str_add does, so it starts with a str
+expect_fail "print starts with a str, then joins strs, numbers and bools to it"_str
+di
+  main
+  di
+    print 15_i32 str_add str_new_line
+  do
+do
+
+// print joins strs, numbers and bools, and a shift is none of them
+expect_fail "print joins strs, numbers and bools to a str"_str
+di
+  main
+  di
+    print "flags: "_str str_add shift_3 str_add str_new_line
+  do
+do
+
+// A str_add at the end of print has nothing to join
+expect_fail "str_add joins the values on each side of it, so it comes between two of them"_str
+di
+  main
+  di
+    print "slot "_str str_add
+  do
+do
+
+// One value is printed by itself, with no join
+expect_fail "print shows one value by itself, so 'print str_empty str_add count' is written 'print count'"_str
+di
+  main
+  di
+    val count to 3_u32
+    print str_empty str_add count
+  do
+do
+
+// Each two values of print have a str_add between them
+expect_fail "'slot' and '247_i32' need a str_add between them"_str
+di
+  main
+  di
+    val slot to 3_u32
+    print "slot "_str str_add slot 247_i32 str_add str_new_line
+  do
+do
+
+// Nothing comes after the expected_output
+expect_fail "the expected_output ends the program, so 'val' comes before it"_str
+di
+  main
+  di
+    print "hi"_str str_add str_new_line
+  do
+
+  expected_output
+  di
+    "hi"_str str_add str_new_line
+  do
+
+  val later to 1_i32
+do
+
+// The body of expected_output is lines of output only
+expect_fail "an expected_output has lines of output, and no block inside it"_str
+di
+  main
+  di
+    print "hi"_str
+  do
+
+  expected_output
+  di
+    di
+      "hi"_str
+    do
+  do
+do
+
+// A program of expect_fail never gets to the end of its output
+expect_fail "a program of expect_fail ends at its failure, so it has no expected_output"_str
+di
+  main
+  di
+    print "hi"_str
+  do
+
+  expected_output
+  di
+    "hi"_str
+  do
+do
+
+// A line of expected_output joins as print does, so it starts with a str
+expect_fail "a line of expected_output starts with a str, then joins strs, numbers and bools to it"_str
+di
+  main
+  di
+    print "3"_str
+  do
+
+  expected_output
+  di
+    3_u32
+  do
+do
+
+// One expected_output has all of the output, so a second one is refused
+expect_fail "a program has at most one expected_output, with all that it prints, so its lines join those of the one at line 170"_str
+di
+  main
+  di
+    print "hi"_str str_add str_new_line
+    print "there"_str str_add str_new_line
+  do
+
+  expected_output
+  di
+    "hi"_str str_add str_new_line
+  do
+
+  expected_output
+  di
+    "there"_str str_add str_new_line
+  do
 do

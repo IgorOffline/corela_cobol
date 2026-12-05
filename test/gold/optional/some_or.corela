@@ -6,7 +6,7 @@
 // its own, as a fn's result does
 
 // Half of an even number, and none_i32 for an odd one
-fn half_fn n_i32 ret half_optional_i32
+def half_fn: n_i32 ret half_optional_i32
 di
   val rest to math_mod n_i32 2_i32
   if rest not_eq 0_i32
@@ -25,10 +25,10 @@ di
   val missing to none_u32
   val other to missing some_or 3_u32
   assert other expect 3_u32
-  val half to half_fn of 8_i32
+  val half to half_fn with 8_i32
     then some_or -1_i32
   assert half expect 4_i32
-  val odd to half_fn of 7_i32
+  val odd to half_fn with 7_i32
     then some_or -1_i32
     then math_multiply 10_i32
   assert odd expect -10_i32
@@ -39,4 +39,26 @@ di
   val ratio to none_f64 some_or fallback
   val doubled to math_multiply ratio 2d0_f64
   assert doubled expect 6d0_f64
+do
+
+// An i32 is always there, so it has nothing to fall back from
+expect_fail "some_or takes an optional, but the value is an i32, which is always there; it needs no some_or"_str
+di
+  main
+  di
+    val count to 3_i32
+    val shown to count some_or 0_i32
+    assert shown expect 3_i32
+  do
+do
+
+// The value after some_or stands in for the one inside, so it is of its type
+expect_fail "some_or gives an i32, the type inside an optional_i32, when it is none, but '0_u32' is a u32"_str
+di
+  main
+  di
+    val picked to none_i32
+    val shown to picked some_or 0_u32
+    assert shown expect 0_i32
+  do
 do

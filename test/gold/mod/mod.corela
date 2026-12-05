@@ -9,7 +9,7 @@ mod "shape.corela"_str
 io_raw_import "unit.corela"_str
 
 // fov is pub in shape.corela, so it is the type of a parameter here too
-fn wide_fn view_i32 ret wide_bool
+def wide_fn: view_i32 ret wide_bool
 di
   val degrees to view_i32
   if degrees gt 90_i32
@@ -21,12 +21,12 @@ do
 
 main
 di
-  assert area_fn of 3_i32 expect 9_i32
-  assert degrees_fn of 45_i32 expect 45d0_f32
-  assert wide_fn of 120_i32 expect true_bool
-  assert wide_fn of 60_i32 expect false_bool
-  assert double_fn of 4_i32 expect 8_i32
-  assert tiles_fn of 3_i32 expect 18_i32
+  assert area_fn with 3_i32 expect 9_i32
+  assert degrees_fn with 45_i32 expect 45d0_f32
+  assert wide_fn with 120_i32 expect true_bool
+  assert wide_fn with 60_i32 expect false_bool
+  assert double_fn with 4_i32 expect 8_i32
+  assert tiles_fn with 3_i32 expect 18_i32
   assert corners expect 4_i32
   assert 2_sides_ara expect 6_i32
 do

@@ -8,49 +8,177 @@
 // draw_cube: its center, then its width, height and depth in f32 units,
 // then its color
 
-fn block_fn x_f32 y_f32 side_f32 color_hex8_str
+def block_fn: x_f32, y_f32, side_f32, color_hex8_str
 di
-  val z to 0d0_f32
-  gfx_draw_cube x: x_f32, y: y_f32, z: z
-    of width: side_f32, height: side_f32
-    of depth: side_f32, color: color_hex8_str
+  gfx_draw_cube x: x_f32, y: y_f32, z: 0d0_f32
+    with width: side_f32, height: side_f32
+    with depth: side_f32, color: color_hex8_str
 do
 
-fn crate_fn x_f32 color_hex_str
+def crate_fn: x_f32, color_hex_str
 di
-  val y to 0d5_f32
-  val z to 0d0_f32
   val side to 1d0_f32
-  gfx_draw_cube x: x_f32, y: y, z: z, width: side, height: side
-    of depth: side, color: color_hex_str
+  gfx_draw_cube x: x_f32, y: 0d5_f32, z: 0d0_f32, width: side, height: side
+    with depth: side, color: color_hex_str
 do
 
 gfx_main
 di
   gfx_clear mono_color_sky
-  val eye_x to 3d0_f32
-  val eye_y to 3d0_f32
-  val eye_z to 6d0_f32
   val target_x to 0d0_f32
-  val target_y to 0d5_f32
   val target_z to 0d0_f32
-  gfx_camera_3d eye_x: eye_x, eye_y: eye_y, eye_z: eye_z, target_x: target_x
-    of target_y: target_y, target_z: target_z
+  gfx_camera_3d eye_x: 3d0_f32, eye_y: 3d0_f32, eye_z: 6d0_f32
+    with target_x: target_x, target_y: 0d5_f32, target_z: target_z
   di
     val ground_y to -0d05_f32
     val ground_side to 8d0_f32
     val ground_height to 0d1_f32
     gfx_draw_cube x: target_x, y: ground_y, z: target_z, width: ground_side
-      of height: ground_height, depth: ground_side, color: mono_color_grass
-    call crate_fn of x: -1d5_f32, color: mono_color_stone
-    call crate_fn of x: 1d5_f32, color: mono_color_fire
-    call block_fn of x: 0d0_f32, y: 1d5_f32, side: 0d6_f32
-      of color: mono_color_leaves
+      with height: ground_height, depth: ground_side, color: mono_color_grass
+    call crate_fn with x: -1d5_f32, color: mono_color_stone
+    call crate_fn with x: 1d5_f32, color: mono_color_fire
+    call block_fn with x: 0d0_f32, y: 1d5_f32, side: 0d6_f32
+      with color: mono_color_leaves
   do
   val corner to 8d0_f32
   val edge to 40d0_f32
   gfx_draw_triangle x1: corner, y1: corner, x2: edge, y2: corner, x3: corner
-    of y3: edge, color: mono_color_white
+    with y3: edge, color: mono_color_white
   gfx_next_frame
   sleep_ms 1_000_u32
+do
+
+// An eye and its target are in f32 units, so they can be between two
+expect_fail "gfx_camera_3d takes its eye and target as f32 units, as in 8d0_f32, but 'eye_z' is an i32"_str
+di
+  gfx_main
+  di
+    val eye_z to 8_i32
+    gfx_camera_3d eye_x: 0d0_f32, eye_y: 2d0_f32, eye_z: eye_z, target_x: 0d0_f32
+      with target_y: 0d0_f32, target_z: 0d0_f32
+    di
+      pass
+    do
+  do
+do
+
+// One camera sees a block of cubes, then another the next block
+expect_fail "gfx_camera_3d sees from one eye at a time, so its block holds no other gfx_camera_3d"_str
+di
+  gfx_main
+  di
+    val high to 2d0_f32
+    val far to 8d0_f32
+    val side to 1d0_f32
+    gfx_camera_3d eye_x: 0d0_f32, eye_y: high, eye_z: far, target_x: 0d0_f32
+      with target_y: 0d0_f32, target_z: 0d0_f32
+    di
+      gfx_camera_3d eye_x: far, eye_y: high, eye_z: 0d0_f32, target_x: 0d0_f32
+        with target_y: 0d0_f32, target_z: 0d0_f32
+      di
+        gfx_draw_cube x: 0d0_f32, y: 0d0_f32, z: 0d0_f32, width: side
+          with height: side, depth: side, color: mono_color_grass
+      do
+    do
+  do
+do
+
+// An eye and a target written as literals are known before the program
+// runs, so the check pass refuses a target straight below the eye even
+// on a line that never runs
+expect_fail "gfx_camera_3d keeps y up, so its target is beside its eye, not at it or straight above or below it"_str
+di
+  gfx_main
+  di
+    val shown to false_bool
+    if shown
+    di
+      gfx_camera_3d eye_x: 0d0_f32, eye_y: 8d0_f32, eye_z: 0d0_f32
+        with target_x: 0d0_f32, target_y: 0d0_f32, target_z: 0d0_f32
+      di
+        pass
+      do
+    do
+  do
+do
+
+// A cube is seen from the eye of a camera, so it is drawn in its block
+expect_fail "gfx_draw_cube draws in 3D, so it is in the block of gfx_camera_3d, between its di and do"_str
+di
+  gfx_main
+  di
+    val side to 1d0_f32
+    gfx_draw_cube x: 0d0_f32, y: 0d0_f32, z: 0d0_f32, width: side, height: side
+      with depth: side, color: mono_color_grass
+  do
+do
+
+// A fn that draws a cube is called in the block of gfx_camera_3d; the check
+// pass checks the fn apart from its calls,
+// so the program finds out as it runs
+expect_fail "gfx_draw_cube draws in 3D, so it is in the block of gfx_camera_3d"_str
+di
+  def crate_fn
+  di
+    val side to 1d0_f32
+    gfx_draw_cube x: 0d0_f32, y: 0d0_f32, z: 0d0_f32, width: side, height: side
+      with depth: side, color: mono_color_stone
+  do
+
+  gfx_main
+  di
+    call crate_fn
+  do
+do
+
+// A cube of no height is no cube, and the program finds out as it runs
+expect_fail "a cube is more than 0 wide, high and deep, as in 1d0_f32, but 'height' is 0"_str
+di
+  gfx_main
+  di
+    val side to 1d0_f32
+    val height to 0d0_f32
+    gfx_camera_3d eye_x: 0d0_f32, eye_y: 2d0_f32, eye_z: 8d0_f32
+      with target_x: 0d0_f32, target_y: 0d0_f32, target_z: 0d0_f32
+    di
+      gfx_draw_cube x: 0d0_f32, y: 0d0_f32, z: 0d0_f32, width: side
+        with height: height, depth: side, color: mono_color_grass
+    do
+  do
+do
+
+// A size written as a literal is known before the program runs, so the
+// check pass refuses it even on a line that never runs; a size a name
+// holds is found out as it runs, as cube_size says
+expect_fail "a cube is more than 0 wide, high and deep, as in 1d0_f32, but '0d0_f32' is 0"_str
+di
+  gfx_main
+  di
+    val shown to false_bool
+    gfx_camera_3d eye_x: 0d0_f32, eye_y: 2d0_f32, eye_z: 8d0_f32
+      with target_x: 0d0_f32, target_y: 0d0_f32, target_z: 0d0_f32
+    di
+      if shown
+      di
+        gfx_draw_cube x: 0d0_f32, y: 0d0_f32, z: 0d0_f32, width: 1d0_f32
+          with height: 0d0_f32, depth: 1d0_f32, color: mono_color_grass
+      do
+    do
+  do
+do
+
+// A frame is shown whole, so its 3D is drawn before gfx_next_frame
+expect_fail "gfx_next_frame shows the frame once it is drawn, so it is outside the block of gfx_camera_3d, after its do"_str
+di
+  gfx_main
+  di
+    val side to 1d0_f32
+    gfx_camera_3d eye_x: 0d0_f32, eye_y: 2d0_f32, eye_z: 8d0_f32
+      with target_x: 0d0_f32, target_y: 0d0_f32, target_z: 0d0_f32
+    di
+      gfx_draw_cube x: 0d0_f32, y: 0d0_f32, z: 0d0_f32, width: side, height: side
+        with depth: side, color: mono_color_grass
+      gfx_next_frame
+    do
+  do
 do

@@ -1,18 +1,16 @@
 // frames.corela
 
-// A frame is drawn, then shown whole with gfx_next_frame, which waits for
-// the next frame and gives the seconds between them; each frame starts empty
-// Nothing is global: what one frame keeps for the next, a var of gfx_main
-// keeps, and a fn gets it as a parameter
+// A frame is drawn, then shown whole with gfx_next_frame,
+// which waits for the next frame and gives the seconds between them;
+// each frame starts empty Nothing is global: what one frame keeps for the next,
+// a var of gfx_main keeps, and a fn gets it as a parameter
 
-fn ship_fn x_f32 y_f32
+def ship_fn: x_f32, y_f32
 di
-  val tip to x_f32
-    then math_add 30d0_f32
-  val low to y_f32
-    then math_add 20d0_f32
+  val tip to math_add x_f32 30d0_f32
+  val low to math_add y_f32 20d0_f32
   gfx_draw_triangle x1: x_f32, y1: y_f32, x2: tip
-    of y2: low, x3: x_f32, y3: low, color: mono_color_white
+    with y2: low, x3: x_f32, y3: low, color: mono_color_white
 do
 
 gfx_main
@@ -23,7 +21,7 @@ di
   while frames lt 30_u32
   di
     gfx_clear mono_color_night
-    call ship_fn of x: x, y: 134d0_f32
+    call ship_fn with x: x, y: 134d0_f32
     // 120 pixels a second, however long a frame takes
     val delta to gfx_next_frame
     val step to math_multiply 120d0_f32 delta
@@ -37,4 +35,13 @@ di
     return exit_failure
   do
   assert frames expect 30_u32
+do
+
+// Milliseconds are never below 0, so they are a u32
+expect_fail "sleep_ms takes its milliseconds as a u32"_str
+di
+  main
+  di
+    sleep_ms 10_i32
+  do
 do
