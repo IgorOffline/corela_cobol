@@ -17,9 +17,6 @@ lega _fn
 // prefix of names that can go unread or uncalled, as une_index
 lega une_
 
-// values
-lega true_bool
-
 // sections
 lega main
 
@@ -28,10 +25,10 @@ lega di
 lega do
 
 // items
-lega fn
+lega def
 lega ret
 
-// tests: a program that passes by failing
+// tests
 lega expect_fail
 
 // statements
@@ -42,11 +39,8 @@ lega expect
 lega for
 lega from
 lega if
-lega of
 lega pass
 lega return
-lega set_val
-lega set_var
 lega then
 
 // operations
@@ -55,7 +49,7 @@ lega to
 lega val
 lega var
 lega with
-lega with_val
+lega mut
 
 // conditions
 lega and
@@ -71,3 +65,9 @@ lega math_multiply
 
 // str
 lega str_add
+
+// aras
+lega _i32_ara
+lega filled
+lega i32_ara
+lega max_len

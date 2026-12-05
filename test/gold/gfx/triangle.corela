@@ -8,15 +8,13 @@
 // A gfx statement takes each value by name, and a value is a name or a
 // literal, as in a call
 
-fn arrow_fn x_f32 y_f32 color_hex8_str
+def arrow_fn: x_f32, y_f32, color_hex8_str
 di
-  val right to x_f32
-    then math_add 40d0_f32
-  val low to y_f32
-    then math_add 40d0_f32
+  val right to math_add x_f32 40d0_f32
+  val low to math_add y_f32 40d0_f32
   gfx_draw_triangle x1: x_f32, y1: y_f32, x2: right
-    of y2: y_f32, x3: x_f32, y3: low
-    of color: color_hex8_str
+    with y2: y_f32, x3: x_f32, y3: low
+    with color: color_hex8_str
 do
 
 gfx_main
@@ -26,9 +24,72 @@ di
   val right to 416d0_f32
   val base to 248d0_f32
   gfx_draw_triangle x1: 256d0_f32, y1: 40d0_f32, x2: left, y2: base, x3: right
-    of y3: base, color: mono_color_orange
-  call arrow_fn of x: 236d0_f32, y: 140d0_f32, color: mono_color_glass
+    with y3: base, color: mono_color_orange
+  call arrow_fn with x: 236d0_f32, y: 140d0_f32, color: mono_color_glass
   assert gfx_width expect 512d0_f32
   gfx_next_frame
   sleep_ms 2_000_u32
+do
+
+// A gfx statement of several values takes each by name, as a fn does
+expect_fail "'gfx_draw_rectangle' takes each value by name, as in 'gfx_draw_rectangle left: VALUE, top: VALUE, width: VALUE, height: VALUE, color: VALUE'"_str
+di
+  gfx_main
+  di
+    val left to 10d0_f32
+    val top to 10d0_f32
+    val side to 40d0_f32
+    gfx_draw_rectangle left top side side mono_color_white
+    gfx_next_frame
+  do
+do
+
+// Only gfx_main has a window to draw in
+expect_fail "gfx_draw_triangle is of the window, which a program of gfx_main has, and this one has main"_str
+di
+  main
+  di
+    val corner to 8d0_f32
+    gfx_draw_triangle x1: 0d0_f32, y1: 0d0_f32, x2: corner, y2: 0d0_f32
+      with x3: 0d0_f32, y3: corner, color: mono_color_orange
+  do
+do
+
+// A color is a hex_str, and a str is not one
+expect_fail "gfx_draw_triangle takes its color as a hex_str or a hex8_str"_str
+di
+  gfx_main
+  di
+    val corner to 8d0_f32
+    val color to "orange"_str
+    gfx_draw_triangle x1: 0d0_f32, y1: 0d0_f32, x2: corner, y2: 0d0_f32
+      with x3: 0d0_f32, y3: corner, color: color
+  do
+do
+
+// A corner is in f32 pixels, so it can be between two
+expect_fail "gfx_draw_triangle takes its corners as f32 pixels, as in 256d0_f32, but 'x2' is an i32"_str
+di
+  gfx_main
+  di
+    val corner to 8d0_f32
+    val x2 to 8_i32
+    gfx_draw_triangle x1: 0d0_f32, y1: 0d0_f32, x2: x2, y2: 0d0_f32, x3: 0d0_f32
+      with y3: corner, color: mono_color_orange
+  do
+do
+
+// 2D is drawn over the 3D, after the block of gfx_camera_3d
+expect_fail "gfx_draw_triangle draws in 2D, in pixels of the window, so it is outside the block of gfx_camera_3d, after its do"_str
+di
+  gfx_main
+  di
+    val corner to 8d0_f32
+    gfx_camera_3d eye_x: 0d0_f32, eye_y: 2d0_f32, eye_z: 8d0_f32
+      with target_x: 0d0_f32, target_y: 0d0_f32, target_z: 0d0_f32
+    di
+      gfx_draw_triangle x1: 0d0_f32, y1: 0d0_f32, x2: corner, y2: 0d0_f32
+        with x3: 0d0_f32, y3: corner, color: mono_color_orange
+    do
+  do
 do

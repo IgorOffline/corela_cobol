@@ -7,40 +7,126 @@
 // ×, shows as it is
 // draw_text: x, y, align, font, size, color, text
 
-fn label_fn left_f32 top_f32 text_str
+def label_fn: left_f32, top_f32, text_str
 di
   val width to 200d0_f32
   val height to 28d0_f32
   gfx_draw_rectangle left: left_f32, top: top_f32
-    of width: width, height: height, color: mono_color_panel
-  val x to left_f32
-    then math_add 8d0_f32
-  val baseline to top_f32
-    then math_add 20d0_f32
+    with width: width, height: height, color: mono_color_panel
+  val x to math_add left_f32 8d0_f32
+  val baseline to math_add top_f32 20d0_f32
   val size to 18d0_f32
   gfx_draw_text x: x, baseline: baseline, align: gfx_align_left
-    of font: font_label, size: size, color: mono_color_paper
-    of text: text_str
+    with font: font_label, size: size, color: mono_color_paper
+    with text: text_str
 do
 
 gfx_main
 di
   gfx_clear mono_color_sky
   val cubes to "cubes "_str str_add 1_i32
-  call label_fn of left: 16d0_f32, top: 16d0_f32, text: cubes
-  call label_fn of left: 16d0_f32, top: 52d0_f32, text: "≈ 2 × 3"_str
+  call label_fn with left: 16d0_f32, top: 16d0_f32, text: cubes
+  call label_fn with left: 16d0_f32, top: 52d0_f32, text: "≈ 2 × 3"_str
   val baseline to 272d0_f32
-  val middle to gfx_width
-    then math_multiply 0d5_f32
+  val middle to math_multiply gfx_width 0d5_f32
   val big to 20d0_f32
   val middle_words to "the middle"_str
   gfx_draw_text x: middle, baseline: baseline, align: gfx_align_center
-    of font: font_label, size: big, color: mono_color_ink, text: middle_words
+    with font: font_label, size: big, color: mono_color_ink, text: middle_words
   val right to math_subtract gfx_width 16d0_f32
   val small to 14d0_f32
   val right_words to "right"_str
   gfx_draw_text x: right, baseline: baseline, align: gfx_align_right
-    of font: font_label, size: small, color: mono_color_ink, text: right_words
+    with font: font_label, size: small, color: mono_color_ink, text: right_words
   gfx_next_frame
   sleep_ms 1_000_u32
+do
+
+// A font is no value of its own; gfx_draw_text draws with it
+expect_fail "'font_label' names a font of regina.ini, which gfx_draw_text takes"_str
+di
+  gfx_main
+  di
+    val font to font_label
+  do
+do
+
+// Where the x of a text is comes before its font
+expect_fail "gfx_draw_text takes where its x is, gfx_align_left, gfx_align_center or gfx_align_right"_str
+di
+  gfx_main
+  di
+    val x to 16d0_f32
+    val greeting to "Hello"_str
+    gfx_draw_text x: x, baseline: 32d0_f32, align: font_label
+      with font: gfx_align_left, size: 18d0_f32, color: mono_color_paper
+      with text: greeting
+  do
+do
+
+// A font is named in [font] of regina.ini before a program draws with it
+expect_fail "'font_title' is not in [font] of regina.ini"_str
+di
+  gfx_main
+  di
+    val greeting to "Hello"_str
+    gfx_draw_text x: 16d0_f32, baseline: 32d0_f32, align: gfx_align_left
+      with font: font_title, size: 18d0_f32, color: mono_color_paper, text: greeting
+  do
+do
+
+// A line below is drawn by a gfx_draw_text of its own, a size lower
+expect_fail "gfx_draw_text draws one line, so its text has no str_new_line or str_tab; the next line is another gfx_draw_text"_str
+di
+  gfx_main
+  di
+    val size to 18d0_f32
+    val lines to "first"_str str_add str_new_line str_add "second"_str
+    gfx_draw_text x: 16d0_f32, baseline: 32d0_f32, align: gfx_align_left
+      with font: font_label, size: size, color: mono_color_paper, text: lines
+  do
+do
+
+// A size written as a literal is known before the program runs,
+// so the check pass refuses it even on a line that never runs
+expect_fail "a text is more than 0 pixels in size, as in 18d0_f32, but '0d0_f32' is 0"_str
+di
+  gfx_main
+  di
+    val shown to false_bool
+    val greeting to "Hello"_str
+    if shown
+    di
+      gfx_draw_text x: 16d0_f32, baseline: 32d0_f32, align: gfx_align_left
+        with font: font_label, size: 0d0_f32, color: mono_color_paper
+        with text: greeting
+    do
+  do
+do
+
+// An empty bar is 0 wide, and none is less,
+// as the program finds out as it runs
+expect_fail "a rectangle is 0 or more wide and high, as in 160d0_f32, but 'width' is -4"_str
+di
+  gfx_main
+  di
+    val width to -4d0_f32
+    gfx_draw_rectangle left: 16d0_f32, top: 16d0_f32, width: width
+      with height: 40d0_f32, color: mono_color_ink
+  do
+do
+
+// A width written as a literal is known before the program runs,
+// so the check pass refuses it even on a line that never runs
+expect_fail "a rectangle is 0 or more wide and high, as in 160d0_f32, but '-4d0_f32' is -4"_str
+di
+  gfx_main
+  di
+    val shown to false_bool
+    if shown
+    di
+      gfx_draw_rectangle left: 16d0_f32, top: 16d0_f32, width: -4d0_f32
+        with height: 40d0_f32, color: mono_color_ink
+    do
+  do
 do

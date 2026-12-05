@@ -9,10 +9,12 @@ lega _u32
 lega _u64
 lega _f32
 lega _f64
+lega _str
 
 // values
 lega exit_failure
 lega exit_success
+lega false_bool
 
 // sections
 lega main
@@ -20,6 +22,9 @@ lega main
 // blocks
 lega di
 lega do
+
+// tests
+lega expect_fail
 
 // statements
 lega if
@@ -32,8 +37,6 @@ lega and
 lega eq
 lega eq_3
 lega eq_6
-lega f32_eq
-lega f64_eq
 lega ge
 lega gt
 lega le
@@ -46,5 +49,3 @@ lega or
 
 // math
 lega math_add
-lega math_multiply
-lega math_pow

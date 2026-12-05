@@ -18,3 +18,46 @@ di
   do
   return exit_failure
 do
+
+expect_fail "has 'G', and a hex_str has only 0 to 9 and A to F"_str
+di
+  main
+  di
+    val green to "00GG00"_hex_str
+  do
+do
+
+// A hex8_str has alpha too, so 6 digits are a hex_str
+expect_fail "has 6 hex digits, and a hex8_str has 8"_str
+di
+  main
+  di
+    val glass to "FF8800"_hex8_str
+  do
+do
+
+expect_fail "as a hex8_str is upper case, with no #"_str
+di
+  main
+  di
+    val glass to "#FF8800CC"_hex8_str
+  do
+do
+
+expect_fail "as a hex_str is upper case, with no #"_str
+di
+  main
+  di
+    val orange to "ff8800"_hex_str
+  do
+do
+
+// A hex_str is a type of its own, and a str is not a color
+expect_fail "'tint' is a hex_str and can't become a str"_str
+di
+  main
+  di
+    var tint to "FF8800"_hex_str
+    tint to "orange"_str
+  do
+do

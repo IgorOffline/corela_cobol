@@ -40,10 +40,10 @@ lega di
 lega do
 
 // items
-lega fn
+lega def
 lega ret
 
-// tests: a program that passes by failing
+// tests
 lega expect_fail
 
 // statements
@@ -53,21 +53,17 @@ lega expect
 lega for
 lega from
 lega if
-lega of
 lega pass
 lega return
 lega sleep_ms
-lega then
 lega to
 lega val
 lega var
 lega while
+lega with
 
 // conditions
 lega lt
-
-// operations
-lega as
 
 // math
 lega math_add

@@ -1,8 +1,0 @@
-// hex_upper_case.corela
-
-expect_fail "as a hex_str is upper case, with no #"_str
-
-main
-di
-  val orange to "ff8800"_hex_str
-do

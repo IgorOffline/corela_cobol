@@ -4,11 +4,10 @@ main
 di
   if 3_i32 eq 3_i32
     and 3_i64 not_eq 4_i64
-    and 4294967295_u32 gt 0_u32
+    and 4_294_967_295_u32 gt 0_u32
     and -1_i32 lt 0_i32
-    and 18446744073709551615_u64 ge 18446744073709551615_u64
+    and 18_446_744_073_709_551_615_u64 ge 18_446_744_073_709_551_615_u64
     and -2d5_f64 le -2d5_f64
-    and 0d1_f32 eq 0d1_f32
     and 1d5_f32 gt 1d25_f32
   di
     if 3_i32 not_eq 3_i32
@@ -31,11 +30,38 @@ di
     di
       return exit_failure
     do
-    if 0d1_f64 eq 0d1000001_f64
-    di
-      return exit_failure
-    do
     return exit_success
   do
   return exit_failure
+do
+
+// A bool is a condition of its own, and not asks its opposite, so it is
+// not compared with true_bool or false_bool
+expect_fail "a bool is a condition of its own, so 'done eq false_bool' is written 'not done'"_str
+di
+  main
+  di
+    val done to false_bool
+    if done eq false_bool
+    di
+      return exit_success
+    do
+    return exit_failure
+  do
+do
+
+// Each comparison is written one way: eq, gt, lt and eq_3 have the
+// opposites not_eq, le, ge and not_eq_3, so not goes before a bool or
+// before shift_has, which has none
+expect_fail "'not count lt 3_i32' is written 'count ge 3_i32', since lt has its opposite word"_str
+di
+  main
+  di
+    val count to 3_i32
+    if not count lt 3_i32
+    di
+      return exit_success
+    do
+    return exit_failure
+  do
 do

@@ -1,0 +1,255 @@
+// ara_types.corela
+
+// An ara holds i32, i64, u32, u64, f32 or f64 elements as it holds bool ones,
+// each one there from the start, filled with the value after filled
+
+def sum_fn: values_i32_ara ret sum_i32
+di
+  var sum to 0_i32
+  for i from 0_u32 to ara_len values_i32_ara
+  di
+    sum to math_add sum i_values_i32_ara
+  do
+  return sum
+do
+
+def mean_fn: values_f64_ara ret mean_f64
+di
+  var sum to 0d0_f64
+  for value in values_f64_ara
+  di
+    sum to math_add sum value
+  do
+  val len to ara_len values_f64_ara
+    then as f64
+  val mean to math_divide sum len
+  return mean
+do
+
+// Each element is the square of its index
+def squares_fn: mut squares_u64_ara
+di
+  for square with i in squares_u64_ara
+  di
+    val n to i as u64
+    square to math_multiply n n
+  do
+do
+
+// A bool_ara is declared with var, a name that ends in _ara,
+// its max_len, a u32, and the bool it is filled with,
+// as each element is there from the start;
+// 0_flags_ara is the element at index 0,
+// and i_flags_ara the element at the index in the u32 i
+
+// A fn changes a bool_ara that it gets with mut, the caller's own
+def fill_fn: value_bool, mut flags_bool_ara
+di
+  for flag in flags_bool_ara
+  di
+    flag to value_bool
+  do
+do
+
+// Counts the elements that are true
+def count_fn: flags_bool_ara ret count_i32
+di
+  var count to 0_i32
+  for i from 0_u32 to ara_len flags_bool_ara
+  di
+    if i_flags_bool_ara
+    di
+      count to math_add count 1_i32
+    do
+  do
+  return count
+do
+
+// The sieve of Eratosthenes crosses out every multiple of each prime
+def sieve_fn: mut prime_bool_ara
+di
+  call fill_fn with value: true_bool, flags: prime_bool_ara
+  0_prime_bool_ara to false_bool
+  1_prime_bool_ara to false_bool
+  for n from 2_u32 to ara_len prime_bool_ara
+  di
+    if n_prime_bool_ara
+    di
+      var multiple to math_multiply n n
+      while multiple lt ara_len prime_bool_ara
+      di
+        multiple_prime_bool_ara to false_bool
+        multiple to math_add multiple n
+      do
+    do
+  do
+do
+
+// An ara holds str, hex_str and hex8_str too, and an optional_str_ara,
+// optional_hex_str_ara or optional_hex8_str_ara one
+// whose elements may be none
+
+def join_fn: words_str_ara ret line_str
+di
+  var line to str_empty
+  for word in words_str_ara
+  di
+    line to line str_add word
+  do
+  return line
+do
+
+// Joins the words that are there, and skips the none_str ones
+def join_set_fn: words_optional_str_ara ret line_str
+di
+  var line to str_empty
+  for word in words_optional_str_ara
+  di
+    val text to word some_or str_empty
+    line to line str_add text
+  do
+  return line
+do
+
+def paint_fn: tint_hex_str, mut tints_hex_str_ara
+di
+  for i from 0_u32 to ara_len tints_hex_str_ara
+  di
+    i_tints_hex_str_ara to tint_hex_str
+  do
+do
+
+main
+di
+  var counts_ara to i32_ara max_len 5_u32 filled 0_i32
+  0_counts_ara to 3_i32
+  1_counts_ara to -8_i32
+  3_counts_ara to 20_i32
+  assert 2_counts_ara expect 0_i32
+  assert 1_counts_ara expect -8_i32
+  assert sum_fn with counts_ara expect 15_i32
+  var readings_ara to f64_ara max_len 4_u32 filled 1d0_f64
+  0_readings_ara to 1d5_f64
+  1_readings_ara to 2d5_f64
+  2_readings_ara to -1d0_f64
+  assert mean_fn with readings_ara expect 1d0_f64
+  var squares_ara to u64_ara max_len 6_u32 filled 0_u64
+  call squares_fn with squares_ara
+  assert 5_squares_ara expect 25_u64
+  var deltas_ara to i64_ara max_len 2_u32 filled 0_i64
+  1_deltas_ara to -9_000_000_000_i64
+  assert 1_deltas_ara expect -9_000_000_000_i64
+  var sizes_ara to u32_ara max_len 1_u32 filled 0_u32
+  0_sizes_ara to ara_len squares_ara
+  assert 0_sizes_ara expect 6_u32
+  var ratios_ara to f32_ara max_len 2_u32 filled 0d5_f32
+  val index to 1_u32
+  index_ratios_ara to 0d25_f32
+  // An element is a value of its own, and math takes it as one
+  val total to math_add 0_ratios_ara index_ratios_ara
+  assert total expect 0d75_f32
+
+  var flags_ara to bool_ara max_len 4_u32 filled false_bool
+  assert ara_len flags_ara expect 4_u32
+  assert 0_flags_ara expect false_bool
+  0_flags_ara to true_bool
+  assert 0_flags_ara expect true_bool
+  val third to 2_u32
+  third_flags_ara to true_bool
+  assert count_fn with flags_ara expect 2_i32
+  call fill_fn with value: false_bool, flags: flags_ara
+  assert count_fn with flags_ara expect 0_i32
+  var prime_ara to bool_ara max_len 30_u32 filled false_bool
+  call sieve_fn with prime_ara
+  // 2 3 5 7 11 13 17 19 23 29
+  assert count_fn with prime_ara expect 10_i32
+  assert 29_prime_ara expect true_bool
+  assert 27_prime_ara expect false_bool
+  // A bool_ara is freed at the 'do' of its block, so each pass declares it
+  // anew, filled again
+  var passes to 0_i32
+  for une_round from 0_i32 to 3_i32
+  di
+    var seen_ara to bool_ara max_len 1_u32 filled false_bool
+    if not 0_seen_ara
+    di
+      passes to math_add passes 1_i32
+    do
+    0_seen_ara to true_bool
+  do
+  assert passes expect 3_i32
+
+  var words_ara to str_ara max_len 3_u32 filled "-"_str
+  0_words_ara to "Hello"_str
+  2_words_ara to "world"_str
+  assert join_fn with words_ara expect "Hello-world"_str
+  var gaps_ara to optional_str_ara max_len 4_u32
+  assert 0_gaps_ara expect none_str
+  0_gaps_ara to "Hello"_str
+  1_gaps_ara to ", "_str
+  3_gaps_ara to "world"_str
+  assert join_set_fn with gaps_ara expect "Hello, world"_str
+  // none_str empties an element again
+  1_gaps_ara to none_str
+  assert join_set_fn with gaps_ara expect "Helloworld"_str
+  var tints_ara to hex_str_ara max_len 3_u32 filled "000000"_hex_str
+  call paint_fn with tint: "00FF00"_hex_str, tints: tints_ara
+  assert 2_tints_ara expect "00FF00"_hex_str
+  var glass_ara to optional_hex8_str_ara max_len 2_u32
+  0_glass_ara to "FF8800CC"_hex8_str
+  assert 0_glass_ara expect "FF8800CC"_hex8_str
+  assert 1_glass_ara expect none_hex8_str
+do
+
+// An ara is named as its type is, with _ara at the end
+expect_fail "the name of an ara ends in _ara, as in 'var flags_ara to bool_ara max_len 8_u32 filled false_bool', so 'words' is written words_ara"_str
+di
+  main
+  di
+    var words to str_ara max_len 2_u32 filled str_empty
+    assert ara_len words expect 2_u32
+  do
+do
+
+// Each element of a u32_ara is there, so the ara is filled from the start
+expect_fail "a u32_ara has each element there from the start, so it is filled with one, as in 'var counts_ara to u32_ara max_len 4_u32 filled ...'; an ara whose elements may be none is an optional_u32_ara"_str
+di
+  main
+  di
+    var counts_ara to u32_ara max_len 4_u32
+    assert 0_counts_ara expect 0_u32
+  do
+do
+
+// An ara holds at most 65_536 values
+expect_fail "an ara holds at most 65_536"_str
+di
+  main
+  di
+    var widest_ara to bool_ara max_len 65_536_u32 filled false_bool
+    assert ara_len widest_ara expect 65_536_u32
+    var wider_ara to bool_ara max_len 65_537_u32 filled false_bool
+    assert ara_len wider_ara expect 65_537_u32
+  do
+do
+
+// An index is written as a number is, its digits in threes from the right
+expect_fail "'1000_flags_ara' is written 1_000_flags_ara"_str
+di
+  main
+  di
+    var flags_ara to bool_ara max_len 2_000_u32 filled false_bool
+    1000_flags_ara to true_bool
+    assert 1_000_flags_ara expect true_bool
+  do
+do
+
+// A hex_str_ara holds colors, and a str is not one
+expect_fail "'0_tints_ara' is a hex_str, always there, so it takes a hex_str, not a str"_str
+di
+  main
+  di
+    var tints_ara to hex_str_ara max_len 2_u32 filled "000000"_hex_str
+    0_tints_ara to "orange"_str
+  do
+do

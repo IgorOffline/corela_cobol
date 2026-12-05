@@ -1,9 +1,0 @@
-// check_assert_types.corela
-
-expect_fail "assert compares two values of one type, got an i32 and an i64"_str
-
-// assert compares two values of one type
-main
-di
-  assert 1_i32 expect 1_i64
-do

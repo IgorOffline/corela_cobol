@@ -1,0 +1,76 @@
+// math.corela
+
+// math_add, math_subtract, math_multiply, math_divide and math_mod work on
+// two or more values, from the first on,
+// and a line of then goes on from the value so far
+main
+di
+  val sum to math_add 0_i32 1_i32 2_i32 3_i32 4_i32
+  assert sum expect 10_i32
+  val hundred to math_add 0_i32 1_i32 2_i32 3_i32 4_i32 90_i32
+  assert hundred expect 100_i32
+  val sum_chained to math_add 0_i32 1_i32
+    then math_add 2_i32 3_i32 4_i32
+  assert sum_chained expect 10_i32
+  val sum_steps to math_add 0_i32 1_i32
+    then math_add 2_i32 3_i32
+    then math_add 4_i32 90_i32
+  assert sum_steps expect 100_i32
+
+  val zero to math_subtract 10_i32 1_i32 2_i32 3_i32 4_i32
+  assert zero expect 0_i32
+  val below to math_subtract 0_i32 1_i32 2_i32 3_i32 4_i32 90_i32
+  assert below expect -100_i32
+  val left_chained to math_subtract 10_i32 1_i32
+    then math_subtract 2_i32 3_i32 4_i32
+  assert left_chained expect 0_i32
+  val left_steps to math_subtract 0_i32 1_i32
+    then math_subtract 2_i32 3_i32
+    then math_subtract 4_i32 90_i32
+  assert left_steps expect -100_i32
+
+  val product to math_multiply 2_i32 3_i32 4_i32 5_i32
+  assert product expect 120_i32
+  val product_below to math_multiply -1_i32 2_i32 5_i32 10_i32
+  assert product_below expect -100_i32
+  val product_chained to math_multiply 2_i32 3_i32
+    then math_multiply 4_i32 5_i32
+  assert product_chained expect 120_i32
+  val product_steps to math_add 1_i32 2_i32
+    then math_multiply 4_i32
+    then math_subtract 2_i32
+    then math_multiply 10_i32
+  assert product_steps expect 100_i32
+
+  val tenth to math_divide 100_i32 2_i32 5_i32
+  assert tenth expect 10_i32
+  // A whole number divides toward zero
+  val quotient_below to math_divide -7_i32 2_i32
+  assert quotient_below expect -3_i32
+  val by_below to math_divide 7_i32 -2_i32
+  assert by_below expect -3_i32
+  val quotient_chained to math_divide 100_i32 2_i32
+    then math_divide 5_i32
+  assert quotient_chained expect 10_i32
+  val quotient_steps to math_multiply 6_i32 7_i32
+    then math_divide 2_i32
+    then math_divide 2_i32
+  assert quotient_steps expect 10_i32
+
+  val rest to math_mod 17_i32 5_i32
+  assert rest expect 2_i32
+  // A mod has the sign of the value it works on
+  val rest_below to math_mod -7_i32 2_i32
+  assert rest_below expect -1_i32
+  val rest_by_below to math_mod 7_i32 -2_i32
+  assert rest_by_below expect 1_i32
+  val rest_twice to math_mod 100_i32 7_i32 3_i32
+  assert rest_twice expect 2_i32
+  val rest_chained to math_mod 17_i32 10_i32
+    then math_mod 4_i32
+  assert rest_chained expect 3_i32
+  val rest_steps to math_add 50_i32 50_i32
+    then math_mod 7_i32
+    then math_multiply 50_i32
+  assert rest_steps expect 100_i32
+do

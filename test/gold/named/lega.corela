@@ -5,6 +5,7 @@
 // suffixes of types
 lega _i32
 lega _f32
+lega _str
 
 // suffix of fns
 lega _fn
@@ -17,7 +18,7 @@ lega di
 lega do
 
 // items
-lega fn
+lega def
 lega ret
 
 // tests
@@ -27,8 +28,6 @@ lega expect_fail
 lega assert
 lega call
 lega expect
-lega for
-lega of
 lega return
 lega to
 lega val
@@ -38,4 +37,3 @@ lega with
 lega math_add
 lega math_divide
 lega math_mod
-

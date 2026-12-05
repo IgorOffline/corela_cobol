@@ -266,7 +266,7 @@ gchar *example_of(CorelaType type) {
     case KIND_REAL:
       return g_strdup_printf("0d0_%s", type_info(type)->suffix);
     case KIND_SHIFT:
-      return g_strdup_printf("%s0", SHIFT_PREFIX);
+      return g_strdup(SHIFT_NONE);
     case KIND_BOOL:
       return g_strdup("false_bool");
     case KIND_STR:
@@ -316,24 +316,16 @@ static gboolean computed(const gchar *joule) {
   return find_math(joule) != NULL || g_str_has_suffix(joule, "_fn");
 }
 
-// The 'FIELD VALUE' pairs of a with, on the leaves of acc,
-// which are in scratch: to make a rec, each next field in order, from *next;
-// to change one, fields after those already changed
-static gboolean with_pairs(Interp *in, const RecType *rt, RecChain chain,
+static gboolean with_pairs(Interp *in, const RecType *rt, gboolean build,
                            guint *next, gchar **joules, gsize n,
                            CorelaValue *acc) {
   if (n == 0) {
     return fail(in, "with takes 'FIELD VALUE', as in '%s'", REC_EXAMPLE);
   }
-  // FIELD: VALUE, with a ',' before each pair after the first
+  // FIELD: VALUE, with a ',' before each pair after the first, or the with
+  // of a line that gives more
   for (gsize p = 0; p < n; p += 4) {
-    if (g_str_equal(joules[p], "with")) {
-      return fail(in,
-                  "with comes once, before its 'FIELD: VALUE' pairs, as in "
-                  "'%s'",
-                  REC_EXAMPLE);
-    }
-    if (is_mark(joules[p])) {
+    if (is_mark(joules[p]) || g_str_equal(joules[p], "with")) {
       return fail(in, "'%s' needs a field before it, as in '%s'", joules[p],
                   REC_EXAMPLE);
     }
@@ -359,7 +351,8 @@ static gboolean with_pairs(Interp *in, const RecType *rt, RecChain chain,
                   "the next pair, as in '%s'",
                   joules[p], joules[p + 2], REC_EXAMPLE);
     }
-    if (p + 3 < n && !g_str_equal(joules[p + 3], REC_COMMA)) {
+    if (p + 3 < n && !g_str_equal(joules[p + 3], REC_COMMA) &&
+        !g_str_equal(joules[p + 3], "with")) {
       return fail(in, "'%s: %s' and '%s' need a ',' between them, as in '%s'",
                   joules[p], joules[p + 2], joules[p + 3], REC_EXAMPLE);
     }
@@ -368,7 +361,7 @@ static gboolean with_pairs(Interp *in, const RecType *rt, RecChain chain,
     if (f == NULL) {
       return no_field(in, rt, joules[p], strlen(joules[p]));
     }
-    if (chain == REC_CHAIN_BUILD && index != *next) {
+    if (build && index != *next) {
       const RecField *want = &g_array_index(rt->fields, RecField, *next);
       return index < *next
                  ? fail(in, "%s takes each field once, and '%s' is given twice",
@@ -398,7 +391,13 @@ static gboolean with_pairs(Interp *in, const RecType *rt, RecChain chain,
     }
     rec_field_set(acc->r, f, &v);
     *next = index + 1;
-    if (p + 4 == n) {
+    gboolean comma = p + 3 < n && g_str_equal(joules[p + 3], REC_COMMA);
+    if (p + 4 == n && !comma) {
+      return fail(in,
+                  "with gives more to the line above it, so a pair follows "
+                  "it, as in 'with z: z'");
+    }
+    if (p + 4 == n || (comma && g_str_equal(joules[p + 4], "with"))) {
       const gchar *after = *next < rt->fields->len
                                ? g_array_index(rt->fields, RecField, *next).name
                                : "FIELD";
@@ -431,8 +430,7 @@ static gboolean missing_field(Interp *in, const RecType *rt, guint next) {
 
 // 'TYPE_rec with FIELD VALUE ...' makes a rec,
 // and 'NAME with FIELD VALUE ...' a copy of the rec NAME
-// with those fields changed; on a val or var line,
-// with lines after it can give more
+// with those fields changed; with lines after it can give more
 gboolean is_rec_expr(gchar **joules, gsize n) {
   CorelaType type;
   return rec_word(joules[0], &type) ||
@@ -441,7 +439,7 @@ gboolean is_rec_expr(gchar **joules, gsize n) {
 
 gboolean eval_rec(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
   CorelaType type;
-  RecChain chain = REC_CHAIN_UPDATE;
+  gboolean build = FALSE;
   if (rec_word(joules[0], &type)) {
     RecType *rt = rec_type(type);
     if (!check_visible(in, rt->word, rt->scope, rt->pub)) {
@@ -459,7 +457,7 @@ gboolean eval_rec(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
                   rt->word, REC_EXAMPLE);
     }
     *out = (CorelaValue){.type = type};
-    chain = REC_CHAIN_BUILD;
+    build = TRUE;
   } else if (!eval_atom(in, joules[0], out)) {
     return FALSE;
   } else if (!is_rec(out->type)) {
@@ -479,57 +477,12 @@ gboolean eval_rec(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
     return FALSE;
   }
   guint next = 0;
-  if (n > 1 && !with_pairs(in, rt, chain, &next, joules + 2, n - 2, out)) {
+  if (n > 1 && !with_pairs(in, rt, build, &next, joules + 2, n - 2, out)) {
     return FALSE;
   }
-  if (chain == REC_CHAIN_BUILD && next < rt->fields->len &&
-      !in->body.rec_open_ok) {
+  if (build && next < rt->fields->len) {
     return missing_field(in, rt, next);
   }
-  if (in->body.rec_open_ok) {
-    in->body.rec_chain = chain;
-    in->body.rec_next = next;
-  }
-  return TRUE;
-}
-
-// A val or var line whose value is a rec can go on, on with lines
-void rec_chain_start(Interp *in, const CorelaValue *value) {
-  if (in->body.rec_chain == REC_CHAIN_NONE && is_rec(value->type)) {
-    in->body.rec_chain = REC_CHAIN_UPDATE;
-    in->body.rec_next = 0;
-  }
-}
-
-// A rec made on lines of with has every field by the end of them
-gboolean rec_chain_end(Interp *in, const CorelaValue *value) {
-  RecChain chain = in->body.rec_chain;
-  in->body.rec_chain = REC_CHAIN_NONE;
-  if (chain != REC_CHAIN_BUILD) {
-    return TRUE;
-  }
-  RecType *rt = rec_type(value->type);
-  return in->body.rec_next == rt->fields->len ||
-         missing_field(in, rt, in->body.rec_next);
-}
-
-// with FIELD VALUE ...: more fields of the rec of the line above
-gboolean exec_with(Interp *in, gchar **joules, gsize n) {
-  CorelaVar *var = in->body.chain;
-  if (var == NULL || in->body.rec_chain == REC_CHAIN_NONE) {
-    return fail(in,
-                "a with line goes on from a line that makes or names a rec, "
-                "as in 'val start_rec to place_rec' and then 'with x: "
-                "0d0_f32'");
-  }
-  CorelaValue acc = *value_of(var);
-  RecType *rt = rec_type(acc.type);
-  if (!to_scratch(in, &acc) ||
-      !with_pairs(in, rt, in->body.rec_chain, &in->body.rec_next, joules + 1,
-                  n - 1, &acc)) {
-    return FALSE;
-  }
-  var_put(var, &acc);
   return TRUE;
 }
 

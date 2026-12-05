@@ -9,20 +9,20 @@
 // une is no word in the middle of a name
 
 // A fn that is never called
-fn une_hello_fn
+def une_hello_fn
 di
   pass
 do
 
 // A parameter that is never read
-fn first_fn left_i32 une_right_i32 ret first_i32
+def first_fn: left_i32, une_right_i32 ret first_i32
 di
   return left_i32
 do
 
 // Every block of the if returns, so the fn needs no return after it, and a
 // line after it would never be reached
-fn sign_fn n_i32 ret sign_i32
+def sign_fn: n_i32 ret sign_i32
 di
   if n_i32 gt 0_i32
   di
@@ -38,16 +38,16 @@ di
   do
 do
 
-fn two_fn ret low_i32 high_i32
+def two_fn ret low_i32, high_i32
 di
   return low: 1_i32, high: 2_i32
 do
 
 main
 di
-  assert first_fn of left: 7_i32, une_right: 8_i32 expect 7_i32
-  assert sign_fn of -5_i32 expect -1_i32
-  assert sign_fn of 0_i32 expect 0_i32
+  assert first_fn with left: 7_i32, une_right: 8_i32 expect 7_i32
+  assert sign_fn with -5_i32 expect -1_i32
+  assert sign_fn with 0_i32 expect 0_i32
   // A une_ name can be read all the same
   val une_seven to 7_i32
   assert une_seven expect 7_i32
@@ -63,9 +63,39 @@ di
   assert high_i32 expect 2_i32
   // Only what a line does when it runs, as a division by zero, waits for the
   // line to run
-  var zero to 0_i32
+  val zero to 0_i32
   if zero not_eq 0_i32
   di
     val une_never to math_divide 1_i32 zero
+  do
+do
+
+// une_ starts a name, and is no name by itself
+expect_fail "alone is no name"_str
+di
+  main
+  di
+    val une_ to 1_i32
+    assert une_ expect 1_i32
+  do
+do
+
+// une_ starts a name, as une_count, and is nowhere else in it
+expect_fail "une_ goes at the start of a name"_str
+di
+  main
+  di
+    val count_une to 1_i32
+    assert count_une expect 1_i32
+  do
+do
+
+// The language will have akas again, so no name has the word aka
+expect_fail "the word 'aka' is reserved for akas"_str
+di
+  main
+  di
+    val aka_count to 1_i32
+    assert aka_count expect 1_i32
   do
 do

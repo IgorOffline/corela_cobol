@@ -9,10 +9,9 @@ di
   // Tabs, spaces and the ideographic space (U+3000) are all trimmed
   val mixed to str_tab str_add " 　x y　 "_str str_add str_tab
   assert str_trim mixed expect "x y"_str
-  assert str_trim "   "_str expect ""_str
-  assert str_trim_left ""_str expect ""_str
-  val tidy to "  [a]  "_str
-    then str_trim_right
+  assert str_trim "   "_str expect str_empty
+  assert str_trim_left str_empty expect str_empty
+  val tidy to str_trim_right "  [a]  "_str
     str_add "!"_str
     then str_trim_left
   assert tidy expect "[a]!"_str

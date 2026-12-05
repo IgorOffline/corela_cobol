@@ -1,9 +1,0 @@
-// print_shift.corela
-
-expect_fail "print joins strs, numbers and bools to a str"_str
-
-// print joins strs, numbers and bools, and a shift is none of them
-main
-di
-  print "flags: "_str str_add shift_3 str_add str_new_line
-do

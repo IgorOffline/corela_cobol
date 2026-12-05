@@ -1,9 +1,0 @@
-// print_number_first.corela
-
-expect_fail "print starts with a str, then joins strs, numbers and bools to it"_str
-
-// print joins as str_add does, so it starts with a str
-main
-di
-  print 15_i32 str_add str_new_line
-do

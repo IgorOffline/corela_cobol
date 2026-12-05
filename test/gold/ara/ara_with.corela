@@ -2,13 +2,13 @@
 
 // An ara can be declared with its elements after with: its max_len is how
 // many there are, and in an optional_i32_ara none_i32 is an element not set.
-// A set_val ara never changes, so it is declared this way; a set_var one can
-// be too, and its elements change after
-// A fn takes its parameters in this order: on the stack, then after with_val
-// those on the heap it only reads, then after with those it changes
+// A val ara never changes, so it is declared this way; a var one can be
+// too, and its elements change after
+// A fn reads an ara it gets as any parameter, and changes one with mut
+// before it
 
 // Adds the elements
-fn sum_fn with_val values_i32_ara ret sum_i32
+def sum_fn: values_i32_ara ret sum_i32
 di
   var sum to 0_i32
   for value in values_i32_ara
@@ -19,7 +19,7 @@ di
 do
 
 // Adds the elements that are set, and leaves the none ones out
-fn sum_set_fn with_val values_optional_i32_ara ret sum_i32
+def sum_set_fn: values_optional_i32_ara ret sum_i32
 di
   var sum to 0_i32
   for value in values_optional_i32_ara
@@ -33,7 +33,7 @@ di
 do
 
 // Reads one ara and changes another, so it has all three kinds of parameter
-fn scaled_fn factor_i32 with_val from_i32_ara with into_i32_ara
+def scaled_fn: factor_i32, from_i32_ara, mut into_i32_ara
 di
   for i from 0_u32 to ara_len from_i32_ara
   di
@@ -41,36 +41,92 @@ di
   do
 do
 
-// A parameter after with_val goes on to another fn after with_val
-fn twice_sum_fn with_val values_i32_ara ret twice_i32
+// A parameter without mut goes on to another fn without mut
+def twice_sum_fn: values_i32_ara ret twice_i32
 di
-  val sum to sum_fn of values_i32_ara
+  val sum to sum_fn with values_i32_ara
   val twice to math_multiply sum 2_i32
   return twice
 do
 
 main
 di
-  set_val primes_ara to i32_ara with 2_i32 3_i32 5_i32 7_i32
+  val primes_ara to i32_ara with 2_i32 3_i32 5_i32 7_i32
   assert ara_len primes_ara expect 4_u32
   assert 0_primes_ara expect 2_i32
   assert 3_primes_ara expect 7_i32
-  assert sum_fn of primes_ara expect 17_i32
-  assert twice_sum_fn of primes_ara expect 34_i32
+  assert sum_fn with primes_ara expect 17_i32
+  assert twice_sum_fn with primes_ara expect 34_i32
   // none_i32 is an element not set yet
-  set_var gaps_ara to optional_i32_ara with 1_i32 none_i32 3_i32
+  var gaps_ara to optional_i32_ara with 1_i32 none_i32 3_i32
   assert 1_gaps_ara expect none_i32
-  assert sum_set_fn of gaps_ara expect 4_i32
+  assert sum_set_fn with gaps_ara expect 4_i32
   1_gaps_ara to 2_i32
-  assert sum_set_fn of gaps_ara expect 6_i32
-  // A set_var goes after with_val too, and a set_val only there
-  set_var scaled_ara to i32_ara max_len 4_u32 filled 0_i32
-  call scaled_fn of factor: 10_i32, from: primes_ara, into: scaled_ara
+  assert sum_set_fn with gaps_ara expect 6_i32
+  // A var goes without mut too, and a val only without it
+  var scaled_ara to i32_ara max_len 4_u32 filled 0_i32
+  call scaled_fn with factor: 10_i32, from: primes_ara, into: scaled_ara
   assert 3_scaled_ara expect 70_i32
-  call scaled_fn of factor: 2_i32, from: scaled_ara, into: scaled_ara
+  call scaled_fn with factor: 2_i32, from: scaled_ara, into: scaled_ara
   assert 2_scaled_ara expect 100_i32
   // A str ara is declared the same way
-  set_val words_ara to optional_str_ara with "one"_str none_str "three"_str
+  val words_ara to optional_str_ara with "one"_str none_str "three"_str
   assert 2_words_ara expect "three"_str
   assert 1_words_ara expect none_str
+do
+
+// Each element after with is of the type of the ara
+expect_fail "'primes_ara' is an i32_ara, so each element is an i32, always there, but '3_i64' is an i64"_str
+di
+  main
+  di
+    val primes_ara to i32_ara with 2_i32 3_i64
+    assert 0_primes_ara expect 2_i32
+  do
+do
+
+// A val ara of max_len alone would hold only none_i32 for good
+expect_fail "a val ara never changes, so it gets its elements after with"_str
+di
+  main
+  di
+    val empty_ara to i32_ara max_len 4_u32
+    assert ara_len empty_ara expect 4_u32
+  do
+do
+
+// The elements of a val ara never change
+expect_fail "'primes_ara' is a val, so its elements never change"_str
+di
+  main
+  di
+    val primes_ara to i32_ara with 2_i32 3_i32 5_i32
+    0_primes_ara to 1_i32
+    assert 0_primes_ara expect 1_i32
+  do
+do
+
+// A for ... in over a val ara reads its elements, and changes none
+expect_fail "'prime' is an element of an ara that is a val"_str
+di
+  main
+  di
+    val primes_ara to i32_ara with 2_i32 3_i32 5_i32
+    for prime in primes_ara
+    di
+      prime to 1_i32
+    do
+    assert 0_primes_ara expect 2_i32
+  do
+do
+
+// A var ara is one whose elements change; one whose elements never do is a
+// val, with its elements after with
+expect_fail "'flags_ara' never changes, so it is a val, with its elements after with"_str
+di
+  main
+  di
+    var flags_ara to bool_ara max_len 2_u32 filled false_bool
+    assert 0_flags_ara expect false_bool
+  do
 do

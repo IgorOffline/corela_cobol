@@ -8,16 +8,15 @@ lega _i64
 lega _u32
 lega _u64
 lega _bool
+lega _str
 
 // suffix of fns
 lega _fn
 
-// prefix of shifts, shift_0 to shift_31
+// prefix of shifts, shift_0 to shift_31 and shift_none
 lega shift_
 
 // values
-lega exit_failure
-lega exit_success
 lega false_bool
 lega true_bool
 
@@ -29,23 +28,24 @@ lega di
 lega do
 
 // items
-lega fn
+lega def
 lega ret
 
 // statements
 lega assert
 lega else
 lega expect
+lega expect_fail
 lega for
 lega from
 lega if
-lega of
 lega return
 lega then
 lega to
 lega val
 lega var
 lega while
+lega with
 
 // conditions
 lega and
@@ -53,7 +53,6 @@ lega eq
 lega le
 lega lt
 lega not_eq
-lega or
 lega shift_has
 
 // operations

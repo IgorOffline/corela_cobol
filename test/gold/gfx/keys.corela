@@ -5,7 +5,7 @@
 // since the frame before; the keys are named in [key] of regina.ini, and no
 // key is down while nothing presses one
 
-fn moved_fn x_f32 walking_bool ret x_f32
+def moved_fn: x_f32, walking_bool ret x_f32
 di
   if walking_bool
   di
@@ -26,9 +26,29 @@ di
       return exit_success
     do
     val walking to gfx_key_held key_walk
-    x to moved_fn of x: x, walking: walking
+    x to moved_fn with x: x, walking: walking
   do
   val let_go to gfx_key_released key_walk
   assert let_go expect false_bool
   assert x expect 0d0_f32
+do
+
+// A key is no value of its own; it is asked whether it is down
+expect_fail "'key_walk' names a key of regina.ini, which gfx_key_held, gfx_key_pressed and gfx_key_released take"_str
+di
+  gfx_main
+  di
+    val walk to key_walk
+  do
+do
+
+// A key is named in [key] of regina.ini before a program reads it
+expect_fail "'key_jump' is not in [key] of regina.ini"_str
+di
+  gfx_main
+  di
+    gfx_next_frame
+    val jumping to gfx_key_held key_jump
+    assert jumping expect false_bool
+  do
 do

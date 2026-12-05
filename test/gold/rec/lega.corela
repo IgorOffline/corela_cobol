@@ -26,7 +26,7 @@ lega di
 lega do
 
 // items
-lega fn
+lega def
 lega rec
 lega ret
 
@@ -45,10 +45,7 @@ lega for
 lega from
 lega if
 lega in
-lega of
 lega return
-lega set_val
-lega set_var
 lega then
 lega to
 lega val

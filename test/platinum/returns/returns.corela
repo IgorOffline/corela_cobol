@@ -1,0 +1,135 @@
+// returns.corela
+
+// A fn that returns values returns them on every way to its do,
+// and no line comes after one that always leaves
+
+// An if and its else if, with no else, can both not run
+expect_fail "'f_fn' can reach its 'do' without returning r_i32"_str
+di
+  def f_fn: n_i32 ret r_i32
+  di
+    if n_i32 gt 0_i32
+    di
+      return 1_i32
+    do
+    else if n_i32 lt 0_i32
+    di
+      return 2_i32
+    do
+  do
+  main
+  di
+    assert f_fn with 1_i32 expect 1_i32
+  do
+do
+
+// break leaves the loop, not the fn, so the fn still needs its return
+expect_fail "'f_fn' can reach its 'do' without returning r_i32"_str
+di
+  def f_fn ret r_i32
+  di
+    for i from 0_i32 to 3_i32
+    di
+      if i eq 1_i32
+      di
+        break
+      do
+    do
+  do
+  main
+  di
+    assert f_fn expect 1_i32
+  do
+do
+
+// The check pass doesn't know that while true_bool never ends,
+// so a fn returns after it too
+expect_fail "'f_fn' can reach its 'do' without returning r_i32"_str
+di
+  def f_fn ret r_i32
+  di
+    while true_bool
+    di
+      return 1_i32
+    do
+  do
+  main
+  di
+    assert f_fn expect 1_i32
+  do
+do
+
+// A line after return is never reached
+expect_fail "this line is never reached, as the lines before it always return"_str
+di
+  main
+  di
+    return exit_success
+    val x to 1_i32
+  do
+do
+
+// A line after break is never reached
+expect_fail "this line is never reached, as the lines before it always break, continue or return"_str
+di
+  main
+  di
+    for i from 0_i32 to 3_i32
+    di
+      assert i expect 0_i32
+      break
+      assert i expect 1_i32
+    do
+  do
+do
+
+// When every branch of an if and its else returns,
+// the lines after them are never reached
+expect_fail "this line is never reached, as the lines before it always return"_str
+di
+  def f_fn: n_i32 ret r_i32
+  di
+    if n_i32 gt 0_i32
+    di
+      return 1_i32
+    do
+    else
+    di
+      return 2_i32
+    do
+    // a comment is fine
+    return 3_i32
+  do
+  main
+  di
+    assert f_fn with 1_i32 expect 1_i32
+  do
+do
+
+// A fn that returns nothing ends at its do,
+// so a return on its last line leaves nothing early
+expect_fail "'check_fn' ends at its 'do' anyway, so the return before it goes"_str
+di
+  def check_fn: n_i32
+  di
+    assert n_i32 expect 1_i32
+    return
+  do
+
+  main
+  di
+    call check_fn with 1_i32
+  do
+do
+
+// main ends with exit_success at its do,
+// so a return of it on its last line leaves nothing early
+expect_fail "main ends with exit_success at its 'do' anyway, so 'return exit_success' before it goes"_str
+di
+  main
+  di
+    val x to 1_i32
+    assert x expect 1_i32
+    return exit_success
+  do
+do

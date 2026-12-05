@@ -13,7 +13,7 @@
 //
 //   [meta]
 //   name = "shapes"_str
-//   version = "0.2.0"_str
+//   version = "0.3.0"_str
 //
 // An application of gfx_main has the group gfx too, the size of its window
 // in pixels and, if not 30, the most frames it shows a second, and if not

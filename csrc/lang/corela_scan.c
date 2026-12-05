@@ -1,57 +1,33 @@
 #include "corela_interp.h"
 #include "corela_lega.h"
 
-static const gchar WITH_EXAMPLE[] =
-    "fn fill_fn value_i32 with_val from_i32_ara with into_i32_ara";
+static const gchar MUT_EXAMPLE[] =
+    "def fill_fn: value_i32, mut into_i32_ara, from_i32_ara";
+static const gchar DEF_EXAMPLE[] = "def add_fn: a_i32, b_i32 ret sum_i32";
 
-// The parameters of a fn come in this order: on the stack first, copies that
-// the fn can change for itself, then after with_val those on the heap that
-// the fn only reads, then after with those on the heap that it can change,
-// the caller's own, as in
-// 'fn fill_fn value_i32 with_val from_i32_ara with into_i32_ara'
+// The parameters of a fn, each a copy of the caller's value,
+// or an ara the fn reads where the caller keeps it,
+// or one with mut before it,
+// the caller's own var, which the fn changes,
+// as in
+// 'def fill_fn: value_i32, mut into_i32_ara, from_i32_ara'
 static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
                             const gchar *what, GArray *slots) {
   gboolean params = g_str_equal(what, "parameter");
   gboolean field = g_str_equal(what, "field");
-  const gchar *by = NULL;
+  gboolean mut = FALSE;
   for (gsize i = 0; i < n; i++) {
-    if (g_str_equal(joules[i], "set_val") ||
-        g_str_equal(joules[i], "set_var")) {
-      return params ? fail(in,
-                           "a fn line has no %s: its parameters on the "
-                           "stack come first, then with_val and those on "
-                           "the heap it only reads, then with and those it "
-                           "can change, as in '%s'",
-                           joules[i], WITH_EXAMPLE)
-                    : fail(in,
-                           "a ret value is a value, so it has no %s; to "
-                           "change the caller's own, the fn gets it after "
-                           "with, as in '%s'",
-                           joules[i], WITH_EXAMPLE);
-    }
-    if (g_str_equal(joules[i], "with") || g_str_equal(joules[i], "with_val")) {
-      const gchar *mark = g_str_equal(joules[i], "with") ? "with" : "with_val";
+    if (g_str_equal(joules[i], "mut")) {
       if (!params) {
-        return fail(in, "%s is of the parameters, before ret, as in '%s'", mark,
-                    WITH_EXAMPLE);
-      }
-      if (by != NULL && g_str_equal(by, mark)) {
         return fail(in,
-                    "%s comes once, before every parameter of its kind, as "
-                    "in '%s'",
-                    mark, WITH_EXAMPLE);
+                    "mut goes before a parameter the fn changes, and a %s "
+                    "is a value it gives, as in '%s'",
+                    what, MUT_EXAMPLE);
       }
-      if (by != NULL && g_str_equal(by, "with")) {
-        return fail(in,
-                    "with_val comes before with: the stack first, then "
-                    "with_val, then with, as in '%s'",
-                    WITH_EXAMPLE);
+      if (mut || i + 1 == n) {
+        return fail(in, "mut goes before one ara, as in '%s'", MUT_EXAMPLE);
       }
-      if (i + 1 == n || g_str_equal(joules[i + 1], "with")) {
-        return fail(in, "%s needs a parameter on the heap after it, as in '%s'",
-                    mark, WITH_EXAMPLE);
-      }
-      by = mark;
+      mut = TRUE;
       continue;
     }
     const gchar *name = joules[i];
@@ -100,21 +76,15 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
       return fail(in,
                   "field '%s' is an ara, and a rec holds values, each there "
                   "or optional; the ara holds the recs instead, as in "
-                  "'set_var spots_ara to optional_place_rec_ara max_len "
-                  "8_u32'",
+                  "'var spots_ara to optional_place_rec_ara max_len 8_u32'",
                   name);
     }
     if (ara && !params) {
       return fail(in,
                   "ret value '%s' is an ara, and a fn can't return an "
-                  "array; the caller passes it in, after with, as in '%s'",
-                  name, WITH_EXAMPLE);
-    }
-    if (ara && by == NULL) {
-      return fail(in,
-                  "parameter '%s' is an ara, which is on the heap, so it "
-                  "comes after with_val or with, as in '%s'",
-                  name, WITH_EXAMPLE);
+                  "array; the caller passes it in, with mut before it, as "
+                  "in '%s'",
+                  name, MUT_EXAMPLE);
     }
     if (underscore == NULL || underscore == name || t == G_MAXUINT) {
       return fail(
@@ -126,6 +96,19 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
     if (!check_identifier(in, name, what)) {
       return FALSE;
     }
+    // A value comes as a copy,
+    // and what a fn makes of it goes back after ret,
+    // so only an ara, which the fn gets where the caller keeps it, can be changed
+    if (!ara && mut) {
+      return fail(in,
+                  "mut goes before an ara the fn changes, and '%s' is a "
+                  "value, which comes as a copy; what the fn makes of it goes "
+                  "back after ret, as in 'def add_fn: amount_i32, total_i32 "
+                  "ret sum_i32'",
+                  name);
+    }
+    const gchar *by = !ara ? NULL : mut ? "mut" : "val";
+    mut = FALSE;
     RecType *rt = rec_type((CorelaType)t);
     if (rt != NULL) {
       if (!check_visible(in, rt->word, rt->scope, rt->pub)) {
@@ -166,11 +149,11 @@ void fn_free(gpointer p) {
 
 static gboolean pub_check(Interp *in, gchar **joules, gsize n) {
   if (n == 1 ||
-      (!g_str_equal(joules[1], "fn") && !g_str_equal(joules[1], "val") &&
-       !g_str_equal(joules[1], "set_val") && !g_str_equal(joules[1], "rec"))) {
+      (!g_str_equal(joules[1], "def") && !g_str_equal(joules[1], "val") &&
+       !g_str_equal(joules[1], "rec"))) {
     return fail(in,
-                "pub goes before fn, rec, val or set_val, as in 'pub fn "
-                "area_fn side_i32 ret area_i32'");
+                "pub goes before def, rec or val, as in 'pub def "
+                "area_fn: side_i32 ret area_i32'");
   }
   if (scope_at(in, in->line) == 0) {
     return fail(in, "pub is only in a module, a file read with mod");
@@ -486,54 +469,132 @@ static gboolean lega_check(Interp *in, GHashTable *language,
   return TRUE;
 }
 
-// An expect_fail is the first line of code of a program, so it is read
-// before anything else, and every failure after it is compared to it
-gboolean read_expect(Interp *in, const gchar *source) {
-  static const gchar usage[] =
-      "expected 'expect_fail TEXT_str', with some of the text of the "
-      "failure, as in 'expect_fail \"is never read\"_str'";
-  g_auto(GStrv) lines = g_strsplit(source, "\n", -1);
-  gsize i = 0;
-  while (lines[i] != NULL && !is_code(g_strstrip(lines[i]))) {
-    i++;
+static const gchar CASE_EXAMPLE[] =
+    "'expect_fail \"is never read\"_str', then 'di', a program that fails, "
+    "and 'do'";
+
+// The next line of code after i in lines, or n
+static gsize next_code_line(gchar **lines, gsize n, gsize i) {
+  gsize next = i + 1;
+  while (next < n && !is_code(g_strstrip(lines[next]))) {
+    next++;
   }
-  if (lines[i] == NULL) {
-    return TRUE;
-  }
-  in->line = i + 1;
-  g_autoptr(GPtrArray) joule_list = g_ptr_array_new();
-  if (!split_joules(in, lines[i], joule_list)) {
-    return FALSE;
-  }
-  gchar **joules = (gchar **)joule_list->pdata;
-  gsize n = joule_list->len;
-  if (!g_str_equal(joules[0], "expect_fail")) {
-    return TRUE;
-  }
-  // Only literals: no variable exists yet to look up
-  if (n != 2 || joules[1][0] != '"') {
-    return fail(in, "%s", usage);
-  }
-  CorelaValue text;
-  if (!eval_atom(in, joules[1], &text)) {
-    return FALSE;
-  }
-  if (text.type != CORELA_TYPE_STR) {
-    return fail(in, "%s", usage);
-  }
-  if (*text.s == '\0') {
+  return next;
+}
+
+// The text of 'expect_fail "TEXT"_str',
+// which is some of the text of the failure, so not empty
+static gboolean case_text(Interp *in, gchar **joules, gsize n, gchar **text) {
+  const gchar *literal = n == 2 ? joules[1] : "";
+  gsize len = strlen(literal);
+  gboolean str = len >= 6 && literal[0] == '"' &&
+                 g_str_has_suffix(literal, "\"_str") &&
+                 memchr(literal + 1, '"', len - 6) == NULL;
+  if (!str) {
     return fail(in,
-                "expect_fail needs some of the text of the failure, as "
-                "in 'expect_fail \"is never read\"_str'");
+                "expected 'expect_fail TEXT_str', with some of the text of "
+                "the failure, as in %s",
+                CASE_EXAMPLE);
   }
-  in->expect_at = in->line;
-  in->expect_text = g_strdup(text.s);
+  if (len == 6) {
+    return fail(in,
+                "expect_fail needs some of the text of the failure, as in "
+                "%s",
+                CASE_EXAMPLE);
+  }
+  *text = g_strndup(literal + 1, len - 6);
   return TRUE;
 }
 
-// With an expect_fail, the program passes when its first failure has the
-// text in its message, wherever it is: the expect_fail counts as an assert
-// that passed, and a failed assert it expects doesn't count
+void expect_case_free(gpointer p) {
+  ExpectCase *c = p;
+  g_free(c->source);
+  g_free(c->text);
+  g_free(c);
+}
+
+// Each block of expect_fail at the top level is a program that fails,
+// a case:
+// it gets the lines of its block where the file has them,
+// and every
+// other line blank, so its failures name the lines of the file. outer gets
+// the file with the blocks blank, but for their expect_fail lines
+gboolean split_cases(Interp *in, const gchar *source, gchar **outer,
+                     GPtrArray *cases) {
+  g_auto(GStrv) lines = g_strsplit(source, "\n", -1);
+  gsize n = g_strv_length(lines);
+  g_autofree gboolean *blank = g_new0(gboolean, n);
+  gsize depth = 0;
+  for (gsize i = 0; i < n; i++) {
+    g_autofree gchar *line = g_strstrip(g_strdup(lines[i]));
+    depth += g_str_equal(line, "di");
+    depth -= depth > 0 && g_str_equal(line, "do");
+    if (!g_str_has_prefix(line, "expect_fail") ||
+        (line[11] != '\0' && line[11] != ' ' && line[11] != '\t')) {
+      continue;
+    }
+    in->line = i + 1;
+    if (depth > 0) {
+      return fail(in,
+                  "expect_fail is at the top level, around a program that "
+                  "fails, as in %s",
+                  CASE_EXAMPLE);
+    }
+    g_autoptr(GPtrArray) joule_list = g_ptr_array_new();
+    g_autofree gchar *text = NULL;
+    if (!split_joules(in, line, joule_list) ||
+        !case_text(in, (gchar **)joule_list->pdata, joule_list->len, &text)) {
+      return FALSE;
+    }
+    gsize d = next_code_line(lines, n, i);
+    if (d == n || !g_str_equal(lines[d], "di")) {
+      return fail(in,
+                  "expected 'di' after 'expect_fail', then the program that "
+                  "fails, and 'do', as in %s",
+                  CASE_EXAMPLE);
+    }
+    gsize e = d + 1;
+    for (gsize open = 1; e < n; e++) {
+      g_strstrip(lines[e]);
+      open += g_str_equal(lines[e], "di");
+      open -= g_str_equal(lines[e], "do");
+      if (open == 0) {
+        break;
+      }
+    }
+    if (e == n) {
+      return fail(in, "'expect_fail' block has no closing 'do'");
+    }
+    if (next_code_line(lines, n, d) == e) {
+      return fail(in, "an expect_fail holds a program that fails, as in %s",
+                  CASE_EXAMPLE);
+    }
+    g_autoptr(GString) program = g_string_new(NULL);
+    for (gsize k = 0; k < n; k++) {
+      g_string_append(program, k > d && k < e ? lines[k] : "");
+      g_string_append_c(program, k + 1 < n ? '\n' : '\0');
+      blank[k] |= k >= d && k <= e;
+    }
+    ExpectCase *c = g_new0(ExpectCase, 1);
+    c->source = g_string_free(g_steal_pointer(&program), FALSE);
+    c->text = g_steal_pointer(&text);
+    c->line = i + 1;
+    g_ptr_array_add(cases, c);
+    i = e;
+  }
+  g_autoptr(GString) rest = g_string_new(NULL);
+  for (gsize k = 0; k < n; k++) {
+    g_string_append(rest, blank[k] ? "" : lines[k]);
+    if (k + 1 < n) {
+      g_string_append_c(rest, '\n');
+    }
+  }
+  *outer = g_string_free(g_steal_pointer(&rest), FALSE);
+  return TRUE;
+}
+
+// A case passes when the first failure of its program has the text
+// of its expect_fail in its message, wherever it is
 gboolean expect_end(Interp *in, gboolean ok) {
   if (in->expect_text == NULL) {
     return ok;
@@ -598,11 +659,50 @@ gboolean lega_step(Interp *in) {
          lega_check(in, language, words);
 }
 
+// The NAME_TYPE of a list of parameters or ret values,
+// with a ',' between two, and mut before an ara that the fn changes,
+// as in
+// 'def fill_fn: value_i32, mut into_i32_ara, from_i32_ara';
+// out gets the
+// joules of the list without its ','
+static gboolean comma_list(Interp *in, gchar **joules, gsize n,
+                           const gchar *what, GPtrArray *out) {
+  gboolean after_name = FALSE;
+  for (gsize i = 0; i < n; i++) {
+    if (g_str_equal(joules[i], REC_COLON)) {
+      return fail(in,
+                  "a fn line has one ':', right after the name of the fn, as "
+                  "in '%s'",
+                  DEF_EXAMPLE);
+    }
+    if (g_str_equal(joules[i], REC_COMMA)) {
+      if (i > 0 && g_str_equal(joules[i - 1], "mut")) {
+        return fail(in, "mut goes before one ara, as in '%s'", MUT_EXAMPLE);
+      }
+      if (!after_name || i + 1 == n) {
+        return fail(in, "',' goes between two %ss, as in '%s'", what,
+                    DEF_EXAMPLE);
+      }
+      after_name = FALSE;
+      continue;
+    }
+    if (after_name) {
+      return fail(in, "'%s' and '%s' need a ',' between them, as in '%s'",
+                  joules[i - 1], joules[i], DEF_EXAMPLE);
+    }
+    after_name = !g_str_equal(joules[i], "mut");
+    g_ptr_array_add(out, joules[i]);
+  }
+  return TRUE;
+}
+
+// def NAME_fn, then ':' and its parameters, then ret and its values,
+// each
+// list with a ',' between two, as in 'def add_fn: a_i32, b_i32 ret sum_i32'
 static Fn *parse_fn_header(Interp *in, gchar **joules, gsize n, gboolean pub) {
   if (n < 2) {
-    fail(in,
-         "expected 'fn NAME_fn [PARAM ...] [ret NAME ...]', as in 'fn "
-         "add_fn a_i32 b_i32 ret sum_i32'");
+    fail(in, "expected 'def NAME_fn: PARAM, ... ret NAME, ...', as in '%s'",
+         DEF_EXAMPLE);
     return NULL;
   }
   const gchar *name = joules[1];
@@ -619,14 +719,36 @@ static Fn *parse_fn_header(Interp *in, gchar **joules, gsize n, gboolean pub) {
     fail(in, "'%s' is already defined at %s", name, where);
     return NULL;
   }
-  gsize k = 2;
+  gboolean listed = n > 2 && g_str_equal(joules[2], REC_COLON);
+  if (n > 2 && !listed && !g_str_equal(joules[2], "ret")) {
+    fail(in,
+         "the parameters of a fn come after a ':' right after its name, "
+         "as in '%s'",
+         DEF_EXAMPLE);
+    return NULL;
+  }
+  gsize first = listed ? 3 : 2;
+  gsize k = first;
   while (k < n && !g_str_equal(joules[k], "ret")) {
     k++;
+  }
+  if (listed && k == first) {
+    fail(in,
+         "':' goes before the parameters of a fn, and a fn of none goes "
+         "without it, as in 'def answer_fn ret answer_i64'");
+    return NULL;
   }
   if (k + 1 == n) {
     fail(in,
          "'ret' needs at least one name, as in 'ret sum_i32'; leave 'ret' out "
          "when the fn returns nothing");
+    return NULL;
+  }
+  g_autoptr(GPtrArray) params = g_ptr_array_new();
+  g_autoptr(GPtrArray) rets = g_ptr_array_new();
+  if (!comma_list(in, joules + first, k - first, "parameter", params) ||
+      (k < n &&
+       !comma_list(in, joules + k + 1, n - k - 1, "ret value", rets))) {
     return NULL;
   }
   Fn *fn = g_new0(Fn, 1);
@@ -636,9 +758,10 @@ static Fn *parse_fn_header(Interp *in, gchar **joules, gsize n, gboolean pub) {
   fn->pub = pub;
   fn->params = g_array_new(FALSE, FALSE, sizeof(Slot));
   fn->rets = g_array_new(FALSE, FALSE, sizeof(Slot));
-  if (!parse_slots(in, joules + 2, k - 2, "parameter", fn->params) ||
-      (k < n &&
-       !parse_slots(in, joules + k + 1, n - k - 1, "ret value", fn->rets))) {
+  if (!parse_slots(in, (gchar **)params->pdata, params->len, "parameter",
+                   fn->params) ||
+      !parse_slots(in, (gchar **)rets->pdata, rets->len, "ret value",
+                   fn->rets)) {
     fn_free(fn);
     return NULL;
   }
@@ -654,9 +777,10 @@ static Fn *parse_fn_header(Interp *in, gchar **joules, gsize n, gboolean pub) {
 static const gchar OUTPUT_EXAMPLE[] =
     "\"loaded B2 into slot \"_str str_add 3_u32 str_add str_new_line";
 
-// The expected_output block, from its line at i: it is in the program, as
-// what it checks is what the program prints, there is at most one, and its
-// body ends at its do
+// The expected_output block, from its line at i: it is in the program,
+// as what it checks is what the program prints,
+// there is at most one,
+// and its body ends at its do
 static gboolean scan_expected(Interp *in, gsize n, gsize i, gsize *end) {
   if (scope_at(in, in->line) != 0 || source_at(in, in->line)->first != 0) {
     return fail(in,
@@ -704,6 +828,7 @@ static gboolean scan_expected(Interp *in, gsize n, gsize i, gsize *end) {
 gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
   *main_line = 0;
   gsize chain_from = G_MAXSIZE;
+  gboolean items = FALSE;
   for (gsize i = 0; in->lines[i] != NULL; i++) {
     in->line = i + 1;
     if (!is_code(in->lines[i])) {
@@ -736,6 +861,16 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
                   head);
     }
     chain_from = G_MAXSIZE;
+    // The block of an expect_fail is a case, which runs on its own,
+    // so the program has only its line
+    if (g_str_equal(head, "expect_fail") && !pub) {
+      if (scope_at(in, in->line) != 0 || source_at(in, in->line)->first != 0) {
+        return fail(in,
+                    "expect_fail is in the program, not in a file it reads");
+      }
+      continue;
+    }
+    items = TRUE;
     gboolean is_main =
         g_str_equal(head, "main") || g_str_equal(head, "gfx_main");
     if (g_str_equal(head, "expected_output") && !pub) {
@@ -763,38 +898,25 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
       }
       continue;
     }
-    // A val or set_val ara of the top level is worked out once
-    // the scan knows the program
-    if (g_str_equal(head, "val") || g_str_equal(head, "set_val")) {
+    // A val of the top level, a value or an ara, is worked out
+    // once the scan knows the program; an ara has its elements on its line
+    if (g_str_equal(head, "val")) {
       g_array_append_val(in->top_val_lines, i);
-      chain_from = g_str_equal(head, "val") ? i : G_MAXSIZE;
+      chain_from = n < 4 || !is_ara_type(joules[3]) ? i : G_MAXSIZE;
       continue;
     }
-    if (g_str_equal(head, "var") || g_str_equal(head, "set_var")) {
+    if (g_str_equal(head, "var")) {
       return fail(in,
-                  "a %s at the top level would be global, and corela has "
-                  "no mutable globals; a value there is a val, which never "
-                  "changes, as in 'val speed to 2d5_f32', and an ara a "
-                  "set_val, as in '%s'",
-                  head, TOP_ARA_EXAMPLE);
+                  "a var at the top level would be global, and corela has "
+                  "no mutable globals; a value or an ara there is a val, "
+                  "which never changes, as in 'val speed to 2d5_f32' or "
+                  "'%s'",
+                  TOP_ARA_EXAMPLE);
     }
-    if (g_str_equal(head, "expect_fail")) {
-      if (in->line == in->expect_at && !pub) {
-        continue;
-      }
-      if (scope_at(in, in->line) != 0 || source_at(in, in->line)->first != 0) {
-        return fail(in,
-                    "expect_fail is in the program, not in a file it reads");
-      }
-      return fail(in,
-                  "expect_fail is the first line of code of a program, and "
-                  "there is only one, as in 'expect_fail \"is never "
-                  "read\"_str'");
-    }
-    if (!is_main && !g_str_equal(head, "fn")) {
+    if (!is_main && !g_str_equal(head, "def")) {
       return fail(
           in,
-          "expected 'rec', 'val', 'set_val', 'fn', 'main', 'gfx_main', "
+          "expected 'rec', 'val', 'def', 'main', 'gfx_main', "
           "'pub', 'mod', 'io_raw_import' or 'expected_output' at the top "
           "level, got '%s'",
           head);
@@ -872,15 +994,16 @@ gboolean scan_program(Interp *in, gsize *main_di, gsize *main_line) {
       return FALSE;
     }
   }
-  if (*main_line == 0) {
+  // A file of only cases has no program of its own
+  if (*main_line == 0 && (items || !in->cases)) {
     in->line = 1;
     return fail(in, "no 'main' or 'gfx_main' block");
   }
   return TRUE;
 }
 
-// What a val of the top level can't be: it is worked out before main, so it
-// calls no fn and is of no frame, and an ara is a set_var of a block
+// What a val of the top level can't be: it is worked out before main,
+// so it calls no fn and is of no frame
 static gboolean top_val_value(Interp *in, gchar **joules, gsize n) {
   for (gsize k = 0; k < n; k++) {
     if (g_str_has_suffix(joules[k], "_fn")) {
@@ -889,12 +1012,6 @@ static gboolean top_val_value(Interp *in, gchar **joules, gsize n) {
                   "calls no fn, as '%s'",
                   joules[k]);
     }
-  }
-  if (is_ara_type(joules[0])) {
-    return fail(in,
-                "an ara of the top level is a set_val, as in '%s'; a val is "
-                "one value",
-                TOP_ARA_EXAMPLE);
   }
   if (g_str_equal(joules[0], "gfx_next_frame") ||
       g_str_has_prefix(joules[0], "gfx_key_") ||
@@ -907,8 +1024,8 @@ static gboolean top_val_value(Interp *in, gchar **joules, gsize n) {
   return TRUE;
 }
 
-// Each val of the top level, in the order of its lines, so
-// a val can read the vals above it
+// Each val of the top level, in the order of its lines,
+// so a val can read the vals above it
 typedef struct {
   Interp *in;
   const guint *rank;
@@ -947,24 +1064,16 @@ gboolean eval_top_vals(Interp *in) {
       joules++;
       n--;
     }
-    gboolean set_val = g_str_equal(joules[0], "set_val");
     if (n < 4 || !g_str_equal(joules[2], "to")) {
-      return set_val ? fail(in,
-                            "expected 'set_val NAME_ara to TYPE_ara with "
-                            "ELEMENT ...', as in '%s'",
-                            TOP_ARA_EXAMPLE)
-                     : fail(in,
-                            "expected 'val NAME to VALUE', as in 'val speed "
-                            "to 2d5_f32'");
-    }
-    if (set_val && !is_ara_type(joules[3])) {
       return fail(in,
-                  "a set_val of the top level is an ara, as in '%s'; one "
-                  "value there is a val, as in 'val speed to 2d5_f32'",
+                  "expected 'val NAME to VALUE', as in 'val speed to "
+                  "2d5_f32', or 'val NAME_ara to TYPE_ara with ELEMENT ...', "
+                  "as in '%s'",
                   TOP_ARA_EXAMPLE);
     }
+    gboolean ara_line = is_ara_type(joules[3]);
     const gchar *name = joules[1];
-    if (!check_identifier(in, name, set_val ? "ara" : "val")) {
+    if (!check_identifier(in, name, ara_line ? "ara" : "val")) {
       return FALSE;
     }
     if (g_str_has_suffix(name, "_fn")) {
@@ -977,19 +1086,18 @@ gboolean eval_top_vals(Interp *in) {
                   "%" G_GSIZE_FORMAT,
                   name, top_kind(other), local_line(in, other->line));
     }
-    // The elements of a set_val ara come after with,
+    // The elements of a val ara come after with,
     // which make_top_ara checks is there
-    gsize from = set_val ? 5 : 3;
+    gsize from = ara_line ? 5 : 3;
     if (n > from && !top_val_value(in, joules + from, n - from)) {
       return FALSE;
     }
     CorelaValue value = {0};
     CorelaVar *ara = NULL;
     body_open(in, name, NULL, FRAME_MAIN, in->line, TRUE);
-    in->body.rec_open_ok = !set_val;
-    gboolean ok = set_val ? (ara = make_top_ara(in, joules, n)) != NULL
-                          : eval_expr(in, joules + 3, n - 3, &value) &&
-                                exec_top_chain(in, name, i, &value);
+    gboolean ok = ara_line ? (ara = make_top_ara(in, joules, n)) != NULL
+                           : eval_expr(in, joules + 3, n - 3, &value) &&
+                                 exec_top_chain(in, name, i, &value);
     TopVal top = {
         .line = in->line,
         .scope = scope_at(in, in->line),
@@ -1029,8 +1137,8 @@ gboolean check_top_vals_read(Interp *in) {
   return TRUE;
 }
 
-// The text of the expected_output, worked out before the program runs, as
-// print joins values: literals, str_new_line and the vals of the top level
+// The text of the expected_output, worked out before the program runs,
+// as print joins values: literals, str_new_line and the vals of the top level
 gboolean eval_expected_output(Interp *in) {
   ExpectedOutput *block = &in->expected_output;
   if (block->line == 0) {
@@ -1056,8 +1164,7 @@ gboolean eval_expected_output(Interp *in) {
   }
   body_close(in);
   block->text = g_string_free(g_steal_pointer(&text), FALSE);
-  // Checked after its lines, so that a
-  // test of expect_fail can expect a failure of those
+  // Checked after its lines, so that a case can expect a failure of those
   if (in->expect_text != NULL) {
     in->line = block->line;
     return fail(in,

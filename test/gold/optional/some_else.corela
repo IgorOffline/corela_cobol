@@ -7,7 +7,7 @@
 // goes on to it on a then line, 'then some_else LEAVE'
 
 // Half of an even number, and none_i32 for an odd one
-fn half_fn n_i32 ret half_optional_i32
+def half_fn: n_i32 ret half_optional_i32
 di
   val rest to math_mod n_i32 2_i32
   if rest not_eq 0_i32
@@ -19,17 +19,17 @@ di
 do
 
 // A quarter of a number that halves twice, and -1 for any other
-fn quarter_fn n_i32 ret quarter_i32
+def quarter_fn: n_i32 ret quarter_i32
 di
-  val half to half_fn of n_i32
+  val half to half_fn with n_i32
     then some_else return -1_i32
-  val quarter to half_fn of half
+  val quarter to half_fn with half
     then some_else return -1_i32
   return quarter
 do
 
 // The name of a pick, if there is one
-fn greet_fn picked_optional_str ret greeting_str
+def greet_fn: picked_optional_str ret greeting_str
 di
   val name to picked_optional_str some_else return "nobody"_str
   val greeting to "Hi, "_str str_add name
@@ -38,12 +38,12 @@ do
 
 // Adds the halves of the even numbers from 0 to below last_i32, and stops at
 // the first number past 11 that is odd
-fn halves_fn last_i32 ret sum_i32
+def halves_fn: last_i32 ret sum_i32
 di
   var sum to 0_i32
   for n from 0_i32 to last_i32
   di
-    val half to half_fn of n
+    val half to half_fn with n
     if n gt 11_i32
     di
       val past to half some_else break
@@ -58,15 +58,71 @@ do
 
 main
 di
-  assert quarter_fn of 12_i32 expect 3_i32
-  assert quarter_fn of 6_i32 expect -1_i32
-  assert quarter_fn of 7_i32 expect -1_i32
-  assert greet_fn of "Ada"_str expect "Hi, Ada"_str
-  assert greet_fn of none_str expect "nobody"_str
+  assert quarter_fn with 12_i32 expect 3_i32
+  assert quarter_fn with 6_i32 expect -1_i32
+  assert quarter_fn with 7_i32 expect -1_i32
+  assert greet_fn with "Ada"_str expect "Hi, Ada"_str
+  assert greet_fn with none_str expect "nobody"_str
   // 0, 1, 2, 3, 4 and 5 for 0 to 11, then 6 for 12, and 13 stops it
-  assert halves_fn of 20_i32 expect 21_i32
+  assert halves_fn with 20_i32 expect 21_i32
   // main returns as a fn does, so here the value is there and it goes on
   val picked to 5_u32 as optional_u32
   val count to picked some_else return exit_failure
   assert count expect 5_u32
+do
+
+// A var that is changed keeps its type, so some_else names a new one
+expect_fail "some_else names the value inside an optional, so it goes on the then lines of a val or var, as in 'val tree to nearest_tree_fn with x: x, z: z' and 'then some_else return false_bool', not of 'shown to'"_str
+di
+  def half_fn: n_i32 ret half_optional_i32
+  di
+    val half to math_divide n_i32 2_i32
+    return half
+  do
+
+  main
+  di
+    var shown to 0_i32
+    shown to half_fn with 8_i32
+      then some_else return exit_failure
+    assert shown expect 4_i32
+  do
+do
+
+// some_else leaves the block; a value for none is some_or
+expect_fail "some_else leaves with return, break or continue, as in 'val tree to nearest some_else return false_bool'"_str
+di
+  main
+  di
+    val picked to none_i32
+    val shown to picked some_else 0_i32
+    assert shown expect 0_i32
+  do
+do
+
+// The result of a fn goes on to some_else on a then line
+expect_fail "some_else follows one value on a val or var line, as in 'val tree to nearest some_else return false_bool'; any other value goes on to it on a then line, as in 'then some_else return false_bool'"_str
+di
+  def half_fn: n_i32 ret half_optional_i32
+  di
+    val half to math_divide n_i32 2_i32
+    return half
+  do
+
+  main
+  di
+    val shown to half_fn with 8_i32 some_else return exit_failure
+    assert shown expect 4_i32
+  do
+do
+
+// An i32 is always there, so nothing makes it leave
+expect_fail "some_else takes an optional, but the value is an i32, which is always there; it needs no some_else"_str
+di
+  main
+  di
+    val count to 3_i32
+    val shown to count some_else return exit_failure
+    assert shown expect 3_i32
+  do
 do

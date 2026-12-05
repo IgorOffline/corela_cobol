@@ -2,7 +2,7 @@
 
 // The values of mono.ini are read as mono_GROUP_KEY, so walk_speed in the
 // group player is mono_player_walk_speed, with the type of its value
-fn speed_fn running_bool ret speed_f32
+def speed_fn: running_bool ret speed_f32
 di
   if running_bool
   di
@@ -13,8 +13,8 @@ do
 
 main
 di
-  assert speed_fn of false_bool expect 2d5_f32
-  assert speed_fn of true_bool expect 5d0_f32
+  assert speed_fn with false_bool expect 2d5_f32
+  assert speed_fn with true_bool expect 5d0_f32
   val greeting to "hello "_str str_add mono_player_name
   assert greeting expect "hello MonoCorela"_str
   var lives to mono_player_lives
@@ -29,4 +29,44 @@ di
   assert lives expect 3_i32
   assert mono_player_tint expect "FF8800"_hex_str
   assert mono_player_shadow expect "00000080"_hex8_str
+do
+
+// A name of the program can't start with mono_
+expect_fail "names starting with 'mono_' are the values of mono.ini"_str
+di
+  main
+  di
+    val mono_speed to 1d0_f32
+    assert mono_speed expect 1d0_f32
+  do
+do
+
+// A program reads only the values mono.ini has
+expect_fail "is not in mono.ini"_str
+di
+  main
+  di
+    val jump to mono_player_jump_speed
+    assert jump expect 1d0_f32
+  do
+do
+
+// A value of mono.ini has the type of its literal, as walk_speed is an f32
+expect_fail "math_add works on one type"_str
+di
+  main
+  di
+    val faster to math_add mono_player_walk_speed 1d0_f64
+    assert faster expect 3d5_f64
+  do
+do
+
+// A value of mono.ini is read, never changed
+expect_fail "which programs read and don't change"_str
+di
+  main
+  di
+    mono_player_lives to 9_i32
+    assert mono_player_lives expect 9_i32
+  do
 do

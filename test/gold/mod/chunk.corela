@@ -6,7 +6,7 @@ mod "park.corela"_str
 
 pub val chunk_cells to math_multiply chunk_columns chunk_rows
 
-pub fn cells_fn chunks_i32 ret cells_i32
+pub def cells_fn: chunks_i32 ret cells_i32
 di
   val cells to math_multiply chunk_cells chunks_i32
   return cells

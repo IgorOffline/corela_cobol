@@ -1,9 +1,0 @@
-// print_str_add_end.corela
-
-expect_fail "str_add joins the values on each side of it, so it comes between two of them"_str
-
-// A str_add at the end of print has nothing to join
-main
-di
-  print "slot "_str str_add
-do

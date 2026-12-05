@@ -1,32 +1,32 @@
 // heap.corela
 
-// A fn gets its parameters on the stack first, copies of the caller's
-// values, then after with_val those on the heap it only reads, then after
-// with those on the heap it changes, the caller's own set_var: what the fn
-// changes of those is still there after the fn ends
-fn add_to_fn amount_i32 with total_i32
+// A fn gets its values on the stack, as copies of the caller's, and its
+// aras where the caller keeps them: one it only reads as a parameter like
+// any other, and one it changes with mut before it, the caller's own var,
+// so what the fn changes of it is still there after the fn ends. A value
+// the fn makes goes back after ret
+def add_to_fn: amount_i32, mut totals_i32_ara
 di
-  total_i32 to math_add total_i32 amount_i32
+  0_totals_i32_ara to math_add 0_totals_i32_ara amount_i32
 do
 
-// A parameter on the heap can be passed on to another fn
-fn add_twice_fn amount_i32 with total_i32
+// An ara on the heap can be passed on to another fn
+def add_twice_fn: amount_i32, mut totals_i32_ara
 di
-  call add_to_fn of amount: amount_i32, total: total_i32
-  call add_to_fn of amount: amount_i32, total: total_i32
+  call add_to_fn with amount: amount_i32, totals: totals_i32_ara
+  call add_to_fn with amount: amount_i32, totals: totals_i32_ara
 do
 
-// A parameter after with_val is read where the caller keeps it, a set_val or
-// a set_var
-fn doubled_fn with_val base_i32 ret doubled_i32
+// An ara without mut is read where the caller keeps it, a val or a var
+def doubled_fn: bases_i32_ara ret doubled_i32
 di
-  val doubled to math_multiply base_i32 2_i32
+  val doubled to math_multiply 0_bases_i32_ara 2_i32
   return doubled
 do
 
-// A parameter on the stack is a copy, so the fn can change it for itself,
+// A value on the stack is a copy, so the fn can change it for itself,
 // and the caller's value stays as it was
-fn bumped_fn n_i32 ret bumped_i32
+def bumped_fn: n_i32 ret bumped_i32
 di
   n_i32 to math_add n_i32 1_i32
   return n_i32
@@ -34,34 +34,35 @@ do
 
 main
 di
-  set_var total to 1_i32
-  call add_to_fn of amount: 4_i32, total: total
-  assert total expect 5_i32
-  call add_twice_fn of amount: 10_i32, total: total
+  var totals_ara to i32_ara max_len 1_u32 filled 1_i32
+  call add_to_fn with amount: 4_i32, totals: totals_ara
+  assert 0_totals_ara expect 5_i32
+  call add_twice_fn with amount: 10_i32, totals: totals_ara
+  assert 0_totals_ara expect 25_i32
+  val total to 0_totals_ara
+  assert bumped_fn with total expect 26_i32
   assert total expect 25_i32
-  assert bumped_fn of total expect 26_i32
-  assert total expect 25_i32
-  // A set_val can't change, so it goes to a fn as a copy or after with_val
-  set_val fixed to 21_i32
-  assert bumped_fn of fixed expect 22_i32
-  assert doubled_fn of fixed expect 42_i32
-  assert doubled_fn of total expect 50_i32
-  // Heap memory is freed at the do of the block that declared it, so each
-  // pass of a loop gets a fresh set_val
+  // A val ara can't change, so it goes to a fn without mut
+  val fixed_ara to i32_ara with 21_i32
+  assert doubled_fn with fixed_ara expect 42_i32
+  assert doubled_fn with totals_ara expect 50_i32
+  // Heap memory is freed at the do of the block that declared it,
+  // so each pass of a loop gets a fresh ara
   var sum to 0_i32
   for n from 0_i32 to 4_i32
   di
-    set_val square to math_multiply n n
+    val squares_ara to i32_ara with n
+    val square to math_multiply 0_squares_ara n
     sum to math_add sum square
   do
   assert sum expect 14_i32
   // Once its block has ended, the name can be declared again
-  if true_bool
+  if sum gt 0_i32
   di
-    set_var scratch to 1_i32
-    scratch to 2_i32
-    assert scratch expect 2_i32
+    var scratch_ara to i32_ara max_len 1_u32 filled 1_i32
+    0_scratch_ara to 2_i32
+    assert 0_scratch_ara expect 2_i32
   do
-  set_val scratch to 3_i32
-  assert scratch expect 3_i32
+  val scratch_ara to i32_ara with 3_i32
+  assert 0_scratch_ara expect 3_i32
 do

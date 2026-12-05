@@ -48,8 +48,97 @@ di
   di
     return exit_failure
   do
-  else
+do
+
+// A condition asks what can change, so a bool literal is none;
+// while true_bool runs until a break, and is the one that stays
+expect_fail "'if true_bool' is known before the program runs, so it asks nothing"_str
+di
+  main
   di
-    pass
+    if true_bool
+    di
+      return exit_success
+    do
+    return exit_failure
+  do
+do
+
+// pass fills a block that has to be there, as the body of a fn;
+// an if that does nothing needs not be there at all
+expect_fail "an if that does nothing goes, with its block"_str
+di
+  main
+  di
+    val count to 3_i32
+    if count gt 2_i32
+    di
+      pass
+    do
+    assert count expect 3_i32
+  do
+do
+
+// An if that does nothing before an else asks the opposite,
+// and holds the block of the else
+expect_fail "an if that does nothing asks the opposite instead"_str
+di
+  main
+  di
+    val count to 3_i32
+    if count lt 3_i32
+    di
+      pass
+    do
+    else
+    di
+      assert count expect 3_i32
+    do
+  do
+do
+
+// An else that does nothing needs not be there at all
+expect_fail "an else that does nothing goes, with its block"_str
+di
+  main
+  di
+    val count to 3_i32
+    if count gt 2_i32
+    di
+      assert count expect 3_i32
+    do
+    else
+    di
+      pass
+    do
+  do
+do
+
+// pass says a block does nothing,
+// so it is never beside a line that does something
+expect_fail "pass fills a block that holds nothing else, and this one holds other lines, so pass goes"_str
+di
+  main
+  di
+    val count to 3_i32
+    while count gt 3_i32
+    di
+      pass
+      assert count expect 3_i32
+    do
+  do
+do
+
+// A block is never left empty, so one that has to be there and does nothing,
+// as the body of a fn, says so with pass
+expect_fail "a block that does nothing holds pass, as in 'di', then 'pass', then 'do'"_str
+di
+  def wait_fn
+  di
+  do
+
+  main
+  di
+    call wait_fn
   do
 do

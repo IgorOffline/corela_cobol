@@ -24,3 +24,14 @@ di
   gfx_next_frame
   assert gfx_mouse_locked expect false_bool
 do
+
+// The moves of the mouse are of a frame, so gfx_main reads them
+expect_fail "'gfx_mouse_move_x' is of a frame of gfx_main, and a val of the top level is worked out before it"_str
+di
+  val turn to gfx_mouse_move_x
+
+  gfx_main
+  di
+    val une_turn to turn
+  do
+do

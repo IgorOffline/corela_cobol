@@ -1,0 +1,34 @@
+// expect_fail.corela
+
+// A block of expect_fail is a case: a program of its own that fails,
+// and passes when its failure has the text after expect_fail
+
+// A failed assert is a failure as well: the program ends there,
+// and the assert it expects counts as passed
+expect_fail "assert failed: got 7, expected 8"_str
+di
+  main
+  di
+    val seven to math_add 3_i32 4_i32
+    assert seven expect 7_i32
+    assert seven expect 8_i32
+    assert seven expect 9_i32
+  do
+do
+
+// A failure the check pass can't see, as it doesn't know values,
+// is found when the program runs
+expect_fail "by zero"_str
+di
+  def divide_fn: a_i32, b_i32 ret q_i32
+  di
+    val q to math_divide a_i32 b_i32
+    return q
+  do
+
+  main
+  di
+    assert divide_fn with a: 8_i32, b: 2_i32 expect 4_i32
+    assert divide_fn with a: 1_i32, b: 0_i32 expect 0_i32
+  do
+do

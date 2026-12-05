@@ -1,10 +1,10 @@
 // ara_params.corela
 
-// An ara goes to a fn after with, on the heap, so the fn works on the
-// caller's ara itself; a fn that only reads it gets it after with_val
+// An ara goes to a fn with mut before it, on the heap, so the fn works on
+// the caller's ara itself; a fn that only reads it gets it without mut
 
 // Two ara parameters, and the caller can pass one ara as both
-fn copy_fn with from_i32_ara into_i32_ara
+def copy_fn: from_i32_ara, mut into_i32_ara
 di
   for i from 0_u32 to ara_len from_i32_ara
   di
@@ -13,18 +13,18 @@ di
 do
 
 // A fn passes its ara on, here to itself, and each call sees one ara
-fn count_up_fn at_u32 with steps_u32_ara
+def count_up_fn: at_u32, mut steps_u32_ara
 di
   if at_u32 lt ara_len steps_u32_ara
   di
     at_u32_steps_u32_ara to at_u32
     val next to math_add at_u32 1_u32
-    call count_up_fn of at: next, steps: steps_u32_ara
+    call count_up_fn with at: next, steps: steps_u32_ara
   do
 do
 
 // One element of an optional_TYPE_ara is an optional, and goes as one
-fn is_set_fn element_optional_i32 ret set_bool
+def is_set_fn: element_optional_i32 ret set_bool
 di
   if some element_optional_i32 to une_value
   di
@@ -33,22 +33,161 @@ di
   return false_bool
 do
 
+// A parameter with mut stands anywhere in the list of a def line, before,
+// between or after the others
+def scale_fn: factor_i32, mut values_i32_ara, offset_i32, bases_i32_ara
+di
+  for value with i in values_i32_ara
+  di
+    i_values_i32_ara to math_multiply value factor_i32
+      then math_add offset_i32
+      then math_add 0_bases_i32_ara
+  do
+do
+
+def first_fn: mut values_i32_ara, value_i32
+di
+  0_values_i32_ara to value_i32
+do
+
 main
 di
-  set_var source_ara to i32_ara max_len 3_u32 filled 0_i32
-  set_var target_ara to i32_ara max_len 3_u32 filled -1_i32
+  var source_ara to i32_ara max_len 3_u32 filled 0_i32
+  var target_ara to i32_ara max_len 3_u32 filled -1_i32
   1_source_ara to 7_i32
-  call copy_fn of from: source_ara, into: target_ara
+  call copy_fn with from: source_ara, into: target_ara
   assert 1_target_ara expect 7_i32
   assert 0_target_ara expect 0_i32
-  call copy_fn of from: source_ara, into: source_ara
+  call copy_fn with from: source_ara, into: source_ara
   assert 1_source_ara expect 7_i32
-  set_var steps_ara to u32_ara max_len 5_u32 filled 9_u32
-  call count_up_fn of at: 0_u32, steps: steps_ara
+  var steps_ara to u32_ara max_len 5_u32 filled 9_u32
+  call count_up_fn with at: 0_u32, steps: steps_ara
   assert 0_steps_ara expect 0_u32
   assert 4_steps_ara expect 4_u32
-  set_var picks_ara to optional_i32_ara max_len 3_u32
+  var picks_ara to optional_i32_ara max_len 3_u32
   1_picks_ara to 7_i32
-  assert is_set_fn of 1_picks_ara expect true_bool
-  assert is_set_fn of 2_picks_ara expect false_bool
+  assert is_set_fn with 1_picks_ara expect true_bool
+  assert is_set_fn with 2_picks_ara expect false_bool
+
+  var values_ara to i32_ara with 1_i32 2_i32 3_i32
+  val bases_ara to i32_ara with 20_i32
+  call scale_fn with factor: 10_i32, values: values_ara, offset: 1_i32
+    with bases: bases_ara
+  assert 0_values_ara expect 31_i32
+  assert 2_values_ara expect 51_i32
+  call first_fn with values: values_ara, value: 5_i32
+  assert 0_values_ara expect 5_i32
+do
+
+// A fn only reads an ara without mut before it
+expect_fail "'values_i32_ara' has no mut before it, so the fn only reads its elements; a fn that changes them has mut before it, as in 'def fill_fn: value_i32, mut values_i32_ara'"_str
+di
+  def clear_fn: values_i32_ara
+  di
+    0_values_i32_ara to 0_i32
+  do
+
+  main
+  di
+    var values_ara to i32_ara with 1_i32 2_i32
+    call clear_fn with values_ara
+    assert 0_values_ara expect 0_i32
+  do
+do
+
+// An ara parameter takes an ara, and one i32 is none
+expect_fail "an ara is declared as in 'var NAME_ara to i32_ara max_len 8_u32'"_str
+di
+  def first_fn: values_i32_ara ret first_optional_i32
+  di
+    return 0_values_i32_ara
+  do
+
+  main
+  di
+    var count to 3_i32
+    assert first_fn with count expect 3_i32
+  do
+do
+
+// A fn that only reads an ara can't hand it to a fn that changes it
+expect_fail "'fill_fn' changes into_i32_ara, which has mut before it, so it needs a var, but 'from_i32_ara' is a parameter without mut and can't be changed"_str
+di
+  def fill_fn: mut into_i32_ara
+  di
+    0_into_i32_ara to 1_i32
+  do
+
+  def copy_fn: from_i32_ara
+  di
+    call fill_fn with from_i32_ara
+  do
+
+  main
+  di
+    val primes_ara to i32_ara with 2_i32 3_i32
+    call copy_fn with primes_ara
+  do
+do
+
+// An i64_ara is not an i32_ara, as an ara param takes one element type
+expect_fail "'first_fn' needs an i32_ara for values_i32_ara, but 'big_ara' is an i64_ara"_str
+di
+  def first_fn: values_i32_ara ret first_i32
+  di
+    return 0_values_i32_ara
+  do
+
+  main
+  di
+    var big_ara to i64_ara max_len 2_u32 filled 0_i64
+    assert first_fn with big_ara expect 0_i32
+  do
+do
+
+// A str_ara has each element there, and an optional_str_ara may have none,
+// so a parameter of one doesn't take the other
+expect_fail "'count_fn' needs a str_ara for names_str_ara, but 'names_ara' is an optional_str_ara"_str
+di
+  def count_fn: names_str_ara ret count_u32
+  di
+    val count to ara_len names_str_ara
+    return count
+  do
+
+  main
+  di
+    var names_ara to optional_str_ara max_len 2_u32
+    assert count_fn with names_ara expect 2_u32
+  do
+do
+
+// A fn that only reads an ara takes it without mut
+expect_fail "'values_i32_ara' never changes, so the fn only reads it, and it goes without mut, as in 'def first_fn: values_i32_ara ret first_i32'"_str
+di
+  def first_fn: mut values_i32_ara ret first_i32
+  di
+    return 0_values_i32_ara
+  do
+
+  main
+  di
+    var values_ara to i32_ara with 1_i32 2_i32
+    assert first_fn with values_ara expect 1_i32
+  do
+do
+
+// A val ara goes to a fn without mut, which only reads it
+expect_fail "but 'primes_ara' is a val and can't be changed; a fn that only reads it takes it without mut"_str
+di
+  def fill_fn: mut into_i32_ara
+  di
+    0_into_i32_ara to 1_i32
+  do
+
+  main
+  di
+    val primes_ara to i32_ara with 2_i32 3_i32
+    call fill_fn with primes_ara
+  do
 do

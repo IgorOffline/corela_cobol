@@ -17,19 +17,19 @@ lega di
 lega do
 
 // items
-lega fn
+lega def
 lega ret
 
-// tests: a program that passes by failing, as expect_fail "is never read"_str
+// tests
 lega expect_fail
 
 // statements
 lega assert
 lega expect
-lega of
 lega return
 lega to
 lega val
+lega with
 
 // math
 lega math_add

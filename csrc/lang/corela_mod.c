@@ -171,7 +171,7 @@ static gboolean has_item(const gchar *text) {
     g_strstrip(lines[i]);
     gsize len = strcspn(lines[i], " \t\r");
     g_autofree gchar *head = g_strndup(lines[i], len);
-    if (g_str_equal(head, "fn") || g_str_equal(head, "pub") ||
+    if (g_str_equal(head, "def") || g_str_equal(head, "pub") ||
         g_str_equal(head, "rec")) {
       return TRUE;
     }
@@ -393,26 +393,36 @@ gboolean check_text(Interp *in, const gchar *path, const gchar *text,
   return ok;
 }
 
-// A line that starts with of gives more 'NAME: VALUE' pairs to the line
-// right above it, in its file, so every pass reads them as one line,
-// at the first
-static gboolean join_of_lines(Interp *in, GPtrArray *all) {
+// A line that starts with with gives more to the line right above it,
+// in its file:
+// more 'NAME: VALUE' pairs to a call, a gfx statement or a rec,
+// or more elements to an ara, so every pass reads them as one line, at the first
+static gboolean join_with_lines(Interp *in, GPtrArray *all) {
   gsize into = G_MAXSIZE;
   for (gsize i = 0; i < all->len; i++) {
     gchar *line = g_ptr_array_index(all, i);
-    gboolean of = g_str_has_prefix(line, "of") &&
-                  (line[2] == '\0' || line[2] == ' ' || line[2] == '\t');
-    if (!of) {
+    gboolean with = g_str_has_prefix(line, "with") &&
+                    (line[4] == '\0' || line[4] == ' ' || line[4] == '\t');
+    if (!with) {
       into = is_code(line) ? i : G_MAXSIZE;
       continue;
     }
     in->line = i + 1;
-    if (into == G_MAXSIZE || g_array_index(in->line_source, guint, into) !=
-                                 g_array_index(in->line_source, guint, i)) {
+    // A line of one word, as di or return, takes nothing more
+    if (into == G_MAXSIZE ||
+        strpbrk(g_ptr_array_index(all, into), " \t") == NULL ||
+        g_array_index(in->line_source, guint, into) !=
+            g_array_index(in->line_source, guint, i)) {
       return fail(in,
-                  "a line that starts with of gives more values to the line "
-                  "right above it, as in 'call burst_fn of x: x, y: y' and "
-                  "then 'of z: z'");
+                  "a line that starts with with gives more to the line right "
+                  "above it, as in 'call burst_fn with x: x, y: y' and then "
+                  "'with z: z'");
+    }
+    // The line is stripped, so a with of nothing ends it
+    if (line[4] == '\0') {
+      return fail(in,
+                  "with gives more to the line above it, so a pair or an "
+                  "element follows it, as in 'with z: z'");
     }
     gchar *joined = g_strconcat(g_ptr_array_index(all, into), " ", line, NULL);
     g_free(g_ptr_array_index(all, into));
@@ -423,31 +433,210 @@ static gboolean join_of_lines(Interp *in, GPtrArray *all) {
   return TRUE;
 }
 
+// The value of a line that starts a chain,
+// after the to of a val, var,
+// pub val or 'NAME to', or NULL
+static const gchar *chain_value(const gchar *line, gsize *prefix) {
+  const gchar *to = strstr(line, " to ");
+  if (to == NULL || memchr(line, '"', (gsize)(to - line)) != NULL) {
+    return NULL;
+  }
+  g_autofree gchar *head = g_strndup(line, (gsize)(to - line));
+  g_auto(GStrv) words = g_strsplit(head, " ", -1);
+  guint n = g_strv_length(words);
+  gboolean declares =
+      g_str_equal(words[0], "val") || g_str_equal(words[0], "var");
+  gboolean starts =
+      n == 1 || (n == 2 && declares) ||
+      (n == 3 && g_str_equal(words[0], "pub") && g_str_equal(words[1], "val"));
+  if (!starts) {
+    return NULL;
+  }
+  *prefix = (gsize)(to - line) + 4;
+  return to + 4;
+}
+
+// One joule: a name, a number or a str, with nothing after it
+static gboolean one_joule(const gchar *value) {
+  if (value[0] == '"') {
+    const gchar *end = strchr(value + 1, '"');
+    return end != NULL && strchr(end, ' ') == NULL;
+  }
+  return strchr(value, ' ') == NULL;
+}
+
+// The next line of code after i, or all->len
+static gsize next_code(GPtrArray *all, gsize i) {
+  gsize next = i + 1;
+  while (next < all->len && !is_code(g_ptr_array_index(all, next))) {
+    next++;
+  }
+  return next;
+}
+
+// A chain starts with an operation, and each then line does one more,
+// so a value alone on its first line goes into the first operation;
+// a call of a fn that takes nothing is an operation of its own
+static gboolean check_chain_starts(Interp *in, GPtrArray *all) {
+  for (gsize i = 0; i < all->len; i++) {
+    const gchar *line = g_ptr_array_index(all, i);
+    gsize next = next_code(all, i);
+    if (!is_code(line) || next == all->len ||
+        !g_str_has_prefix(g_ptr_array_index(all, next), "then ")) {
+      continue;
+    }
+    gsize prefix = 0;
+    const gchar *value = chain_value(line, &prefix);
+    if (value == NULL || !one_joule(value) || g_str_has_suffix(value, "_fn")) {
+      continue;
+    }
+    const gchar *step =
+        (const gchar *)g_ptr_array_index(all, next) + strlen("then ");
+    // A str goes on with str_add lines, which exec_then says
+    if (g_str_has_prefix(step, "str_add")) {
+      continue;
+    }
+    gsize after = next_code(all, next);
+    gboolean more = after < all->len &&
+                    g_str_has_prefix(g_ptr_array_index(all, after), "then ");
+    // as, some_or and some_else follow their value, and the others lead it
+    gboolean follows = g_str_has_prefix(step, "as ") ||
+                       g_str_has_prefix(step, "some_or ") ||
+                       g_str_has_prefix(step, "some_else ");
+    g_autofree gchar *start = g_strndup(line, prefix);
+    g_autofree gchar *op = g_strdup(step);
+    gchar *rest = strchr(op, ' ');
+    if (rest != NULL) {
+      *rest++ = '\0';
+    }
+    g_autofree gchar *meant =
+        follows        ? g_strdup_printf("%s%s %s", start, value, step)
+        : rest != NULL ? g_strdup_printf("%s%s %s %s", start, op, value, rest)
+                       : g_strdup_printf("%s%s %s", start, op, value);
+    in->line = i + 1;
+    return fail(in,
+                "a chain starts with an operation, so '%s' goes into the "
+                "first one, as in '%s'%s",
+                value, meant,
+                more ? ", and the then lines after that one stay" : "");
+  }
+  return TRUE;
+}
+
+// A block and what checks its pass: the line of its head and of its di,
+// how many lines it holds of its own, and the line of its pass
+typedef struct {
+  gsize head;
+  gsize open;
+  gsize count;
+  gsize pass;
+} PassBlock;
+
+// The word of an if, else if or else that heads a block, or NULL
+static const gchar *branch_word(const gchar *head) {
+  return g_str_has_prefix(head, "if ")        ? "if"
+         : g_str_has_prefix(head, "else if ") ? "else if"
+         : g_str_equal(head, "else")          ? "else"
+                                              : NULL;
+}
+
 // A block that does nothing holds pass, so an empty one is never a body left
-// out by mistake; a rec lists its fields and an expected_output the lines it
-// prints, which have their own checks
-static gboolean check_empty_blocks(Interp *in, GPtrArray *all) {
-  const gchar *head = "";
+// out by mistake, and pass fills a block that holds nothing else, where a
+// block has to be, as the body of a fn or of gfx_camera_3d; an if, else if
+// or else that does nothing goes, or asks the opposite when an else follows
+// it. A rec lists its fields and an expected_output the lines it prints,
+// which have their own checks
+static gboolean check_pass(Interp *in, GPtrArray *all) {
+  g_autoptr(GArray) blocks = g_array_new(FALSE, FALSE, sizeof(PassBlock));
+  gsize last = all->len;
   for (gsize i = 0; i < all->len; i++) {
     const gchar *line = g_ptr_array_index(all, i);
     if (!is_code(line)) {
       continue;
     }
-    gsize next = i + 1;
-    while (next < all->len && !is_code(g_ptr_array_index(all, next))) {
-      next++;
+    if (g_str_equal(line, "di")) {
+      // The head of a block is its first line, before its and and or lines
+      gsize head = last;
+      while (head < all->len &&
+             (g_str_has_prefix(g_ptr_array_index(all, head), "and ") ||
+              g_str_has_prefix(g_ptr_array_index(all, head), "or "))) {
+        gsize back = head;
+        while (back > 0 && !is_code(g_ptr_array_index(all, back - 1))) {
+          back--;
+        }
+        head = back > 0 ? back - 1 : all->len;
+      }
+      PassBlock block = {.head = head, .open = i, .count = 0, .pass = all->len};
+      g_array_append_val(blocks, block);
+    } else if (g_str_equal(line, "do") && blocks->len > 0) {
+      PassBlock block = g_array_index(blocks, PassBlock, blocks->len - 1);
+      g_array_set_size(blocks, blocks->len - 1);
+      const gchar *head =
+          block.head < all->len ? g_ptr_array_index(all, block.head) : "";
+      const gchar *word = branch_word(head);
+      gboolean listing = g_str_has_prefix(head, "rec ") ||
+                         g_str_has_prefix(head, "pub rec ") ||
+                         g_str_equal(head, "expected_output");
+      gboolean nothing = block.count == 0 || block.pass < all->len;
+      if (block.count == 0 && word == NULL && !listing) {
+        in->line = block.open + 1;
+        return fail(in,
+                    "a block that does nothing holds pass, as in 'di', then "
+                    "'pass', then 'do'");
+      }
+      if (block.pass < all->len && block.count > 1) {
+        in->line = block.pass + 1;
+        return fail(in,
+                    "pass fills a block that holds nothing else, and this "
+                    "one holds other lines, so pass goes");
+      }
+      if (nothing && word != NULL) {
+        gsize next = i + 1;
+        while (next < all->len && !is_code(g_ptr_array_index(all, next))) {
+          next++;
+        }
+        gboolean followed =
+            next < all->len &&
+            (g_str_has_prefix(g_ptr_array_index(all, next), "else ") ||
+             g_str_equal(g_ptr_array_index(all, next), "else"));
+        in->line = block.head + 1;
+        if (followed && !g_str_equal(word, "else")) {
+          return fail(in,
+                      "an %s that does nothing asks the opposite instead, "
+                      "and holds the block of what follows it, as in 'if "
+                      "count ge 3_i32' and that block for 'if count lt "
+                      "3_i32', 'di', 'pass', 'do', then 'else' and that "
+                      "block",
+                      word);
+        }
+        return fail(in, "an %s that does nothing goes, with its block", word);
+      }
+    } else if (blocks->len > 0) {
+      PassBlock *block = &g_array_index(blocks, PassBlock, blocks->len - 1);
+      block->count++;
+      if (g_str_equal(line, "pass")) {
+        block->pass = i;
+      }
     }
-    gboolean listing = g_str_has_prefix(head, "rec ") ||
-                       g_str_has_prefix(head, "pub rec ") ||
-                       g_str_equal(head, "expected_output");
-    if (g_str_equal(line, "di") && next < all->len &&
-        g_str_equal(g_ptr_array_index(all, next), "do") && !listing) {
-      in->line = i + 1;
-      return fail(in,
-                  "a block that does nothing holds pass, as in 'di', then "
-                  "'pass', then 'do'");
+    last = i;
+  }
+  return TRUE;
+}
+
+// 'count to count' leaves count as it was,
+// so a line changes a name to what it is not
+static gboolean check_self_assign(Interp *in, GPtrArray *all) {
+  for (gsize i = 0; i < all->len; i++) {
+    const gchar *line = g_ptr_array_index(all, i);
+    const gchar *to = strstr(line, " to ");
+    gsize len = to != NULL ? (gsize)(to - line) : 0;
+    if (!is_code(line) || to == NULL || strchr(line, ' ') != to ||
+        strlen(to + 4) != len || strncmp(line, to + 4, len) != 0) {
+      continue;
     }
-    head = line;
+    in->line = i + 1;
+    return fail(in, "'%s' leaves %.*s as it is, so the line goes", line,
+                (int)(to - line), line);
   }
   return TRUE;
 }
@@ -488,7 +677,8 @@ gboolean read_sources(Interp *in, const gchar *source, GPtrArray *all) {
       }
     }
   }
-  if (!join_of_lines(in, all) || !check_empty_blocks(in, all)) {
+  if (!join_with_lines(in, all) || !check_pass(in, all) ||
+      !check_self_assign(in, all) || !check_chain_starts(in, all)) {
     return FALSE;
   }
   g_ptr_array_add(all, NULL);
