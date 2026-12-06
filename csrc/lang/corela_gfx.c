@@ -65,6 +65,12 @@ static const GfxNames gfx_names[] = {
 // and buf gets the statement with its values in their order
 gboolean gfx_named(Interp *in, gchar ***joules, gsize *n, gchar **buf) {
   const gchar *head = (*joules)[0];
+  Joule *d = decoded(in, head);
+  if (d != NULL && d->gfx != NULL && d->gfx_n == *n) {
+    *joules = d->gfx;
+    *n = d->gfx_len;
+    return TRUE;
+  }
   for (gsize g = 0; g < G_N_ELEMENTS(gfx_names); g++) {
     const GfxNames *names = &gfx_names[g];
     if (!g_str_equal(head, names->head)) {
@@ -74,6 +80,12 @@ gboolean gfx_named(Interp *in, gchar ***joules, gsize *n, gchar **buf) {
     if (!named_values(in, head, head, names->names, names->count, *joules + 1,
                       *n - 1, buf + 1)) {
       return FALSE;
+    }
+    if (d != NULL) {
+      g_free(d->gfx);
+      d->gfx = g_memdup2(buf, (names->count + 1) * sizeof *buf);
+      d->gfx_n = *n;
+      d->gfx_len = names->count + 1;
     }
     *joules = buf;
     *n = names->count + 1;
@@ -233,8 +245,8 @@ gboolean in_camera_block(Interp *in) {
   if (!in->checking) {
     return in->camera;
   }
-  for (guint f = 0; f < in->body.frames->len; f++) {
-    if (g_array_index(in->body.frames, Frame, f).kind == FRAME_CAMERA) {
+  for (guint f = 0; f < in->body->frames_len; f++) {
+    if (in->body->frames[f].kind == FRAME_CAMERA) {
       return TRUE;
     }
   }
@@ -533,7 +545,7 @@ gboolean exec_gfx_mouse(Interp *in, gchar **joules, gsize n) {
 // what that eye sees; y is up, so the target is beside the eye. The block
 // opens in open_block, and the cubes after its camera are seen from there
 gboolean begin_camera(Interp *in, gchar **joules, gsize n) {
-  Head *h = &in->body.head;
+  Head *h = &in->body->head;
   if (!needs_window(in, joules[0])) {
     return FALSE;
   }
@@ -611,7 +623,7 @@ gboolean exec_gfx_cube(Interp *in, gchar **joules, gsize n) {
   }
   // The check pass checks a fn apart from its calls,
   // so a fn that draws a cube is called in the block as the program runs
-  if (!in_camera_block(in) && !(in->checking && in->body.fn != NULL)) {
+  if (!in_camera_block(in) && !(in->checking && in->body->fn != NULL)) {
     return fail(in,
                 "gfx_draw_cube draws in 3D, so it is in the block of "
                 "gfx_camera_3d, between its di and do");

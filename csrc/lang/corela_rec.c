@@ -54,7 +54,7 @@ static const gchar *article(const gchar *word) {
 
 RecType *rec_new(Interp *in, const gchar *name, gboolean pub) {
   RecType *rt = g_new0(RecType, 1);
-  g_strlcpy(rt->name, name, sizeof rt->name);
+  name_copy(rt->name, name, sizeof rt->name);
   g_snprintf(rt->word, sizeof rt->word, "%s%s", name, REC_SUFFIX);
   g_snprintf(rt->optional_word, sizeof rt->optional_word, "optional_%s",
              rt->word);
@@ -561,10 +561,10 @@ gint rec_field_read(Interp *in, const gchar *joule, CorelaValue *out,
     return 0;
   }
   CorelaVar *best = NULL;
-  for (guint i = in->body.stack_base; i < in->stack_len; i++) {
+  for (guint i = in->body->stack_base; i < in->stack_len; i++) {
     best = longer_rec_ending(&in->stack[i], joule, best);
   }
-  for (guint i = in->body.heap_mark; i < in->heap->len; i++) {
+  for (guint i = in->body->heap_mark; i < in->heap->len; i++) {
     best = longer_rec_ending(g_ptr_array_index(in->heap, i), joule, best);
   }
   const TopVal *top = NULL;

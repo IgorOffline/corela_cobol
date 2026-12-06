@@ -12,6 +12,18 @@ const STB_TRUETYPE: &str = "../gfx/stb/stb_truetype.h";
 const FONT_DIR: &str = "build/font";
 const CSRC: &str = "csrc";
 const BUILD: &str = "build";
+
+const GLIB_FLAGS: [&str; 7] = [
+    "-std=gnu11",
+    "-O2",
+    "-flto",
+    "-fPIC",
+    "-w",
+    "-DGLIB_COMPILATION",
+    "-DG_LOG_DOMAIN=\"GLib\"",
+];
+
+const GLIB_MADE: &str = "glib.made";
 const LANG: [&str; 9] = [
     "corela_decode",
     "corela_eval",
@@ -221,7 +233,10 @@ fn compile_all(cc: &str, root: &Path, jobs: Vec<Vec<String>>) -> Result<(), Stri
 fn build_glib(build: &Build) {
     let root = &build.root;
     let out = root.join(BUILD);
-    if out.join("libglib-2.0.a").is_file() {
+    let made = format!("{GLIB_VERSION} {} {}\n", build.cc, GLIB_FLAGS.join(" "));
+    if out.join("libglib-2.0.a").is_file()
+        && fs::read_to_string(out.join(GLIB_MADE)).ok().as_deref() == Some(made.as_str())
+    {
         return;
     }
     note(&format!(
@@ -266,15 +281,8 @@ fn build_glib(build: &Build) {
         let object = out
             .join("obj")
             .join(format!("{}.o", source.replace('/', "_")));
-        let mut args = strings(&[
-            "-std=gnu11",
-            "-O2",
-            "-fPIC",
-            "-w",
-            "-DGLIB_COMPILATION",
-            "-DG_LOG_DOMAIN=\"GLib\"",
-            "-DGLIB_CHARSETALIAS_DIR=\"/usr/local/lib\"",
-        ]);
+        let mut args = strings(&GLIB_FLAGS);
+        args.push("-DGLIB_CHARSETALIAS_DIR=\"/usr/local/lib\"".to_string());
         for include in [
             out.clone(),
             out.join("glib"),
@@ -299,6 +307,7 @@ fn build_glib(build: &Build) {
     args.push(path(out.join("libglib-2.0.a")));
     args.extend(objects);
     run(root, "ar", &args);
+    fs::write(out.join(GLIB_MADE), made).unwrap_or_else(|e| fail(&format!("{GLIB_MADE}: {e}")));
 }
 
 // The language of corela_lega/lega.corela,
@@ -346,6 +355,12 @@ fn configure(root: PathBuf, sanitize: bool, no_gfx: bool) -> Build {
     let cc = std::env::var("CC").unwrap_or_else(|_| "clang".to_string());
     let mut cflags = strings(&["-std=c11", "-Wall", "-Wextra", "-O2"]);
     let mut ldflags = Vec::new();
+    // On Linux the linker optimizes corela and the GLib built with it as one
+    // program; MSYS2 links the GLib of its packages
+    if matches!(platform, Platform::Linux) {
+        cflags.push("-flto".to_string());
+        ldflags.push("-flto".to_string());
+    }
     if sanitize {
         if !matches!(platform, Platform::Linux) {
             fail("--sanitize builds on Linux only");
@@ -365,7 +380,9 @@ fn configure(root: PathBuf, sanitize: bool, no_gfx: bool) -> Build {
         cflags.extend(san.clone());
         // The sanitizer is the allocator, so os_heap_bytes asks it
         cflags.push("-DCORELA_SANITIZE".to_string());
+
         ldflags = san;
+        ldflags.push("-flto".to_string());
         note("--sanitize (ASan + UBSan)");
     }
     let (glib_cflags, glib_libs) = match platform {

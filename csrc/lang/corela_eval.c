@@ -399,7 +399,7 @@ gboolean is_keyword(const gchar *s) {
 }
 
 CorelaVar *find_stack(Interp *in, const gchar *name) {
-  for (guint i = in->body.stack_base; i < in->stack_len; i++) {
+  for (guint i = in->body->stack_base; i < in->stack_len; i++) {
     if (g_str_equal(in->stack[i].name, name)) {
       return &in->stack[i];
     }
@@ -408,7 +408,7 @@ CorelaVar *find_stack(Interp *in, const gchar *name) {
 }
 
 CorelaVar *find_heap(Interp *in, const gchar *name, guint *index) {
-  for (guint i = in->body.heap_mark; i < in->heap->len; i++) {
+  for (guint i = in->body->heap_mark; i < in->heap->len; i++) {
     CorelaVar *var = g_ptr_array_index(in->heap, i);
     if (g_str_equal(var->name, name)) {
       if (index != NULL) {
@@ -596,10 +596,10 @@ CorelaVar *ara_ending(Interp *in, const gchar *joule) {
     return known;
   }
   CorelaVar *best = NULL;
-  for (guint i = in->body.stack_base; i < in->stack_len; i++) {
+  for (guint i = in->body->stack_base; i < in->stack_len; i++) {
     best = longer_ara_ending(&in->stack[i], joule, best);
   }
-  for (guint i = in->body.heap_mark; i < in->heap->len; i++) {
+  for (guint i = in->body->heap_mark; i < in->heap->len; i++) {
     best = longer_ara_ending(g_ptr_array_index(in->heap, i), joule, best);
   }
   for (guint i = 0; i < in->top_vals->len; i++) {
@@ -667,14 +667,13 @@ static void element_learn(Interp *in, const gchar *joule, Joule *d,
 }
 
 gint element_of(Interp *in, const gchar *joule, CorelaVar **out, guint *index) {
-  // The name of an ara ends in _ara, and so does each element of one
-  if (!g_str_has_suffix(joule, ARA_SUFFIX)) {
-    return 0;
-  }
   Joule *d = decoded(in, joule);
   if (d != NULL && d->ara.kind != PLACE_NONE &&
       element_known(in, joule, d, out, index)) {
     return 1;
+  }
+  if (!g_str_has_suffix(joule, ARA_SUFFIX)) {
+    return 0;
   }
   CorelaVar *named = NULL;
   gint found = element_found(in, joule, out, index, &named);
@@ -1414,8 +1413,8 @@ static gboolean eval_word(Interp *in, const gchar *joule, CorelaValue *out) {
   }
 
   gpointer line;
-  if (in->body.out_of_scope_at != NULL &&
-      g_hash_table_lookup_extended(in->body.out_of_scope_at, joule, NULL,
+  if (in->body->out_of_scope_at != NULL &&
+      g_hash_table_lookup_extended(in->body->out_of_scope_at, joule, NULL,
                                    &line)) {
     return fail(in,
                 "'%s' went out of scope at the 'do' on line %" G_GSIZE_FORMAT,
