@@ -561,10 +561,10 @@ gint rec_field_read(Interp *in, const gchar *joule, CorelaValue *out,
     return 0;
   }
   CorelaVar *best = NULL;
-  for (guint i = in->body.stack_base; i < in->stack_len; i++) {
+  for (guint i = in->body->stack_base; i < in->stack_len; i++) {
     best = longer_rec_ending(&in->stack[i], joule, best);
   }
-  for (guint i = in->body.heap_mark; i < in->heap->len; i++) {
+  for (guint i = in->body->heap_mark; i < in->heap->len; i++) {
     best = longer_rec_ending(g_ptr_array_index(in->heap, i), joule, best);
   }
   const TopVal *top = NULL;

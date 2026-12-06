@@ -47,19 +47,27 @@ static const struct {
     {"print", LINE_PRINT},
 };
 
-static LineKind line_kind(const gchar *head) {
+static LineKind line_kind(gchar **joules, guint n) {
+  const gchar *head = joules[0];
   for (gsize i = 0; i < G_N_ELEMENTS(line_words); i++) {
     if (g_str_equal(head, line_words[i].word)) {
       return line_words[i].kind;
     }
   }
-  return LINE_OTHER;
+  if (n < 3 || !g_str_equal(joules[1], "to") ||
+      g_str_has_prefix(head, "gfx_") || g_str_has_suffix(head, "_fn")) {
+    return LINE_OTHER;
+  }
+  return g_str_has_suffix(head, ARA_SUFFIX) ? LINE_ELEMENT_TO : LINE_TO;
 }
 
 static void line_joules_free(gpointer p) {
   LineJoules *line = p;
   if (line == NULL) {
     return;
+  }
+  for (guint k = 0; k < line->joules->len; k++) {
+    g_free(line->decoded[k].call);
   }
   g_ptr_array_unref(line->joules);
   g_free(line->decoded);
@@ -90,8 +98,7 @@ LineJoules *line_joules(Interp *in, gsize index) {
     return NULL;
   }
   guint n = line->joules->len;
-  line->kind =
-      n > 0 ? line_kind(g_ptr_array_index(line->joules, 0)) : LINE_OTHER;
+  line->kind = n > 0 ? line_kind((gchar **)line->joules->pdata, n) : LINE_OTHER;
   line->decoded = g_new0(Joule, MAX(n, 1));
   // A slot is a byte, so the joules after the 255th are worked out each time
   line->slot = g_new0(guint8, line->len + 1);
@@ -109,7 +116,7 @@ LineJoules *line_joules(Interp *in, gsize index) {
 // What the running program found the joule of the line running now to be,
 // or NULL for the check pass and a text of no line, such as a part of one
 Joule *decoded(Interp *in, const gchar *joule) {
-  const LineJoules *line = in->body.now;
+  const LineJoules *line = in->body->now;
   if (in->checking || line == NULL) {
     return NULL;
   }
@@ -122,7 +129,7 @@ Joule *decoded(Interp *in, const gchar *joule) {
 
 // The same, for the joules of the line running now from joules[0] on
 Joule *decoded_at(Interp *in, gchar **joules) {
-  const LineJoules *line = in->body.now;
+  const LineJoules *line = in->body->now;
   if (in->checking || line == NULL) {
     return NULL;
   }
@@ -149,12 +156,12 @@ CorelaVar *place_var(Interp *in, Place place, const gchar *name, gsize len) {
     case PLACE_NONE:
       return NULL;
     case PLACE_STACK: {
-      guint at = in->body.stack_base + place.at;
+      guint at = in->body->stack_base + place.at;
       var = at < in->stack_len ? &in->stack[at] : NULL;
       break;
     }
     case PLACE_HEAP: {
-      guint at = in->body.heap_mark + place.at;
+      guint at = in->body->heap_mark + place.at;
       var = at < in->heap->len ? g_ptr_array_index(in->heap, at) : NULL;
       break;
     }
@@ -171,14 +178,14 @@ CorelaVar *place_var(Interp *in, Place place, const gchar *name, gsize len) {
 
 // Where var is, as the body running now sees it
 Place place_of(Interp *in, CorelaVar *var) {
-  CorelaVar *first = &in->stack[in->body.stack_base];
+  CorelaVar *first = &in->stack[in->body->stack_base];
   CorelaVar *end = &in->stack[in->stack_len];
   if (var >= first && var < end) {
     return (Place){PLACE_STACK, (guint)(var - first)};
   }
-  for (guint i = in->body.heap_mark; i < in->heap->len; i++) {
+  for (guint i = in->body->heap_mark; i < in->heap->len; i++) {
     if (g_ptr_array_index(in->heap, i) == var) {
-      return (Place){PLACE_HEAP, i - in->body.heap_mark};
+      return (Place){PLACE_HEAP, i - in->body->heap_mark};
     }
   }
   for (guint i = 0; i < in->top_vals->len; i++) {

@@ -233,8 +233,8 @@ gboolean in_camera_block(Interp *in) {
   if (!in->checking) {
     return in->camera;
   }
-  for (guint f = 0; f < in->body.frames->len; f++) {
-    if (g_array_index(in->body.frames, Frame, f).kind == FRAME_CAMERA) {
+  for (guint f = 0; f < in->body->frames->len; f++) {
+    if (g_array_index(in->body->frames, Frame, f).kind == FRAME_CAMERA) {
       return TRUE;
     }
   }
@@ -533,7 +533,7 @@ gboolean exec_gfx_mouse(Interp *in, gchar **joules, gsize n) {
 // what that eye sees; y is up, so the target is beside the eye. The block
 // opens in open_block, and the cubes after its camera are seen from there
 gboolean begin_camera(Interp *in, gchar **joules, gsize n) {
-  Head *h = &in->body.head;
+  Head *h = &in->body->head;
   if (!needs_window(in, joules[0])) {
     return FALSE;
   }
@@ -611,7 +611,7 @@ gboolean exec_gfx_cube(Interp *in, gchar **joules, gsize n) {
   }
   // The check pass checks a fn apart from its calls,
   // so a fn that draws a cube is called in the block as the program runs
-  if (!in_camera_block(in) && !(in->checking && in->body.fn != NULL)) {
+  if (!in_camera_block(in) && !(in->checking && in->body->fn != NULL)) {
     return fail(in,
                 "gfx_draw_cube draws in 3D, so it is in the block of "
                 "gfx_camera_3d, between its di and do");

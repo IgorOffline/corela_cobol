@@ -128,12 +128,12 @@ static void free_unheld(Interp *in) {
 // whose left side is a str that no var holds yet,
 // so the strs are freed only in the body of main or gfx_main
 gboolean str_free_here(Interp *in, const gchar *head) {
-  if (in->body.fn != NULL) {
+  if (in->body->fn != NULL) {
     return fail(in,
                 "%s frees the strs that no value holds, so it runs in main "
                 "or gfx_main, between two of its lines, and not in %s; "
                 "write it in main, after 'call %s'",
-                head, in->body.fn->name, in->body.fn->name);
+                head, in->body->fn->name, in->body->fn->name);
   }
   if (!in->checking) {
     free_unheld(in);

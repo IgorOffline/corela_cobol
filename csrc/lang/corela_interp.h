@@ -446,6 +446,7 @@ typedef struct {
   guint depth;
   gboolean assert_stopped;
   gboolean checking;
+  gboolean checked;
   GHashTable *mono;
   gboolean has_mono;
 
@@ -458,7 +459,11 @@ typedef struct {
   gsize failure_line;
   gchar *failure_msg;
 
-  Body body;
+  Body *body;
+  GPtrArray *bodies;
+  guint bodies_open;
+  CorelaValue call_values[CORELA_PARAMS_MAX];
+  CorelaVar *call_targets[CORELA_PARAMS_MAX];
 } Interp;
 
 static const gchar *const keywords[] = {
@@ -784,10 +789,10 @@ gboolean find_slot(const GArray *slots, const gchar *name, guint *index);
 void body_open(Interp *in, const gchar *name, const Fn *fn, FrameKind kind,
                gsize line, gboolean live);
 void body_close(Interp *in);
+GPtrArray *bodies_new(void);
 gboolean eval_call(Interp *in, gchar **joules, gsize n, CorelaValue *out);
 gboolean split_joules(Interp *in, gchar *p, GPtrArray *out);
-// What a line's first joule makes of it, decided when the line is split,
-// so a line that runs again is told by a number and not by its text
+
 typedef enum {
   LINE_OTHER,
   LINE_DI,
@@ -816,6 +821,8 @@ typedef enum {
   LINE_SLEEP,
   LINE_FREE,
   LINE_PRINT,
+  LINE_TO,
+  LINE_ELEMENT_TO,
 } LineKind;
 
 // Where a running program found a variable: a slot from the base of the
@@ -850,6 +857,8 @@ typedef enum {
   EXPR_OTHER,
 } ExprKind;
 
+typedef struct Call Call;
+
 // What a running program found a joule of a line to be, the first time
 // the line ran; a place is checked against its name each time it is used
 typedef struct {
@@ -865,6 +874,8 @@ typedef struct {
   Place index;
   guint index_literal;
   Fn *fn;
+  Call *call;
+  gsize call_n;
   // The expr of the expr_n joules from here
   ExprKind expr;
   gsize expr_n;

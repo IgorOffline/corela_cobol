@@ -89,7 +89,7 @@ static gboolean check_new_name(Interp *in, const gchar *name,
   // The check pass has checked each name where it is declared,
   // so a running program,
   // which declares one each time a loop comes round, checks none
-  if (!in->checking && top_frame(in)->live) {
+  if (in->checked && top_frame(in)->live) {
     return TRUE;
   }
   if (!check_identifier(in, name, what)) {
@@ -123,15 +123,15 @@ static gboolean check_new_name(Interp *in, const gchar *name,
 
 // A name declared again is in scope, until its block ends
 static void in_scope(Interp *in, const gchar *name) {
-  if (in->body.out_of_scope_at != NULL) {
-    g_hash_table_remove(in->body.out_of_scope_at, name);
+  if (in->body->out_of_scope_at != NULL) {
+    g_hash_table_remove(in->body->out_of_scope_at, name);
   }
 }
 
 // A name whose block ends is out of scope after this line
 static void out_of_scope(Interp *in, const gchar *name) {
-  if (in->body.out_of_scope_at != NULL) {
-    g_hash_table_insert(in->body.out_of_scope_at, g_strdup(name),
+  if (in->body->out_of_scope_at != NULL) {
+    g_hash_table_insert(in->body->out_of_scope_at, g_strdup(name),
                         GSIZE_TO_POINTER(in->line));
   }
 }
@@ -144,7 +144,9 @@ static CorelaVar *push_var(Interp *in, const gchar *name, gsize line,
          CORELA_STACK_SLOTS);
     return NULL;
   }
-  if (!g_str_has_suffix(name, ARA_SUFFIX) &&
+  // Its name and its type are the same each time the line runs, so once the
+  // check has passed they need no checking
+  if (!in->checked && !g_str_has_suffix(name, ARA_SUFFIX) &&
       !check_rec_name(in, name, value->type)) {
     return NULL;
   }
@@ -384,7 +386,7 @@ static gboolean declare_ara(Interp *in, gchar **joules, gsize n) {
   if (!ara_name_ok(in, joules[1])) {
     return FALSE;
   }
-  for (guint i = in->body.stack_base; i < in->stack_len; i++) {
+  for (guint i = in->body->stack_base; i < in->stack_len; i++) {
     const gchar *other = in->stack[i].name;
     gsize len = strlen(other), name_len = strlen(joules[1]);
     if (len > name_len + 1 && other[len - name_len - 1] == '_' &&
@@ -478,10 +480,10 @@ static gboolean some_else_step(Interp *in, gchar **leave, gsize n,
   if (in->checking || !acc->some) {
     gboolean ends = top_frame(in)->ends;
     gboolean returns = top_frame(in)->returns;
-    gboolean ok = !g_str_equal(leave[0], "return")
-                      ? exec_leave(in, leave[0], n, TRUE)
-                  : in->body.fn != NULL ? exec_fn_return(in, leave, n)
-                                        : exec_return(in, leave, n, in->result);
+    gboolean ok =
+        !g_str_equal(leave[0], "return") ? exec_leave(in, leave[0], n, TRUE)
+        : in->body->fn != NULL           ? exec_fn_return(in, leave, n)
+                               : exec_return(in, leave, n, in->result);
     if (in->checking) {
       top_frame(in)->ends = ends;
       top_frame(in)->returns = returns;
@@ -543,14 +545,14 @@ static gboolean exec_declare(Interp *in, gchar **joules, gsize n) {
     g_printerr("trace: %s %s = %s -> stack @ %p\n", joules[0], var->name, s,
                (void *)var);
   }
-  in->body.chain = var;
-  in->body.chain_line = in->line;
+  in->body->chain = var;
+  in->body->chain_line = in->line;
   return TRUE;
 }
 
 static CorelaVar *chain_var(Interp *in, const gchar *what, gchar **joules,
                             gsize n) {
-  CorelaVar *var = in->body.chain;
+  CorelaVar *var = in->body->chain;
   if (var == NULL) {
     fail(in,
          "'%s' must follow a val, var or 'NAME to' line (or "
@@ -559,7 +561,7 @@ static CorelaVar *chain_var(Interp *in, const gchar *what, gchar **joules,
     return NULL;
   }
   const gchar *name =
-      in->body.chain_ara != NULL ? in->body.chain_element_name : var->name;
+      in->body->chain_ara != NULL ? in->body->chain_element_name : var->name;
   for (gsize i = 1; i < n; i++) {
     if (g_str_equal(joules[i], name)) {
       fail(in, "'%s' can't be used in its own continuation lines", name);
@@ -612,19 +614,19 @@ static gboolean exec_then(Interp *in, gchar **joules, gsize n) {
     return TRUE;
   }
   if (n >= 2 && g_str_equal(joules[1], "some_else")) {
-    if (in->body.chain_top) {
+    if (in->body->chain_top) {
       return fail(in,
                   "some_else leaves a block, and a val of the top level is in "
                   "none");
     }
-    if (in->body.chain_assign || in->body.chain_ara != NULL) {
-      return fail(
-          in,
-          "some_else names the value inside an optional, so it goes "
-          "on the then lines of a val or var, as in 'val tree to "
-          "nearest_tree_fn with x: x, z: z' and 'then some_else return "
-          "false_bool', not of '%s to'",
-          in->body.chain_ara != NULL ? in->body.chain_element_name : var->name);
+    if (in->body->chain_assign || in->body->chain_ara != NULL) {
+      return fail(in,
+                  "some_else names the value inside an optional, so it goes "
+                  "on the then lines of a val or var, as in 'val tree to "
+                  "nearest_tree_fn with x: x, z: z' and 'then some_else return "
+                  "false_bool', not of '%s to'",
+                  in->body->chain_ara != NULL ? in->body->chain_element_name
+                                              : var->name);
     }
     CorelaValue acc = *value_of(var);
     gboolean left;
@@ -633,7 +635,7 @@ static gboolean exec_then(Interp *in, gchar **joules, gsize n) {
     }
     // Leaving, the val goes on no more
     if (left) {
-      in->body.chain = NULL;
+      in->body->chain = NULL;
       return TRUE;
     }
     var_put(var, &acc);
@@ -701,8 +703,8 @@ gboolean exec_top_chain(Interp *in, const gchar *name, gsize at,
   if (var == NULL) {
     return FALSE;
   }
-  in->body.chain = var;
-  in->body.chain_top = TRUE;
+  in->body->chain = var;
+  in->body->chain_top = TRUE;
   gboolean ok = TRUE;
   for (gsize i = at + 1; ok && same_source(in, i, at); i++) {
     if (!is_code(in->lines[i])) {
@@ -724,8 +726,8 @@ gboolean exec_top_chain(Interp *in, const gchar *name, gsize at,
                                              : exec_shift_or(in, joules, n);
   }
   *value = *value_of(var);
-  in->body.chain = NULL;
-  in->body.chain_top = FALSE;
+  in->body->chain = NULL;
+  in->body->chain_top = FALSE;
   in->stack_len = mark;
   if (ok) {
     in->line = line;
@@ -793,7 +795,7 @@ static gboolean exec_assert(Interp *in, gchar **joules, gsize n,
       result->asserts_total--;
       return FALSE;
     }
-    if (in->body.fn != NULL) {
+    if (in->body->fn != NULL) {
       in->assert_stopped = TRUE;
       return FALSE;
     }
@@ -812,7 +814,7 @@ static gboolean exec_return(Interp *in, gchar **joules, gsize n,
     return TRUE;
   }
   result->exit_failure = g_str_equal(joules[1], "exit_failure");
-  in->body.returned = TRUE;
+  in->body->returned = TRUE;
   if (in->trace) {
     g_printerr("trace: return %s\n", joules[1]);
   }
@@ -980,23 +982,51 @@ static gboolean no_such_ret(Interp *in, const Fn *fn, const gchar *name) {
   return fail(in, "'%s' returns %s; it has no '%s'", fn->name, names, name);
 }
 
+static void body_free(gpointer p) {
+  Body *body = p;
+  if (body->out_of_scope_at != NULL) {
+    g_hash_table_unref(body->out_of_scope_at);
+  }
+  if (body->frames != NULL) {
+    g_array_unref(body->frames);
+  }
+  g_free(body->chain_element.store);
+  g_free(body);
+}
+
+GPtrArray *bodies_new(void) {
+  GPtrArray *bodies = g_ptr_array_new_with_free_func(body_free);
+  g_ptr_array_add(bodies, g_new0(Body, 1));
+  return bodies;
+}
+
 void body_open(Interp *in, const gchar *name, const Fn *fn, FrameKind kind,
                gsize line, gboolean live) {
-  in->body = (Body){
+  if (in->bodies_open == in->bodies->len) {
+    g_ptr_array_add(in->bodies, g_new0(Body, 1));
+  }
+  Body *body = g_ptr_array_index(in->bodies, in->bodies_open);
+  in->bodies_open++;
+  GArray *frames = body->frames != NULL
+                       ? body->frames
+                       : g_array_new(FALSE, FALSE, sizeof(Frame));
+  g_array_set_size(frames, 0);
+  CorelaVar element = {.store = body->chain_element.store,
+                       .store_cap = body->chain_element.store_cap};
+  *body = (Body){
       .name = name,
       .fn = fn,
       .stack_base = in->stack_len,
       .heap_mark = in->heap->len,
       .scratch_base = in->scratch_len,
-      // A running program has passed the check,
-      // where a name used out of its scope fails,
-      // so only the check keeps where names went out
       .out_of_scope_at =
-          in->checking || !live
+          !in->checked || !live
               ? g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL)
               : NULL,
-      .frames = g_array_new(FALSE, FALSE, sizeof(Frame)),
+      .chain_element = element,
+      .frames = frames,
   };
+  in->body = body;
   Frame base = {
       .kind = kind,
       .line = line,
@@ -1004,14 +1034,15 @@ void body_open(Interp *in, const gchar *name, const Fn *fn, FrameKind kind,
       .stack_mark = in->stack_len,
       .heap_mark = in->heap->len,
   };
-  g_array_append_val(in->body.frames, base);
+  g_array_append_val(body->frames, base);
 }
 
 void body_close(Interp *in) {
-  g_clear_pointer(&in->body.out_of_scope_at, g_hash_table_unref);
-  g_array_unref(in->body.frames);
-  g_free(in->body.chain_element.store);
-  in->scratch_len = in->body.scratch_base;
+  g_clear_pointer(&in->body->out_of_scope_at, g_hash_table_unref);
+  in->scratch_len = in->body->scratch_base;
+  in->bodies_open--;
+  in->body = g_ptr_array_index(in->bodies,
+                               in->bodies_open > 0 ? in->bodies_open - 1 : 0);
 }
 
 static void top_val_clear(gpointer p) {
@@ -1098,7 +1129,7 @@ static gboolean take_ref(Interp *in, const Fn *fn, const Slot *slot,
   return TRUE;
 }
 
-typedef struct {
+struct Call {
   const Fn *fn;
   gchar **args;
   gsize n_args;
@@ -1106,7 +1137,7 @@ typedef struct {
   gsize n_takes;
   // The values of a fn of two or more parameters, in their order
   gchar *named[CORELA_PARAMS_MAX];
-} Call;
+};
 
 // A fn of two or more parameters takes each value by name,
 // as 'NAME: VALUE',
@@ -1141,7 +1172,7 @@ static gboolean call_values(Interp *in, Call *c) {
   return TRUE;
 }
 
-static gboolean parse_call(Interp *in, gchar **joules, gsize n, Call *out) {
+static gboolean parse_call_own(Interp *in, gchar **joules, gsize n, Call *out) {
   const gchar *name = joules[0];
   Fn *fn = find_fn_at(in, name);
   if (fn == NULL) {
@@ -1154,7 +1185,7 @@ static gboolean parse_call(Interp *in, gchar **joules, gsize n, Call *out) {
     return FALSE;
   }
   // A fn that only calls itself is still never called
-  if (in->checking && fn != in->body.fn) {
+  if (in->checking && fn != in->body->fn) {
     fn->called = TRUE;
   }
   // The values come after with, and 'with ret' picks the values to take
@@ -1188,6 +1219,28 @@ static gboolean parse_call(Interp *in, gchar **joules, gsize n, Call *out) {
     out->n_takes = n - k - 2;
   }
   return TRUE;
+}
+
+static const Call *parse_call(Interp *in, gchar **joules, gsize n, Call *own) {
+  Joule *d = decoded(in, joules[0]);
+  if (d != NULL && d->call != NULL && d->call_n == n) {
+    return d->call;
+  }
+  if (!parse_call_own(in, joules, n, own)) {
+    return NULL;
+  }
+  if (d == NULL) {
+    return own;
+  }
+  Call *kept = g_new(Call, 1);
+  *kept = *own;
+  if (own->args == own->named) {
+    kept->args = kept->named;
+  }
+  g_free(d->call);
+  d->call = kept;
+  d->call_n = n;
+  return kept;
 }
 
 static gboolean push_params(Interp *in, const Fn *fn, const CorelaValue *values,
@@ -1238,10 +1291,11 @@ static gboolean call_fn(Interp *in, const Call *c, CorelaValue *results,
                 "more than %d calls deep; does '%s' call itself without end?",
                 CORELA_CALL_DEPTH, fn->name);
   }
-  g_autofree CorelaValue *values = g_new0(CorelaValue, MAX(want, 1));
-  g_autofree CorelaVar **targets = g_new0(CorelaVar *, MAX(want, 1));
+  CorelaValue *values = in->call_values;
+  CorelaVar **targets = in->call_targets;
   for (guint p = 0; p < want; p++) {
     const Slot *slot = &g_array_index(fn->params, Slot, p);
+    targets[p] = NULL;
     if (slot->by != NULL) {
       if (!take_ref(in, fn, slot, c->args[p], &targets[p])) {
         return FALSE;
@@ -1273,24 +1327,22 @@ static gboolean call_fn(Interp *in, const Call *c, CorelaValue *results,
 
   gsize call_line = in->line;
   guint stack_mark = in->stack_len;
-  Body caller = in->body;
   body_open(in, fn->name, fn, FRAME_FN, fn->line, TRUE);
-  in->body.results = results;
-  in->body.result_leaves = result_leaves;
+  in->body->results = results;
+  in->body->result_leaves = result_leaves;
   in->depth++;
   gboolean ok = push_params(in, fn, values, targets);
   gsize end = 0;
   ok = ok && walk_body(in, fn->di_index, &end);
-  if (ok && !in->body.returned && fn->rets->len > 0) {
+  if (ok && !in->body->returned && fn->rets->len > 0) {
     in->line = end + 1;
     g_autofree gchar *names = slot_names(fn->rets);
     ok =
         fail(in, "'%s' reached its 'do' without returning %s", fn->name, names);
   }
   in->depth--;
-  free_heap(in, in->body.heap_mark);
+  free_heap(in, in->body->heap_mark);
   body_close(in);
-  in->body = caller;
   in->stack_len = stack_mark;
   in->line = call_line;
   if (!ok) {
@@ -1306,13 +1358,14 @@ static gboolean call_fn(Interp *in, const Call *c, CorelaValue *results,
 }
 
 gboolean eval_call(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
-  Call c;
-  if (!parse_call(in, joules, n, &c)) {
+  Call own;
+  const Call *c = parse_call(in, joules, n, &own);
+  if (c == NULL) {
     return FALSE;
   }
-  const Fn *fn = c.fn;
+  const Fn *fn = c->fn;
   guint index = 0;
-  if (c.n_takes > 1) {
+  if (c->n_takes > 1) {
     return fail(in,
                 "here 'with ret' picks one value of '%s' by its name, as in "
                 "'with ret %s'; take several on a line of their own, as in "
@@ -1320,10 +1373,10 @@ gboolean eval_call(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
                 fn->name, g_array_index(fn->rets, Slot, 0).bare, fn->name,
                 g_array_index(fn->rets, Slot, 0).bare);
   }
-  if (c.n_takes == 1 && !find_bare(fn->rets, c.takes[0], &index)) {
-    return no_such_ret(in, fn, c.takes[0]);
+  if (c->n_takes == 1 && !find_bare(fn->rets, c->takes[0], &index)) {
+    return no_such_ret(in, fn, c->takes[0]);
   }
-  if (c.n_takes == 0 && fn->rets->len != 1) {
+  if (c->n_takes == 0 && fn->rets->len != 1) {
     if (fn->rets->len == 0) {
       return fail(in,
                   "'%s' returns nothing, so it has no value to take; run it "
@@ -1336,7 +1389,7 @@ gboolean eval_call(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
   }
   g_autofree CorelaValue *results = g_new0(CorelaValue, MAX(fn->rets->len, 1));
   g_autofree CorelaValue *leaves = result_leaves_new(fn);
-  if (!call_fn(in, &c, results, leaves)) {
+  if (!call_fn(in, c, results, leaves)) {
     return FALSE;
   }
   *out = results[index];
@@ -1349,11 +1402,12 @@ static gboolean exec_call(Interp *in, gchar **joules, gsize n) {
                 "expected 'call NAME_fn [with NAME: VALUE, ...] [with ret "
                 "NAME: NAME, ...]'");
   }
-  Call c;
-  if (!parse_call(in, joules + 1, n - 1, &c)) {
+  Call own;
+  const Call *c = parse_call(in, joules + 1, n - 1, &own);
+  if (c == NULL) {
     return FALSE;
   }
-  const Fn *fn = c.fn;
+  const Fn *fn = c->fn;
   guint rets = fn->rets->len;
   // A val takes one value, and a call with 'with ret' two or more
   if (rets == 1) {
@@ -1363,7 +1417,7 @@ static gboolean exec_call(Interp *in, gchar **joules, gsize n) {
                 "%s to %s ...'",
                 fn->name, only, only, fn->name);
   }
-  if (c.n_takes == 0 && rets > 0) {
+  if (c->n_takes == 0 && rets > 0) {
     g_autofree gchar *names = bare_names(fn->rets);
     const gchar *first = g_array_index(fn->rets, Slot, 0).bare;
     const gchar *second = g_array_index(fn->rets, Slot, 1).bare;
@@ -1378,8 +1432,8 @@ static gboolean exec_call(Interp *in, gchar **joules, gsize n) {
   g_autofree const gchar **names = g_new0(const gchar *, MAX(rets, 1));
   guint count = 0;
   // 'with ret RET: NAME, RET: NAME ...', in the order the fn returns them
-  for (gsize t = 0; t < c.n_takes;) {
-    const gchar *ret = c.takes[t];
+  for (gsize t = 0; t < c->n_takes;) {
+    const gchar *ret = c->takes[t];
     if (is_mark(ret)) {
       return fail(in,
                   "'%s' needs the name of a value before it, as in "
@@ -1390,25 +1444,25 @@ static gboolean exec_call(Interp *in, gchar **joules, gsize n) {
     if (!find_bare(fn->rets, ret, &index)) {
       return no_such_ret(in, fn, ret);
     }
-    if (t + 1 == c.n_takes || !g_str_equal(c.takes[t + 1], REC_COLON)) {
+    if (t + 1 == c->n_takes || !g_str_equal(c->takes[t + 1], REC_COLON)) {
       return fail(in,
                   "'with ret' gives each value it takes a name, as in 'with "
                   "ret %s: NAME'",
                   ret);
     }
-    if (t + 2 == c.n_takes || is_mark(c.takes[t + 2])) {
+    if (t + 2 == c->n_takes || is_mark(c->takes[t + 2])) {
       return fail(in, "'%s:' needs a name, as in 'with ret %s: NAME'", ret,
                   ret);
     }
-    const gchar *name = c.takes[t + 2];
+    const gchar *name = c->takes[t + 2];
     t += 3;
-    if (t < c.n_takes && !g_str_equal(c.takes[t], REC_COMMA)) {
+    if (t < c->n_takes && !g_str_equal(c->takes[t], REC_COMMA)) {
       return fail(in,
                   "'%s: %s' and '%s' need a ',' between them, as in 'with ret "
                   "%s: NAME, ...'",
-                  ret, name, c.takes[t], ret);
+                  ret, name, c->takes[t], ret);
     }
-    if (t < c.n_takes && ++t == c.n_takes) {
+    if (t < c->n_takes && ++t == c->n_takes) {
       return fail(in,
                   "',' goes between two pairs, so 'with ret' doesn't end "
                   "in it");
@@ -1443,7 +1497,7 @@ static gboolean exec_call(Interp *in, gchar **joules, gsize n) {
   }
   g_autofree CorelaValue *results = g_new0(CorelaValue, MAX(rets, 1));
   g_autofree CorelaValue *leaves = result_leaves_new(fn);
-  if (!call_fn(in, &c, results, leaves)) {
+  if (!call_fn(in, c, results, leaves)) {
     return FALSE;
   }
   for (guint k = 0; k < count; k++) {
@@ -1456,7 +1510,7 @@ static gboolean exec_call(Interp *in, gchar **joules, gsize n) {
 }
 
 static gboolean exec_fn_return(Interp *in, gchar **joules, gsize n) {
-  const Fn *fn = in->body.fn;
+  const Fn *fn = in->body->fn;
   guint want = fn->rets->len;
   // A fn of two or more rets returns each by name, as 'NAME: VALUE'
   gchar *named[CORELA_PARAMS_MAX + 1];
@@ -1509,7 +1563,7 @@ static gboolean exec_fn_return(Interp *in, gchar **joules, gsize n) {
     // as those of the fn's vars are gone once it returns
     RecType *rt = rec_type(v.type);
     if (rt != NULL && !in->checking) {
-      CorelaValue *at = in->body.result_leaves;
+      CorelaValue *at = in->body->result_leaves;
       for (guint k = 0; k < r; k++) {
         RecType *before = rec_type(g_array_index(fn->rets, Slot, k).type);
         at += before != NULL ? before->leaves : 0;
@@ -1517,13 +1571,13 @@ static gboolean exec_fn_return(Interp *in, gchar **joules, gsize n) {
       memcpy(at, v.r != NULL ? v.r : rt->blank, rt->leaves * sizeof *at);
       v.r = at;
     }
-    in->body.results[r] = v;
+    in->body->results[r] = v;
   }
   if (in->checking) {
     end_block(in, TRUE);
     return TRUE;
   }
-  in->body.returned = TRUE;
+  in->body->returned = TRUE;
   return TRUE;
 }
 
@@ -1544,8 +1598,8 @@ static gboolean exec_assign(Interp *in, gchar **joules, gsize n) {
                 name, top_kind(top), local_line(in, top->line));
   }
   if (var == NULL) {
-    if (in->body.out_of_scope_at != NULL &&
-        g_hash_table_contains(in->body.out_of_scope_at, name)) {
+    if (in->body->out_of_scope_at != NULL &&
+        g_hash_table_contains(in->body->out_of_scope_at, name)) {
       CorelaValue gone;
       return eval_atom(in, name, &gone);
     }
@@ -1611,12 +1665,12 @@ static gboolean exec_assign(Interp *in, gchar **joules, gsize n) {
   if (!eval_expr(in, joules + 2, n - 2, &value)) {
     return FALSE;
   }
-  in->body.chain_type = value_of(var)->type;
+  in->body->chain_type = value_of(var)->type;
   fit_optional(value_of(var)->type, &value);
   var_put(var, &value);
-  in->body.chain = var;
-  in->body.chain_assign = TRUE;
-  in->body.chain_line = in->line;
+  in->body->chain = var;
+  in->body->chain_assign = TRUE;
+  in->body->chain_line = in->line;
   trace_chain(in, "to", var);
   return TRUE;
 }
@@ -1625,33 +1679,33 @@ static gboolean store_element(Interp *in, const gchar *name, CorelaVar *ara,
                               guint index, CorelaValue value);
 
 static gboolean close_chain(Interp *in) {
-  CorelaVar *var = in->body.chain;
-  gboolean assign = in->body.chain_assign;
-  CorelaVar *ara = in->body.chain_ara;
-  in->body.chain = NULL;
-  in->body.chain_assign = FALSE;
-  in->body.chain_ara = NULL;
+  CorelaVar *var = in->body->chain;
+  gboolean assign = in->body->chain_assign;
+  CorelaVar *ara = in->body->chain_ara;
+  in->body->chain = NULL;
+  in->body->chain_assign = FALSE;
+  in->body->chain_ara = NULL;
   // An optional var takes the value inside it, as a line of 'to' does
   if (var != NULL && assign) {
-    fit_optional(in->body.chain_type, value_of(var));
+    fit_optional(in->body->chain_type, value_of(var));
   }
   if (ara != NULL) {
-    in->line = in->body.chain_line;
-    return store_element(in, in->body.chain_element_name, ara,
-                         in->body.chain_index, *value_of(var));
+    in->line = in->body->chain_line;
+    return store_element(in, in->body->chain_element_name, ara,
+                         in->body->chain_index, *value_of(var));
   }
-  if (var == NULL || !assign || value_of(var)->type == in->body.chain_type) {
+  if (var == NULL || !assign || value_of(var)->type == in->body->chain_type) {
     return TRUE;
   }
-  in->line = in->body.chain_line;
-  if (is_number(value_of(var)->type) && is_number(in->body.chain_type)) {
+  in->line = in->body->chain_line;
+  if (is_number(value_of(var)->type) && is_number(in->body->chain_type)) {
     return fail(in, "'%s' is %s and can't become %s; add 'then as %s'",
-                var->name, type_name(in->body.chain_type),
+                var->name, type_name(in->body->chain_type),
                 type_name(value_of(var)->type),
-                type_info(in->body.chain_type)->suffix);
+                type_info(in->body->chain_type)->suffix);
   }
   return fail(in, "'%s' is %s and can't become %s", var->name,
-              type_name(in->body.chain_type), type_name(value_of(var)->type));
+              type_name(in->body->chain_type), type_name(value_of(var)->type));
 }
 
 static void ara_grow(CorelaVar *ara, guint len) {
@@ -1723,7 +1777,7 @@ static gboolean exec_element_assign(Interp *in, gchar **joules, gsize n,
   // An index and an ara name are each shorter than CORELA_NAME_MAX, so the
   // element fits chain_element_name.
   // The copy keeps the leaves of a rec in the store of the body's chain_element
-  CorelaVar *copy = &in->body.chain_element;
+  CorelaVar *copy = &in->body->chain_element;
   *copy = (CorelaVar){.line = in->line,
                       .mutable = TRUE,
                       .declared_by = "element",
@@ -1731,13 +1785,13 @@ static gboolean exec_element_assign(Interp *in, gchar **joules, gsize n,
                       .store_cap = copy->store_cap};
   value_put(&copy->value, &copy->store, &copy->store_cap, &value);
   g_strlcpy(copy->name, joules[0], sizeof copy->name);
-  g_strlcpy(in->body.chain_element_name, joules[0],
-            sizeof in->body.chain_element_name);
-  in->body.chain = copy;
-  in->body.chain_assign = FALSE;
-  in->body.chain_ara = ara;
-  in->body.chain_index = index;
-  in->body.chain_line = in->line;
+  g_strlcpy(in->body->chain_element_name, joules[0],
+            sizeof in->body->chain_element_name);
+  in->body->chain = copy;
+  in->body->chain_assign = FALSE;
+  in->body->chain_ara = ara;
+  in->body->chain_index = index;
+  in->body->chain_line = in->line;
   return TRUE;
 }
 
@@ -1784,6 +1838,20 @@ static gboolean exec_print(Interp *in, gchar **joules, gsize n) {
 static gboolean exec_statement(Interp *in, gchar **joules, gsize n,
                                LineKind kind, CorelaResult *result) {
   const gchar *head = joules[0];
+  // Once the check has passed, a line of to changes what its kind says,
+  // a variable or an element
+  if (in->checked && kind == LINE_TO) {
+    return exec_assign(in, joules, n);
+  }
+  if (in->checked && kind == LINE_ELEMENT_TO) {
+    CorelaVar *ara;
+    guint index;
+    gint element = element_of(in, head, &ara, &index);
+    if (element == 0) {
+      return exec_assign(in, joules, n);
+    }
+    return element > 0 && exec_element_assign(in, joules, n, ara, index);
+  }
   if (n >= 2 && g_str_equal(joules[1], "to") &&
       g_str_has_suffix(head, REC_SUFFIX) && find_var(in, head) == NULL) {
     CorelaValue field;
@@ -1817,8 +1885,8 @@ static gboolean exec_statement(Interp *in, gchar **joules, gsize n,
     case LINE_ASSERT:
       return exec_assert(in, joules, n, result);
     case LINE_RETURN:
-      return in->body.fn != NULL ? exec_fn_return(in, joules, n)
-                                 : exec_return(in, joules, n, result);
+      return in->body->fn != NULL ? exec_fn_return(in, joules, n)
+                                  : exec_return(in, joules, n, result);
     case LINE_CALL:
       return exec_call(in, joules, n);
     case LINE_PASS:
@@ -1837,13 +1905,6 @@ static gboolean exec_statement(Interp *in, gchar **joules, gsize n,
                 "to run a fn, write 'call %s ...'; to take its value, write "
                 "'val NAME to %s ...'",
                 head, head);
-  }
-  // A running program has passed the check,
-  //  so a line of another kind
-  // with a to that no gfx word starts changes a variable
-  if (!in->checking && n >= 3 && g_str_equal(joules[1], "to") &&
-      !g_str_has_prefix(head, "gfx_")) {
-    return exec_assign(in, joules, n);
   }
   gchar *gfx[CORELA_GFX_VALUES_MAX + 1];
   if (!gfx_named(in, &joules, &n, gfx)) {
@@ -1945,11 +2006,11 @@ gboolean split_joules(Interp *in, gchar *p, GPtrArray *out) {
 }
 
 static Frame *top_frame(Interp *in) {
-  return &g_array_index(in->body.frames, Frame, in->body.frames->len - 1);
+  return &g_array_index(in->body->frames, Frame, in->body->frames->len - 1);
 }
 
 static gboolean is_live(Interp *in) {
-  return top_frame(in)->live && !in->body.returned;
+  return top_frame(in)->live && !in->body->returned;
 }
 
 static const gchar *head_word(HeadKind kind) {
@@ -1999,8 +2060,8 @@ static void begin_head(Interp *in, HeadKind kind, gsize index, gboolean live) {
     top_frame(in)->chain_ends = TRUE;
     top_frame(in)->chain_returns = TRUE;
   }
-  in->body.pending = TRUE;
-  in->body.head = (Head){
+  in->body->pending = TRUE;
+  in->body->head = (Head){
       .kind = kind,
       .line = in->line,
       .index = index,
@@ -2030,7 +2091,7 @@ static gboolean exec_cond_line(Interp *in, const gchar *word, gchar **joules,
                 "done', and 'while true_bool' runs until a break",
                 word, negated ? "not " : "", last, word);
   }
-  Head *h = &in->body.head;
+  Head *h = &in->body->head;
   if (h->binding[0] != '\0') {
     return fail(in,
                 "'some VALUE to NAME' stands alone on its '%s' line, so no "
@@ -2094,11 +2155,11 @@ static gboolean begin_else(Interp *in, gchar **joules, gsize n, gsize index,
     return fail(in, "expected 'else' or 'else if CONDITION'");
   }
   gboolean live =
-      in->body.after_if_live &&
-      (in->checking || (!in->body.after_if_taken && !in->body.returned));
+      in->body->after_if_live &&
+      (in->checking || (!in->body->after_if_taken && !in->body->returned));
   begin_head(in, is_else_if ? HEAD_ELSE_IF : HEAD_ELSE, index, live);
-  in->body.head.chain_live = in->body.after_if_live;
-  in->body.head.prior_taken = in->body.after_if_taken;
+  in->body->head.chain_live = in->body->after_if_live;
+  in->body->head.prior_taken = in->body->after_if_taken;
   return !is_else_if || exec_cond_line(in, "else if", joules + 2, n - 2);
 }
 
@@ -2129,7 +2190,7 @@ static gboolean begin_each(Interp *in, gchar **joules, gsize n, gsize index,
   if (!live) {
     return TRUE;
   }
-  Head *h = &in->body.head;
+  Head *h = &in->body->head;
   h->each = find_ara(in, joules[n - 1]);
   const CorelaVar *named = find_var(in, joules[n - 1]);
   h->each_fixed = named != NULL && !named->mutable;
@@ -2179,8 +2240,8 @@ static gboolean begin_for(Interp *in, gchar **joules, gsize n, gsize index,
   if (!check_new_name(in, joules[1], "variable")) {
     return FALSE;
   }
-  g_strlcpy(in->body.head.counter, joules[1], sizeof in->body.head.counter);
-  Head *h = &in->body.head;
+  g_strlcpy(in->body->head.counter, joules[1], sizeof in->body->head.counter);
+  Head *h = &in->body->head;
   if (!eval_expr(in, joules + 3, k - 3, &h->start) ||
       !eval_expr(in, joules + k + 1, n - k - 1, &h->end)) {
     return FALSE;
@@ -2197,7 +2258,7 @@ static gboolean begin_for(Interp *in, gchar **joules, gsize n, gsize index,
 }
 
 static gboolean open_block(Interp *in, gsize di_index) {
-  Head *h = &in->body.head;
+  Head *h = &in->body->head;
   // The check pass goes into every block once, whatever its condition
   gboolean cond = in->checking || h->any || h->all;
   Frame frame = {
@@ -2283,8 +2344,8 @@ static gboolean open_block(Interp *in, gsize di_index) {
                head_word(h->kind), local_line(in, frame.line),
                frame.live ? "true" : "false");
   }
-  g_array_append_val(in->body.frames, frame);
-  in->body.pending = FALSE;
+  g_array_append_val(in->body->frames, frame);
+  in->body->pending = FALSE;
   return TRUE;
 }
 
@@ -2297,7 +2358,7 @@ static void close_scope(Interp *in, guint mark, guint heap_mark) {
 }
 
 static void pop_frame(Interp *in) {
-  g_array_set_size(in->body.frames, in->body.frames->len - 1);
+  g_array_set_size(in->body->frames, in->body->frames->len - 1);
 }
 
 static gboolean exec_leave(Interp *in, const gchar *word, gsize n,
@@ -2305,9 +2366,9 @@ static gboolean exec_leave(Interp *in, const gchar *word, gsize n,
   if (n != 1) {
     return fail(in, "'%s' must be on a line of its own", word);
   }
-  guint loop = in->body.frames->len - 1;
+  guint loop = in->body->frames->len - 1;
   for (;; loop--) {
-    FrameKind kind = g_array_index(in->body.frames, Frame, loop).kind;
+    FrameKind kind = g_array_index(in->body->frames, Frame, loop).kind;
     if (kind == FRAME_WHILE || kind == FRAME_FOR) {
       break;
     }
@@ -2322,10 +2383,10 @@ static gboolean exec_leave(Interp *in, const gchar *word, gsize n,
     end_block(in, FALSE);
     return TRUE;
   }
-  for (guint f = loop; f < in->body.frames->len; f++) {
-    g_array_index(in->body.frames, Frame, f).live = FALSE;
+  for (guint f = loop; f < in->body->frames->len; f++) {
+    g_array_index(in->body->frames, Frame, f).live = FALSE;
   }
-  Frame *target = &g_array_index(in->body.frames, Frame, loop);
+  Frame *target = &g_array_index(in->body->frames, Frame, loop);
   target->leave = g_str_equal(word, "break") ? LEAVE_BREAK : LEAVE_CONTINUE;
   if (in->trace) {
     g_printerr("trace: %s (%s on line %" G_GSIZE_FORMAT ")\n", word,
@@ -2338,7 +2399,7 @@ static gsize close_block(Interp *in, gsize index) {
   Frame frame = *top_frame(in);
   gboolean again = !in->checking &&
                    (frame.live || frame.leave == LEAVE_CONTINUE) &&
-                   !in->body.returned;
+                   !in->body->returned;
   switch (frame.kind) {
     case FRAME_MAIN:
     case FRAME_FN:
@@ -2348,9 +2409,9 @@ static gsize close_block(Interp *in, gsize index) {
       pop_frame(in);
       top_frame(in)->chain_ends &= frame.ends;
       top_frame(in)->chain_returns &= frame.returns;
-      in->body.after_if = TRUE;
-      in->body.after_if_live = frame.chain_live;
-      in->body.after_if_taken = frame.chain_taken;
+      in->body->after_if = TRUE;
+      in->body->after_if_live = frame.chain_live;
+      in->body->after_if_taken = frame.chain_taken;
       return index;
     case FRAME_ELSE: {
       close_scope(in, frame.stack_mark, frame.heap_mark);
@@ -2361,7 +2422,7 @@ static gsize close_block(Interp *in, gsize index) {
       parent->ends = parent->ends || (parent->chain_ends && frame.ends);
       parent->returns =
           parent->returns || (parent->chain_returns && frame.returns);
-      in->body.after_else_line = frame.line;
+      in->body->after_else_line = frame.line;
       return index;
     }
     case FRAME_WHILE:
@@ -2531,21 +2592,21 @@ static gboolean fn_only_check(Interp *in, const gchar *head, gchar **joules,
     return fail(in,
                 "'def' can't appear inside the '%s' block; a fn is defined at "
                 "the top level",
-                in->body.name);
+                in->body->name);
   }
   if (g_str_equal(head, "pub")) {
     return fail(in,
                 "'pub' can't appear inside the '%s' block; it goes before a "
                 "def, rec or val at the top level",
-                in->body.name);
+                in->body->name);
   }
   if (is_reader(head)) {
     return fail(in,
                 "'%s' can't appear inside the '%s' block; it reads a file at "
                 "the top level",
-                head, in->body.name);
+                head, in->body->name);
   }
-  if (in->body.fn == NULL) {
+  if (in->body->fn == NULL) {
     return TRUE;
   }
   for (gsize i = 1; g_str_equal(head, "return") && i < n; i++) {
@@ -2578,8 +2639,8 @@ static gboolean check_last_return(Interp *in, gsize do_index) {
   }
   g_autofree gchar *rest = g_strstrip(g_strdup(last + 6));
   gboolean fn_end =
-      in->body.fn != NULL && in->body.fn->rets->len == 0 && rest[0] == '\0';
-  gboolean main_end = in->body.fn == NULL && g_str_equal(rest, "exit_success");
+      in->body->fn != NULL && in->body->fn->rets->len == 0 && rest[0] == '\0';
+  gboolean main_end = in->body->fn == NULL && g_str_equal(rest, "exit_success");
   if (!fn_end && !main_end) {
     return TRUE;
   }
@@ -2589,13 +2650,13 @@ static gboolean check_last_return(Interp *in, gsize do_index) {
                 "'%s' ends at its 'do' anyway, so the return before it goes; "
                 "a return leaves early, as in 'if done', 'di', 'return', "
                 "'do'",
-                in->body.name);
+                in->body->name);
   }
   return fail(in,
               "%s ends with exit_success at its 'do' anyway, so 'return "
               "exit_success' before it goes; a return leaves early, as in "
               "'if done', 'di', 'return exit_success', 'do'",
-              in->body.name);
+              in->body->name);
 }
 
 gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
@@ -2611,13 +2672,13 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
       continue;
     }
     // The recs a line makes live until it ends, unless it stores them
-    in->scratch_len = in->body.scratch_base;
+    in->scratch_len = in->body->scratch_base;
 
     LineJoules *line = line_joules(in, i);
     if (line == NULL) {
       return FALSE;
     }
-    in->body.now = line;
+    in->body->now = line;
     gchar **joules = (gchar **)line->joules->pdata;
     gsize n = line->joules->len;
     const gchar *head = joules[0];
@@ -2635,31 +2696,31 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
       return FALSE;
     }
 
-    gboolean follows_if = in->body.after_if;
-    gsize follows_else = in->body.after_else_line;
-    in->body.after_if = FALSE;
-    in->body.after_else_line = 0;
+    gboolean follows_if = in->body->after_if;
+    gsize follows_else = in->body->after_else_line;
+    in->body->after_if = FALSE;
+    in->body->after_else_line = 0;
 
     gboolean cond_word = kind == LINE_AND || kind == LINE_OR;
 
-    if (in->body.pending) {
-      if (cond_word && head_takes_conditions(in->body.head.kind)) {
+    if (in->body->pending) {
+      if (cond_word && head_takes_conditions(in->body->head.kind)) {
         if (!exec_cond_line(in, head, joules + 1, n - 1)) {
           return FALSE;
         }
         continue;
       }
       if (kind != LINE_DI) {
-        if (head_takes_conditions(in->body.head.kind)) {
+        if (head_takes_conditions(in->body->head.kind)) {
           return fail(in,
                       "expected 'and', 'or' or 'di' after '%s' (line "
                       "%" G_GSIZE_FORMAT "), got '%s'",
-                      head_word(in->body.head.kind),
-                      local_line(in, in->body.head.line), head);
+                      head_word(in->body->head.kind),
+                      local_line(in, in->body->head.line), head);
         }
         return fail(
             in, "expected 'di' after '%s' (line %" G_GSIZE_FORMAT "), got '%s'",
-            head_word(in->body.head.kind), local_line(in, in->body.head.line),
+            head_word(in->body->head.kind), local_line(in, in->body->head.line),
             head);
       }
       if (!open_block(in, i)) {
@@ -2669,7 +2730,7 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
     }
 
     if (kind == LINE_DO) {
-      if (in->body.frames->len > 1) {
+      if (in->body->frames->len > 1) {
         if (in->checking && !check_block_read(in)) {
           return FALSE;
         }
@@ -2702,7 +2763,7 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
       return fail(in,
                   "'%s' can't appear inside the '%s' block (only if, else, "
                   "while, for and gfx_camera_3d blocks nest)",
-                  head, in->body.name);
+                  head, in->body->name);
     }
     if ((kind == LINE_DEF || kind == LINE_PUB || kind == LINE_READER ||
          kind == LINE_RETURN) &&
@@ -2772,15 +2833,15 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
     }
   }
 
-  if (in->body.pending) {
-    in->line = in->body.head.line;
-    return fail(in, "'%s' has no 'di'", head_word(in->body.head.kind));
+  if (in->body->pending) {
+    in->line = in->body->head.line;
+    return fail(in, "'%s' has no 'di'", head_word(in->body->head.kind));
   }
   Frame *top = top_frame(in);
   in->line = top->line;
   return fail(
       in, "'%s' block has no closing 'do'",
-      in->body.frames->len == 1 ? in->body.name : frame_word(top->kind));
+      in->body->frames->len == 1 ? in->body->name : frame_word(top->kind));
 }
 
 // Checks one fn, or main, as the check pass does: parameters that no call has
@@ -2816,18 +2877,18 @@ static gboolean check_body(Interp *in, const Fn *fn, gsize line,
                       : in->result->gfx_main ? "gfx_main"
                                              : "main";
   body_open(in, name, fn, fn != NULL ? FRAME_FN : FRAME_MAIN, line, TRUE);
-  in->body.results = results;
+  in->body->results = results;
   gsize end = 0;
   gboolean ok = (fn == NULL || push_params(in, fn, values, targets)) &&
                 walk_body(in, di_index, &end);
-  if (ok && rets > 0 && !g_array_index(in->body.frames, Frame, 0).returns) {
+  if (ok && rets > 0 && !g_array_index(in->body->frames, Frame, 0).returns) {
     in->line = end + 1;
     g_autofree gchar *names = slot_names(fn->rets);
     ok = fail(in, "'%s' can reach its 'do' without returning %s", fn->name,
               names);
   }
-  ok = ok && check_read(in, in->body.stack_base, in->body.heap_mark);
-  free_heap(in, in->body.heap_mark);
+  ok = ok && check_read(in, in->body->stack_base, in->body->heap_mark);
+  free_heap(in, in->body->heap_mark);
   body_close(in);
   g_ptr_array_set_size(in->heap, heap_mark);
   in->stack_len = stack_mark;
@@ -2864,6 +2925,7 @@ gboolean check_program(Interp *in, gsize main_di, gsize main_line) {
     }
   }
   in->checking = FALSE;
+  in->checked = ok;
   in->trace = trace;
   return ok;
 }
@@ -2912,6 +2974,7 @@ static gboolean run_program(const gchar *path, const gchar *source,
       g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
   g_autoptr(GPtrArray) lines = g_ptr_array_new_with_free_func(g_free);
   g_autoptr(GPtrArray) line_joules = line_joules_new();
+  g_autoptr(GPtrArray) bodies = bodies_new();
   g_autoptr(GHashTable) mono =
       g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
   g_autoptr(GArray) top_vals = g_array_new(FALSE, FALSE, sizeof(TopVal));
@@ -2937,6 +3000,8 @@ static gboolean run_program(const gchar *path, const gchar *source,
       .heap = heap,
       .strings = strings,
       .line_joules = line_joules,
+      .bodies = bodies,
+      .body = g_ptr_array_index(bodies, 0),
       .fns = fns,
       .recs = recs,
       .mono = mono,
