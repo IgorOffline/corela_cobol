@@ -160,7 +160,7 @@ di
 do
 
 // One expected_output has all of the output, so a second one is refused
-expect_fail "a program has at most one expected_output, with all that it prints, so its lines join those of the one at line 170"_str
+expect_fail "a program has at most one expected_output, with all that it prints, so its lines join those of the one at line 171"_str
 di
   main
   di

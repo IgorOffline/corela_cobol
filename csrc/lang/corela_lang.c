@@ -2802,8 +2802,9 @@ static gboolean check_body(Interp *in, const Fn *fn, gsize line,
   return ok;
 }
 
-// The check pass: before main runs, every fn and main are checked once, each
-// of their blocks too, whatever its condition, and then every fn has to be called
+// The check pass: before main runs, every fn and main are checked once,
+// each of their blocks too, whatever its condition,
+// and then every fn has to be called
 gboolean check_program(Interp *in, gsize main_di, gsize main_line) {
   gboolean trace = in->trace;
   in->trace = FALSE;

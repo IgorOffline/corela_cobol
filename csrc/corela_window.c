@@ -52,6 +52,9 @@ static gint64 last_frame_us;
 static guint8 held[CORELA_KEYS];
 static guint8 pressed[CORELA_KEYS];
 static guint8 released[CORELA_KEYS];
+static guint8 button_held[CORELA_BUTTONS];
+static guint8 button_pressed[CORELA_BUTTONS];
+static guint8 button_released[CORELA_BUTTONS];
 
 /* The mouse: what the program asked last, whether it is locked, and how
  * far it moved locked since the last frame handed over, under the lock */
@@ -112,6 +115,11 @@ static gboolean host_next_frame(const CorelaScene *scene, CorelaInput *input) {
   memcpy(input->released, released, sizeof released);
   memset(pressed, 0, sizeof pressed);
   memset(released, 0, sizeof released);
+  memcpy(input->button_held, button_held, sizeof button_held);
+  memcpy(input->button_pressed, button_pressed, sizeof button_pressed);
+  memcpy(input->button_released, button_released, sizeof button_released);
+  memset(button_pressed, 0, sizeof button_pressed);
+  memset(button_released, 0, sizeof button_released);
   input->mouse_locked = mouse_locked;
   input->mouse_x = mouse_x;
   input->mouse_y = mouse_y;
@@ -301,11 +309,13 @@ static void init(void) {
   clock_gettime(CLOCK_MONOTONIC, &next_deadline);
 }
 
-/* A key that is down comes up when the window loses focus, so none stays
- * held while the window can't see it */
+/* A key or a button that is down comes up when the window loses focus,
+ * so none stays held while the window can't see it */
 static void event(const sapp_event *e) {
   int code = (int)e->key_code;
   gboolean key = code > 0 && code < CORELA_KEYS;
+  int b = (int)e->mouse_button;
+  gboolean button = b >= 0 && b < CORELA_BUTTONS;
   g_mutex_lock(&lock);
   if (e->type == SAPP_EVENTTYPE_KEY_DOWN && key) {
     /* a key held long repeats, and that is no new press */
@@ -314,6 +324,12 @@ static void event(const sapp_event *e) {
   } else if (e->type == SAPP_EVENTTYPE_KEY_UP && key) {
     released[code] |= held[code];
     held[code] = 0;
+  } else if (e->type == SAPP_EVENTTYPE_MOUSE_DOWN && button) {
+    button_pressed[b] |= !button_held[b];
+    button_held[b] = 1;
+  } else if (e->type == SAPP_EVENTTYPE_MOUSE_UP && button) {
+    button_released[b] |= button_held[b];
+    button_held[b] = 0;
   } else if (e->type == SAPP_EVENTTYPE_MOUSE_MOVE && sapp_mouse_locked()) {
     mouse_x += e->mouse_dx;
     mouse_y += e->mouse_dy;
@@ -322,8 +338,12 @@ static void event(const sapp_event *e) {
       released[k] |= held[k];
       held[k] = 0;
     }
-    /* sokol_app would lock it again as the focus comes back, and the
-     * program locks it again when it wants */
+    for (int k = 0; k < CORELA_BUTTONS; k++) {
+      button_released[k] |= button_held[k];
+      button_held[k] = 0;
+    }
+    /* sokol_app would lock it again as the focus comes back,
+     * and the program locks it again when it wants */
     sapp_lock_mouse(false);
     mouse_locked = FALSE;
   }

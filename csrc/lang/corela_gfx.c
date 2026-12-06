@@ -3,7 +3,9 @@
 // gfx_main draws a frame, then shows it whole with gfx_next_frame, which
 // waits for the next frame and gives the seconds between them; the input of
 // that frame is asked with gfx_key_held, gfx_key_pressed and
-// gfx_key_released. Nothing is global: what a frame keeps for the next,
+// gfx_key_released, and of the buttons of the mouse with gfx_mouse_held,
+// gfx_mouse_pressed and gfx_mouse_released, as in 'gfx_mouse_pressed
+// gfx_button_left'. Nothing is global: what a frame keeps for the next,
 // a variable of gfx_main keeps, and a fn gets it as a parameter
 //
 // A frame draws in 2D, in pixels of the window, and in 3D in the block of
@@ -626,6 +628,9 @@ gboolean is_gfx_value(const gchar *joule) {
          g_str_equal(joule, "gfx_mouse_locked") ||
          g_str_equal(joule, "gfx_mouse_move_x") ||
          g_str_equal(joule, "gfx_mouse_move_y") ||
+         g_str_equal(joule, "gfx_mouse_held") ||
+         g_str_equal(joule, "gfx_mouse_pressed") ||
+         g_str_equal(joule, "gfx_mouse_released") ||
          g_str_equal(joule, "gfx_width") || g_str_equal(joule, "gfx_height");
 }
 
@@ -654,6 +659,38 @@ static gboolean eval_key(Interp *in, gchar **joules, gsize n,
   return TRUE;
 }
 
+// The buttons of the mouse, in the order of sokol_app
+static const gchar *const button_names[CORELA_BUTTONS] = {
+    "gfx_button_left",
+    "gfx_button_right",
+    "gfx_button_middle",
+};
+
+static gboolean eval_button(Interp *in, gchar **joules, gsize n,
+                            CorelaValue *out) {
+  const gchar *head = joules[0];
+  gsize b = CORELA_BUTTONS;
+  for (gsize i = 0; n == 2 && i < CORELA_BUTTONS; i++) {
+    if (g_str_equal(joules[1], button_names[i])) {
+      b = i;
+    }
+  }
+  if (b == CORELA_BUTTONS) {
+    return fail(in,
+                "%s takes a button of the mouse, gfx_button_left, "
+                "gfx_button_right or gfx_button_middle, as in '%s "
+                "gfx_button_left'",
+                head, head);
+  }
+  const guint8 *buttons =
+      g_str_equal(head, "gfx_mouse_held")      ? in->input.button_held
+      : g_str_equal(head, "gfx_mouse_pressed") ? in->input.button_pressed
+                                               : in->input.button_released;
+  *out =
+      (CorelaValue){.type = CORELA_TYPE_BOOL, .b = !in->checking && buttons[b]};
+  return TRUE;
+}
+
 gboolean eval_gfx(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
   const gchar *head = joules[0];
   if (!needs_window(in, head)) {
@@ -661,6 +698,11 @@ gboolean eval_gfx(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
   }
   if (g_str_has_prefix(head, "gfx_key_")) {
     return eval_key(in, joules, n, out);
+  }
+  if (g_str_equal(head, "gfx_mouse_held") ||
+      g_str_equal(head, "gfx_mouse_pressed") ||
+      g_str_equal(head, "gfx_mouse_released")) {
+    return eval_button(in, joules, n, out);
   }
   if (n != 1) {
     return fail(in, "'%s' is one value, with nothing after it", head);

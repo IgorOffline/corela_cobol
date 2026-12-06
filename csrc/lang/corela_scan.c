@@ -98,7 +98,8 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
     }
     // A value comes as a copy,
     // and what a fn makes of it goes back after ret,
-    // so only an ara, which the fn gets where the caller keeps it, can be changed
+    // so only an ara, which the fn gets where the caller keeps it,
+    // can be changed
     if (!ara && mut) {
       return fail(in,
                   "mut goes before an ara the fn changes, and '%s' is a "

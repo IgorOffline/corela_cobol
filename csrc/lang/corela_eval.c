@@ -1174,6 +1174,13 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
                 "in '%s'",
                 joule, TEXT_EXAMPLE);
   }
+  if (g_str_has_prefix(joule, BUTTON_PREFIX)) {
+    return fail(in,
+                "'%s' names a button of the mouse, which gfx_mouse_held, "
+                "gfx_mouse_pressed and gfx_mouse_released take, as in "
+                "'gfx_mouse_held %s'",
+                joule, joule);
+  }
   if (g_str_has_prefix(joule, KEY_PREFIX)) {
     return fail(in,
                 "'%s' names a key of regina.ini, which gfx_key_held, "

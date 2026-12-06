@@ -467,6 +467,12 @@ static const gchar *const keywords[] = {
     "gfx_mouse_locked",
     "gfx_mouse_move_x",
     "gfx_mouse_move_y",
+    "gfx_mouse_held",
+    "gfx_mouse_pressed",
+    "gfx_mouse_released",
+    "gfx_button_left",
+    "gfx_button_right",
+    "gfx_button_middle",
     "gfx_next_frame",
     "gfx_key_held",
     "gfx_key_pressed",
@@ -569,6 +575,7 @@ static const gchar MONO_PREFIX[] = "mono_";
 static const gchar KEY_PREFIX[] = "key_";
 static const gchar FONT_PREFIX[] = "font_";
 static const gchar ALIGN_PREFIX[] = "gfx_align_";
+static const gchar BUTTON_PREFIX[] = "gfx_button_";
 static const gchar TEXT_EXAMPLE[] =
     "gfx_draw_text x: x, baseline: baseline, align: gfx_align_left, font: "
     "font_label, size: size, color: ink, text: greeting";

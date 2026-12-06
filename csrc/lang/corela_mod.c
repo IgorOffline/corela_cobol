@@ -396,7 +396,7 @@ gboolean check_text(Interp *in, const gchar *path, const gchar *text,
 // A line that starts with with gives more to the line right above it,
 // in its file:
 // more 'NAME: VALUE' pairs to a call, a gfx statement or a rec,
-// or more elements to an ara, so every pass reads them as one line, at the first
+// or more elements to an ara, so every pass reads them as one line
 static gboolean join_with_lines(Interp *in, GPtrArray *all) {
   gsize into = G_MAXSIZE;
   for (gsize i = 0; i < all->len; i++) {
