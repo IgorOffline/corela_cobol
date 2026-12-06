@@ -4,9 +4,9 @@
 // which waits for the next frame and gives the seconds between them;
 // the input of that frame is asked with
 // gfx_action_held, gfx_action_pressed and gfx_action_released,
-// of an action that [action] of regina.ini binds to a key or a button of the mouse.
-// Nothing is global: what a frame keeps for the next,
-// a variable of gfx_main keeps, and a fn gets it as a parameter
+// of an action that [action] of regina.ini binds to a key or a button of the
+// mouse. Nothing is global: what a frame keeps for the next, a variable of
+// gfx_main keeps, and a fn gets it as a parameter
 //
 // A frame draws in 2D, in pixels of the window, and in 3D in the block of
 // gfx_camera_3d, which sees from its eye to its target with y up; what is
