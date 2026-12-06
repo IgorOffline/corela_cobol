@@ -1,14 +1,21 @@
 // mouse.corela
 
-// gfx_mouse_lock hides the mouse and keeps it in the window, and
-// gfx_mouse_unlock lets it go; the window does either as it shows the
-// frame, so gfx_mouse_locked tells of it from a frame or two later, and
-// gfx_mouse_move_x and gfx_mouse_move_y how far the locked mouse moved
-// since the frame before, in pixels right and down, times the sensitivity
+// gfx_mouse_lock hides the mouse and keeps it in the window,
+// and gfx_mouse_unlock lets it go; the window does either as it shows the frame,
+// so gfx_mouse_locked tells of it from a frame or two later,
+// and gfx_mouse_move_x and gfx_mouse_move_y how far
+// the locked mouse moved since the frame before,
+// in pixels right and down, times the sensitivity
 // of [mouse] in regina.ini
+// gfx_mouse_held asks whether a button of the mouse is down in this frame,
+// and gfx_mouse_pressed and gfx_mouse_released whether it went down or up
+// since the frame before; the buttons are gfx_button_left,
+// gfx_button_right and gfx_button_middle, and none is down while nothing
+// presses one
 gfx_main
 di
   gfx_mouse_lock
+  var clicks to 0_u32
   for une_frame from 0_u32 to 3_u32
   di
     gfx_next_frame
@@ -18,7 +25,14 @@ di
     di
       return exit_failure
     do
+    if gfx_mouse_pressed gfx_button_left
+      or gfx_mouse_held gfx_button_right
+      or gfx_mouse_released gfx_button_middle
+    di
+      clicks to math_add clicks 1_u32
+    do
   do
+  assert clicks expect 0_u32
   gfx_mouse_unlock
   gfx_next_frame
   gfx_next_frame
@@ -33,5 +47,35 @@ di
   gfx_main
   di
     val une_turn to turn
+  do
+do
+
+// A button is no value of its own; it is asked whether it is down
+expect_fail "'gfx_button_left' names a button of the mouse, which gfx_mouse_held, gfx_mouse_pressed and gfx_mouse_released take"_str
+di
+  gfx_main
+  di
+    val fire to gfx_button_left
+  do
+do
+
+// The buttons of the mouse are its own, and the keys are of regina.ini
+expect_fail "gfx_mouse_pressed takes a button of the mouse, gfx_button_left, gfx_button_right or gfx_button_middle, as in 'gfx_mouse_pressed gfx_button_left'"_str
+di
+  gfx_main
+  di
+    gfx_next_frame
+    val firing to gfx_mouse_pressed key_walk
+    assert firing expect false_bool
+  do
+do
+
+// The buttons of the mouse are of a frame of gfx_main
+expect_fail "gfx_mouse_held is of the window, which a program of gfx_main has, and this one has main"_str
+di
+  main
+  di
+    val firing to gfx_mouse_held gfx_button_left
+    assert firing expect false_bool
   do
 do

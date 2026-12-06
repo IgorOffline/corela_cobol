@@ -24,6 +24,9 @@ typedef struct {
 #define CORELA_FONTS_MAX 16
 // The keys of sokol_app, whose codes are below this
 #define CORELA_KEYS 512
+// The buttons of the mouse, left, right and middle,
+// as sokol_app numbers them
+#define CORELA_BUTTONS 3
 // What a frame starts as, until gfx_clear
 #define CORELA_BACKGROUND 0x1E1E2EFFu
 
@@ -79,12 +82,16 @@ typedef struct {
   CorelaMouse mouse;
 } CorelaScene;
 
-// Of the frame that gfx_next_frame begins: which keys are down,
+// Of the frame that gfx_next_frame begins:
+// which keys and buttons of the mouse are down,
 // and which went down or up since the frame before
 typedef struct {
   guint8 held[CORELA_KEYS];
   guint8 pressed[CORELA_KEYS];
   guint8 released[CORELA_KEYS];
+  guint8 button_held[CORELA_BUTTONS];
+  guint8 button_pressed[CORELA_BUTTONS];
+  guint8 button_released[CORELA_BUTTONS];
   gfloat delta_time;
   // The mouse is locked to the window, and how far it moved since
   // the frame before, in pixels, right and down
