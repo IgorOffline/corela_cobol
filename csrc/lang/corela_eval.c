@@ -1,3 +1,8 @@
+#include <malloc.h>
+#ifdef CORELA_SANITIZE
+#include <sanitizer/allocator_interface.h>
+#endif
+
 #include "corela_interp.h"
 
 gboolean optional_of(CorelaType inner, CorelaType *out) {
@@ -1135,6 +1140,29 @@ static const struct {
     {"str_empty", ""},
 };
 
+// The bytes the heap holds, as the allocator counts them:
+// what malloc gave and nothing freed yet,
+// which is all the program, its strs and its aras,
+// and the window and its fonts too;
+// with --sanitize, the sanitizer is the allocator
+static guint64 heap_bytes(void) {
+#if defined(CORELA_SANITIZE)
+  return __sanitizer_get_current_allocated_bytes();
+#elif defined(_WIN32)
+  _HEAPINFO entry = {0};
+  guint64 bytes = 0;
+  while (_heapwalk(&entry) == _HEAPOK) {
+    if (entry._useflag == _USEDENTRY) {
+      bytes += entry._size;
+    }
+  }
+  return bytes;
+#else
+  struct mallinfo2 info = mallinfo2();
+  return (guint64)info.uordblks + (guint64)info.hblkhd;
+#endif
+}
+
 gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
   if (g_str_equal(joule, REC_COLON) || g_str_equal(joule, REC_COMMA)) {
     return fail(in, "%s", REC_MARKS);
@@ -1157,6 +1185,12 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
   }
   if (g_str_has_prefix(joule, MONO_PREFIX)) {
     return mono_value(in, joule, out);
+  }
+  // It changes as the program runs, so the check pass sees 0
+  if (g_str_equal(joule, "os_heap_bytes")) {
+    *out = (CorelaValue){.type = CORELA_TYPE_U64,
+                         .u = in->checking ? 0 : heap_bytes()};
+    return TRUE;
   }
   if (is_gfx_value(joule)) {
     gchar *one[] = {(gchar *)joule};

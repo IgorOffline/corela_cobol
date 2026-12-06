@@ -65,6 +65,7 @@ lega mut
 
 // conditions
 lega eq
+lega gt
 lega lt
 lega not
 lega some
@@ -80,6 +81,9 @@ lega math_multiply
 
 // str
 lega str_add
+
+// os
+lega os_heap_bytes
 
 // arrays
 lega _bool_ara

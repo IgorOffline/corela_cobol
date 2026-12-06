@@ -361,6 +361,8 @@ fn configure(root: PathBuf, sanitize: bool, no_gfx: bool) -> Build {
             "-fno-omit-frame-pointer",
         ]);
         cflags.extend(san.clone());
+        // The sanitizer is the allocator, so os_heap_bytes asks it
+        cflags.push("-DCORELA_SANITIZE".to_string());
         ldflags = san;
         note("--sanitize (ASan + UBSan)");
     }
