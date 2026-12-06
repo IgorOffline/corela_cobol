@@ -342,9 +342,13 @@ typedef struct {
   guint module;
 } Read;
 
+typedef struct LineJoules LineJoules;
+
 typedef struct {
   const gchar *name;
   const Fn *fn;
+  // The line running now, whose joules corela_decode.c knows
+  LineJoules *now;
   CorelaValue *results;
   // Where a call's rec results keep their leaves until the caller takes them
   CorelaValue *result_leaves;
@@ -417,7 +421,13 @@ typedef struct {
   guint stack_len;
 
   GPtrArray *heap;
-  GStringChunk *strings;
+  // The pool of the texts of the strs, each kept once,
+  // as corela_memory.c says
+  GHashTable *strings;
+  // Each line split into its joules, by line index,
+  // the first time it
+  // runs: its text never changes, so a loop splits it once
+  GPtrArray *line_joules;
   GPtrArray *fns;
   GPtrArray *recs;
   // Where a line keeps the leaves of the recs it makes, until the line ends
@@ -469,6 +479,7 @@ static const gchar *const keywords[] = {
     "gfx_mouse_move_x",
     "gfx_mouse_move_y",
     "gfx_next_frame",
+    "gfx_next_frame_with_free",
     "gfx_action_held",
     "gfx_action_pressed",
     "gfx_action_released",
@@ -476,6 +487,7 @@ static const gchar *const keywords[] = {
     "gfx_width",
     "gfx_height",
     "sleep_ms",
+    "memory_str_free",
     "os_heap_bytes",
     "print",
     "str_new_line",
@@ -713,6 +725,10 @@ void rec_registry_use(GPtrArray *recs);
 void rec_free(gpointer p);
 guint type_count(void);
 RecType *rec_type(CorelaType type);
+
+const gchar *str_intern(Interp *in, const gchar *text);
+gboolean str_free_here(Interp *in, const gchar *head);
+gboolean exec_memory_str_free(Interp *in, gchar **joules, gsize n);
 const TypeInfo *type_info(CorelaType type);
 gboolean is_rec(CorelaType type);
 gboolean rec_word(const gchar *word, CorelaType *out);
@@ -770,6 +786,115 @@ void body_open(Interp *in, const gchar *name, const Fn *fn, FrameKind kind,
 void body_close(Interp *in);
 gboolean eval_call(Interp *in, gchar **joules, gsize n, CorelaValue *out);
 gboolean split_joules(Interp *in, gchar *p, GPtrArray *out);
+// What a line's first joule makes of it, decided when the line is split,
+// so a line that runs again is told by a number and not by its text
+typedef enum {
+  LINE_OTHER,
+  LINE_DI,
+  LINE_DO,
+  LINE_BLOCK,
+  LINE_AND,
+  LINE_OR,
+  LINE_IF,
+  LINE_WHILE,
+  LINE_ELSE,
+  LINE_FOR,
+  LINE_CAMERA,
+  LINE_BREAK,
+  LINE_CONTINUE,
+  LINE_THEN,
+  LINE_SHIFT_OR,
+  LINE_STR_ADD,
+  LINE_DEF,
+  LINE_PUB,
+  LINE_READER,
+  LINE_DECLARE,
+  LINE_ASSERT,
+  LINE_RETURN,
+  LINE_CALL,
+  LINE_PASS,
+  LINE_SLEEP,
+  LINE_FREE,
+  LINE_PRINT,
+} LineKind;
+
+// Where a running program found a variable: a slot from the base of the
+// stack or the heap of its body, or a val ara of the top level
+typedef enum {
+  PLACE_NONE,
+  PLACE_STACK,
+  PLACE_HEAP,
+  PLACE_TOP,
+} PlaceKind;
+
+typedef struct {
+  PlaceKind kind;
+  guint at;
+} Place;
+
+typedef enum {
+  ATOM_NEW,
+  ATOM_SLOW,
+  ATOM_CONST,
+} AtomKind;
+
+typedef enum {
+  EXPR_NEW,
+  EXPR_ARA,
+  EXPR_GFX,
+  EXPR_CALL,
+  EXPR_REC,
+  EXPR_JOIN,
+  EXPR_MATH,
+  EXPR_ATOM,
+  EXPR_OTHER,
+} ExprKind;
+
+// What a running program found a joule of a line to be, the first time
+// the line ran; a place is checked against its name each time it is used
+typedef struct {
+  // A literal or a val of the top level, whose value never changes
+  AtomKind atom;
+  CorelaValue value;
+  // The variable it names
+  Place var;
+  // An element: its ara, whose name starts at name_at, and its index,
+  // a variable or index_literal
+  Place ara;
+  gsize name_at;
+  Place index;
+  guint index_literal;
+  Fn *fn;
+  // The expr of the expr_n joules from here
+  ExprKind expr;
+  gsize expr_n;
+  const MathEntry *math;
+  // The word of the comparison of the cond_n joules from here, at cond_k
+  gsize cond_n;
+  gsize cond_k;
+  gint cond_op;
+} Joule;
+
+struct LineJoules {
+  // The copy of the line that the joules point into
+  gchar *text;
+  gsize len;
+  GPtrArray *joules;
+  LineKind kind;
+  Joule *decoded;
+  // At each byte of text, 1 + the index of the joule that starts there,
+  // or 0
+  guint8 *slot;
+};
+
+GPtrArray *line_joules_new(void);
+LineJoules *line_joules(Interp *in, gsize index);
+Joule *decoded(Interp *in, const gchar *joule);
+Joule *decoded_at(Interp *in, gchar **joules);
+CorelaVar *place_var(Interp *in, Place place, const gchar *name, gsize len);
+Place place_of(Interp *in, CorelaVar *var);
+CorelaVar *find_local(Interp *in, const gchar *name);
+Fn *find_fn_at(Interp *in, const gchar *name);
 gboolean is_code(const gchar *line);
 gboolean is_mark(const gchar *joule);
 gboolean named_values(Interp *in, const gchar *who, const gchar *head,

@@ -459,7 +459,7 @@ static gboolean regina_step(Interp *in) {
               regina.name, regina.version, CORELA_VERSION);
   }
   if (ok) {
-    in->window.title = g_string_chunk_insert_const(in->strings, regina.name);
+    in->window.title = str_intern(in, regina.name);
   }
   g_free(regina.name);
   g_free(regina.version);

@@ -169,8 +169,7 @@ gboolean action_text(Interp *in, const gchar *joule, CorelaValue *out) {
       text = named_bindings[i].label;
     }
   }
-  *out = (CorelaValue){.type = CORELA_TYPE_STR,
-                       .s = g_string_chunk_insert_const(in->strings, text)};
+  *out = (CorelaValue){.type = CORELA_TYPE_STR, .s = str_intern(in, text)};
   return TRUE;
 }
 
@@ -640,16 +639,23 @@ gboolean exec_gfx_cube(Interp *in, gchar **joules, gsize n) {
 }
 
 // Shows the frame, waits for the next, and gives the seconds between them
-static gboolean next_frame(Interp *in, gfloat *delta) {
-  if (!outside_camera(in, "gfx_next_frame", "shows the frame once it is drawn",
+// gfx_next_frame_with_free also frees the strs that no value holds,
+// while the window shows the frame, in the time the program waits for it
+static gboolean next_frame(Interp *in, const gchar *head, gfloat *delta) {
+  if (!outside_camera(in, head, "shows the frame once it is drawn",
                       "after its do")) {
     return FALSE;
   }
+  gboolean with_free = g_str_equal(head, "gfx_next_frame_with_free");
   if (in->checking) {
     *delta = 1.0f / (gfloat)in->window.fps_max;
-    return TRUE;
+    return !with_free || str_free_here(in, head);
   }
-  if (!in->host->next_frame(&in->scene, &in->input)) {
+  in->host->show_frame(&in->scene);
+  if (with_free && !str_free_here(in, head)) {
+    return FALSE;
+  }
+  if (!in->host->next_frame(&in->input)) {
     in->window_closed = TRUE;
     return FALSE;
   }
@@ -666,16 +672,21 @@ gboolean exec_gfx_next_frame(Interp *in, gchar **joules, gsize n) {
   }
   if (n != 1) {
     return fail(in,
-                "'gfx_next_frame' is on a line of its own, or gives the "
-                "seconds since the frame before, as in 'val delta to "
-                "gfx_next_frame'");
+                "'%s' is on a line of its own, or gives the seconds since "
+                "the frame before, as in 'val delta to %s'",
+                joules[0], joules[0]);
   }
   gfloat delta;
-  return next_frame(in, &delta);
+  return next_frame(in, joules[0], &delta);
 }
 
 gboolean is_gfx_value(const gchar *joule) {
+  // Most joules are no gfx word, which their first letters tell
+  if (!g_str_has_prefix(joule, "gfx_")) {
+    return FALSE;
+  }
   return g_str_equal(joule, "gfx_next_frame") ||
+         g_str_equal(joule, "gfx_next_frame_with_free") ||
          g_str_equal(joule, "gfx_action_held") ||
          g_str_equal(joule, "gfx_action_pressed") ||
          g_str_equal(joule, "gfx_action_released") ||
@@ -771,9 +782,9 @@ gboolean eval_gfx(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
   if (n != 1) {
     return fail(in, "'%s' is one value, with nothing after it", head);
   }
-  if (g_str_equal(head, "gfx_next_frame")) {
+  if (g_str_has_prefix(head, "gfx_next_frame")) {
     gfloat delta;
-    if (!next_frame(in, &delta)) {
+    if (!next_frame(in, head, &delta)) {
       return FALSE;
     }
     *out = (CorelaValue){.type = CORELA_TYPE_F32, .f = delta};
