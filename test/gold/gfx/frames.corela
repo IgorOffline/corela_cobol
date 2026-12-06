@@ -4,6 +4,8 @@
 // which waits for the next frame and gives the seconds between them;
 // each frame starts empty Nothing is global: what one frame keeps for the next,
 // a var of gfx_main keeps, and a fn gets it as a parameter
+// gfx_next_frame_with_free also frees each str that no value holds,
+// as memory_str_free does, while the window shows the frame
 
 def ship_fn: x_f32, y_f32
 di
@@ -18,12 +20,14 @@ di
   var x to 0d0_f32
   var seconds to 0d0_f32
   var frames to 0_u32
+  var label to str_empty
   while frames lt 30_u32
   di
     gfx_clear mono_color_night
     call ship_fn with x: x, y: 134d0_f32
+    label to "frame "_str str_add frames
     // 120 pixels a second, however long a frame takes
-    val delta to gfx_next_frame
+    val delta to gfx_next_frame_with_free
     val step to math_multiply 120d0_f32 delta
     x to math_add x step
     seconds to math_add seconds delta
@@ -35,6 +39,21 @@ di
     return exit_failure
   do
   assert frames expect 30_u32
+  assert label expect "frame 29"_str
+do
+
+// A fn may run in the middle of a line, so the strs are freed in gfx_main
+expect_fail "gfx_next_frame_with_free frees the strs that no value holds, so it runs in main or gfx_main, between two of its lines, and not in show_fn"_str
+di
+  def show_fn
+  di
+    gfx_next_frame_with_free
+  do
+
+  gfx_main
+  di
+    call show_fn
+  do
 do
 
 // Milliseconds are never below 0, so they are a u32
