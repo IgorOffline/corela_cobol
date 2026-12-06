@@ -369,23 +369,33 @@ static const MathEntry math_ops[] = {
     {"str_trim_right", MATH_STR_TRIM_RIGHT, ARITY_UNARY, FALSE, {NULL, NULL}},
 };
 
-const MathEntry *find_math(const gchar *joule) {
-  for (gsize i = 0; i < G_N_ELEMENTS(math_ops); i++) {
-    if (g_str_equal(joule, math_ops[i].name)) {
-      return &math_ops[i];
+// The keywords and the math ops by name,
+// made once for every program,
+// as a word is looked up on many lines
+static GHashTable *words_table(void) {
+  static gsize made = 0;
+  static GHashTable *words = NULL;
+  if (g_once_init_enter(&made)) {
+    words = g_hash_table_new(g_str_hash, g_str_equal);
+    for (gsize i = 0; i < G_N_ELEMENTS(keywords); i++) {
+      g_hash_table_insert(words, (gpointer)keywords[i], NULL);
     }
+    for (gsize i = 0; i < G_N_ELEMENTS(math_ops); i++) {
+      g_hash_table_insert(words, (gpointer)math_ops[i].name,
+                          (gpointer)&math_ops[i]);
+    }
+    g_once_init_leave(&made, 1);
   }
-  return NULL;
+  return words;
+}
+
+const MathEntry *find_math(const gchar *joule) {
+  return g_hash_table_lookup(words_table(), joule);
 }
 
 gboolean is_keyword(const gchar *s) {
-  for (gsize i = 0; i < G_N_ELEMENTS(keywords); i++) {
-    if (g_str_equal(s, keywords[i])) {
-      return TRUE;
-    }
-  }
   CorelaType type;
-  return find_math(s) != NULL || number_type(s, &type);
+  return g_hash_table_contains(words_table(), s) || number_type(s, &type);
 }
 
 CorelaVar *find_stack(Interp *in, const gchar *name) {
@@ -579,6 +589,12 @@ static CorelaVar *longer_ara_ending(CorelaVar *var, const gchar *joule,
 }
 
 CorelaVar *ara_ending(Interp *in, const gchar *joule) {
+  const Joule *d = decoded(in, joule);
+  CorelaVar *known =
+      d != NULL ? place_var(in, d->ara, joule + d->name_at, 0) : NULL;
+  if (known != NULL) {
+    return known;
+  }
   CorelaVar *best = NULL;
   for (guint i = in->body.stack_base; i < in->stack_len; i++) {
     best = longer_ara_ending(&in->stack[i], joule, best);
@@ -595,7 +611,81 @@ CorelaVar *ara_ending(Interp *in, const gchar *joule) {
   return best;
 }
 
+static gint element_found(Interp *in, const gchar *joule, CorelaVar **out,
+                          guint *index, CorelaVar **named_out);
+
+// The element the running program found the joule to be,
+// if its ara and its index var are still where they were,
+// and the index is in bounds
+static gboolean element_known(Interp *in, const gchar *joule, const Joule *d,
+                              CorelaVar **out, guint *index) {
+  CorelaVar *named = place_var(in, d->ara, joule + d->name_at, 0);
+  if (named == NULL) {
+    return FALSE;
+  }
+  guint64 at = d->index_literal;
+  CorelaVar *index_var = NULL;
+  if (d->index.kind != PLACE_NONE) {
+    index_var = place_var(in, d->index, joule, d->name_at - 1);
+    if (index_var == NULL || value_of(index_var)->type != CORELA_TYPE_U32) {
+      return FALSE;
+    }
+    at = value_of(index_var)->u;
+  }
+  CorelaVar *ara = owner_of(named);
+  if (at >= ara->max_len) {
+    return FALSE;
+  }
+  named->read = TRUE;
+  if (index_var != NULL) {
+    index_var->read = TRUE;
+  }
+  *out = ara;
+  *index = (guint)at;
+  return TRUE;
+}
+
+// Keeps where the element's ara and index var are,
+// as element_found found them
+static void element_learn(Interp *in, const gchar *joule, Joule *d,
+                          CorelaVar *named, guint index) {
+  gsize name_at = strlen(joule) - strlen(named->name);
+  Place ara = place_of(in, named);
+  g_autofree gchar *prefix = g_strndup(joule, name_at - 1);
+  Place place = {PLACE_NONE, 0};
+  if (!is_index(prefix)) {
+    CorelaVar *index_var = find_local(in, prefix);
+    place = index_var != NULL ? place_of(in, index_var) : place;
+    if (place.kind == PLACE_NONE || place.kind == PLACE_TOP) {
+      return;
+    }
+  }
+  d->name_at = name_at;
+  d->index = place;
+  d->index_literal = index;
+  d->ara = ara;
+}
+
 gint element_of(Interp *in, const gchar *joule, CorelaVar **out, guint *index) {
+  // The name of an ara ends in _ara, and so does each element of one
+  if (!g_str_has_suffix(joule, ARA_SUFFIX)) {
+    return 0;
+  }
+  Joule *d = decoded(in, joule);
+  if (d != NULL && d->ara.kind != PLACE_NONE &&
+      element_known(in, joule, d, out, index)) {
+    return 1;
+  }
+  CorelaVar *named = NULL;
+  gint found = element_found(in, joule, out, index, &named);
+  if (found > 0 && d != NULL) {
+    element_learn(in, joule, d, named, *index);
+  }
+  return found;
+}
+
+static gint element_found(Interp *in, const gchar *joule, CorelaVar **out,
+                          guint *index, CorelaVar **named_out) {
   if (find_var(in, joule) != NULL) {
     return 0;
   }
@@ -676,6 +766,7 @@ gint element_of(Interp *in, const gchar *joule, CorelaVar **out, guint *index) {
   }
   *out = ara;
   *index = (guint)at;
+  *named_out = named;
   return 1;
 }
 
@@ -966,8 +1057,7 @@ static gboolean parse_str(Interp *in, const gchar *joule, gboolean ini,
   if (type != CORELA_TYPE_STR && !check_hex(in, text, type, close + 1)) {
     return FALSE;
   }
-  *out = (CorelaValue){.type = type,
-                       .s = g_string_chunk_insert_const(in->strings, text)};
+  *out = (CorelaValue){.type = type, .s = str_intern(in, text)};
   return TRUE;
 }
 
@@ -1163,7 +1253,75 @@ static guint64 heap_bytes(void) {
 #endif
 }
 
+static gboolean eval_word(Interp *in, const gchar *joule, CorelaValue *out);
+
+// A literal, true_bool, false_bool, a str constant or a val of the top
+// level is the same value each time; an optional, a mono value, os_ and
+// gfx_ words are worked out each time
+static gboolean never_changes(Interp *in, const gchar *joule) {
+  if (is_optional_joule(joule) || g_str_has_prefix(joule, MONO_PREFIX)) {
+    return FALSE;
+  }
+  if (is_literal(joule)) {
+    return !g_str_has_suffix(joule, ARA_SUFFIX);
+  }
+  if (g_str_equal(joule, "true_bool") || g_str_equal(joule, "false_bool")) {
+    return TRUE;
+  }
+  for (gsize i = 0; i < G_N_ELEMENTS(str_constants); i++) {
+    if (g_str_equal(joule, str_constants[i].name)) {
+      return TRUE;
+    }
+  }
+  const TopVal *top = find_top_val(in, joule);
+  return top != NULL && top->ara == NULL;
+}
+
 gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
+  Joule *d = decoded(in, joule);
+  if (d != NULL && d->atom == ATOM_CONST) {
+    *out = d->value;
+    return TRUE;
+  }
+  // An element the line has found before goes straight to its ara
+  if (d != NULL && d->ara.kind != PLACE_NONE) {
+    CorelaVar *ara;
+    guint index;
+    gint element = element_of(in, joule, &ara, &index);
+    if (element != 0) {
+      if (element > 0) {
+        *out = element_value(ara, index);
+      }
+      return element > 0;
+    }
+  }
+  // Most joules are a variable, so it is looked for first: no name of one
+  // is a keyword, or starts as a literal or the words below do
+  CorelaVar *var = is_literal(joule) ? NULL : find_local(in, joule);
+  if (var != NULL) {
+    var->read = TRUE;
+    if (is_ara(var)) {
+      return ara_as_value(in, var);
+    }
+    *out = *value_of(var);
+    return TRUE;
+  }
+  if (d == NULL || d->atom != ATOM_NEW) {
+    return eval_word(in, joule, out);
+  }
+  d->atom = ATOM_SLOW;
+  if (!eval_word(in, joule, out)) {
+    return FALSE;
+  }
+  if (never_changes(in, joule)) {
+    d->atom = ATOM_CONST;
+    d->value = *out;
+  }
+  return TRUE;
+}
+
+// A joule that is no variable of the body
+static gboolean eval_word(Interp *in, const gchar *joule, CorelaValue *out) {
   if (g_str_equal(joule, REC_COLON) || g_str_equal(joule, REC_COMMA)) {
     return fail(in, "%s", REC_MARKS);
   }
@@ -1174,9 +1332,8 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
   }
   for (gsize i = 0; i < G_N_ELEMENTS(str_constants); i++) {
     if (g_str_equal(joule, str_constants[i].name)) {
-      *out = (CorelaValue){
-          .type = CORELA_TYPE_STR,
-          .s = g_string_chunk_insert_const(in->strings, str_constants[i].text)};
+      *out = (CorelaValue){.type = CORELA_TYPE_STR,
+                           .s = str_intern(in, str_constants[i].text)};
       return TRUE;
     }
   }
@@ -1243,18 +1400,6 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
     return parse_shift(in, joule, out);
   }
 
-  CorelaVar *var = find_stack(in, joule);
-  if (var == NULL) {
-    var = find_heap(in, joule, NULL);
-  }
-  if (var != NULL) {
-    var->read = TRUE;
-    if (is_ara(var)) {
-      return ara_as_value(in, var);
-    }
-    *out = *value_of(var);
-    return TRUE;
-  }
   TopVal *top = find_top_val(in, joule);
   if (top != NULL) {
     if (!check_visible(in, top->name, top->scope, top->pub)) {
@@ -1269,7 +1414,8 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
   }
 
   gpointer line;
-  if (g_hash_table_lookup_extended(in->body.out_of_scope_at, joule, NULL,
+  if (in->body.out_of_scope_at != NULL &&
+      g_hash_table_lookup_extended(in->body.out_of_scope_at, joule, NULL,
                                    &line)) {
     return fail(in,
                 "'%s' went out of scope at the 'do' on line %" G_GSIZE_FORMAT,
@@ -1585,7 +1731,7 @@ static void str_step(Interp *in, const MathEntry *m, CorelaValue *acc,
     }
     made = g_strndup(start, (gsize)(end - start));
   }
-  acc->s = g_string_chunk_insert_const(in->strings, made);
+  acc->s = str_intern(in, made);
 }
 
 static gboolean math_step(Interp *in, const MathEntry *m, CorelaValue *acc,
@@ -1905,10 +2051,13 @@ static gboolean join_part(Interp *in, gchar **joules, gsize n, gsize i,
 }
 
 // Joins to the str in acc each value after a str_add,
-// numbers and bools join as text, a bool as true or false
+// numbers and bools join as text, a bool as true or false;
+// the join is built whole,
+// then kept once, so its steps keep nothing in the pool
 gboolean join_rest(Interp *in, gchar **joules, gsize n, const gchar *what,
                    const gchar *example, CorelaValue *acc) {
-  const MathEntry *m = find_math("str_add");
+  // The check pass knows the type of the join, but not its text
+  g_autoptr(GString) made = in->checking ? NULL : g_string_new(acc->s);
   for (gsize i = 0; i < n;) {
     CorelaValue r;
     gsize end;
@@ -1922,10 +2071,14 @@ gboolean join_rest(Interp *in, gchar **joules, gsize n, const gchar *what,
                   "but '%s' is %s",
                   what, example, joules[i + 1], type_name(r.type));
     }
-    if (!math_step(in, m, acc, &r, joules[i + 1])) {
-      return FALSE;
+    if (made != NULL) {
+      g_autofree gchar *number = NULL;
+      g_string_append(made, joined_text(&number, &r));
     }
     i = end;
+  }
+  if (made != NULL) {
+    acc->s = str_intern(in, made->str);
   }
   return TRUE;
 }
@@ -1963,37 +2116,75 @@ gboolean join_text(Interp *in, gchar **joules, gsize n, const gchar *what,
   return join_rest(in, joules + end, n - end, what, example, out);
 }
 
+// The shape of an expr, which its joules alone decide
+static ExprKind expr_kind(gchar **joules, gsize n, const MathEntry **m) {
+  *m = NULL;
+  if (is_ara_type(joules[0]) || g_str_equal(joules[0], "ara_len")) {
+    return EXPR_ARA;
+  }
+  if (is_gfx_value(joules[0])) {
+    return EXPR_GFX;
+  }
+  if (g_str_has_suffix(joules[0], "_fn")) {
+    return EXPR_CALL;
+  }
+  if (is_rec_expr(joules, n)) {
+    return EXPR_REC;
+  }
+  for (gsize i = 0; i < n; i++) {
+    if (g_str_equal(joules[i], "str_add")) {
+      return EXPR_JOIN;
+    }
+  }
+  *m = find_math(joules[0]);
+  if (*m != NULL) {
+    return EXPR_MATH;
+  }
+  return n == 1 ? EXPR_ATOM : EXPR_OTHER;
+}
+
 gboolean eval_expr(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
   if (n == 0) {
     return fail(in, "missing value");
   }
-  if (is_ara_type(joules[0]) || g_str_equal(joules[0], "ara_len")) {
-    return eval_ara(in, joules, n, out);
+  // A math expr is kept once its values have passed what it asks of them
+  Joule *d = decoded_at(in, joules);
+  gboolean known = d != NULL && d->expr_n == n && d->expr != EXPR_NEW;
+  const MathEntry *m = known ? d->math : NULL;
+  ExprKind kind = known ? d->expr : expr_kind(joules, n, &m);
+  if (d != NULL && !known && kind != EXPR_MATH) {
+    d->expr = kind;
+    d->expr_n = n;
+    d->math = NULL;
   }
-  if (is_gfx_value(joules[0])) {
-    return eval_gfx(in, joules, n, out);
-  }
-  if (g_str_has_suffix(joules[0], "_fn")) {
-    return eval_call(in, joules, n, out);
-  }
-  if (is_rec_expr(joules, n)) {
-    return eval_rec(in, joules, n, out);
-  }
-  for (gsize i = 0; i < n; i++) {
-    if (g_str_equal(joules[i], "str_add")) {
+  switch (kind) {
+    case EXPR_ARA:
+      return eval_ara(in, joules, n, out);
+    case EXPR_GFX:
+      return eval_gfx(in, joules, n, out);
+    case EXPR_CALL:
+      return eval_call(in, joules, n, out);
+    case EXPR_REC:
+      return eval_rec(in, joules, n, out);
+    case EXPR_JOIN:
       return join_text(in, joules, n, "str_add", JOIN_EXAMPLE, out);
-    }
-  }
-  const MathEntry *m = find_math(joules[0]);
-  if (m != NULL) {
-    if (!no_as_in_math(in, m, joules + 1, n - 1) ||
-        !check_arity(in, m, FALSE, n - 1) || !eval_atom(in, joules[1], out)) {
-      return FALSE;
-    }
-    return math_apply(in, m, joules[1], out, joules + 2, n - 2);
-  }
-  if (n == 1) {
-    return eval_atom(in, joules[0], out);
+    case EXPR_MATH:
+      if (!known && (!no_as_in_math(in, m, joules + 1, n - 1) ||
+                     !check_arity(in, m, FALSE, n - 1))) {
+        return FALSE;
+      }
+      if (d != NULL && !known) {
+        d->expr = kind;
+        d->expr_n = n;
+        d->math = m;
+      }
+      return eval_atom(in, joules[1], out) &&
+             math_apply(in, m, joules[1], out, joules + 2, n - 2);
+    case EXPR_ATOM:
+      return eval_atom(in, joules[0], out);
+    case EXPR_NEW:
+    case EXPR_OTHER:
+      break;
   }
 
   if (g_str_equal(joules[1], "as")) {
@@ -2222,7 +2413,19 @@ static gboolean eval_comparison(Interp *in, gchar **joules, gsize n,
     return eval_some(in, joules + 1, n - 1, NULL, out);
   }
   CondOp op = COND_EQ;
-  gsize k = find_cond_op(joules, n, &op);
+  gsize k;
+  Joule *d = decoded_at(in, joules);
+  if (d != NULL && d->cond_n == n && n > 0) {
+    k = d->cond_k;
+    op = (CondOp)d->cond_op;
+  } else {
+    k = find_cond_op(joules, n, &op);
+    if (d != NULL) {
+      d->cond_n = n;
+      d->cond_k = k;
+      d->cond_op = (gint)op;
+    }
+  }
   const gchar *name = k < n ? joules[k] : NULL;
   if (name == NULL && n > 0) {
     CorelaValue value;

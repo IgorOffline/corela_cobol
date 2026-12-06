@@ -12,7 +12,7 @@ typedef struct {
   gboolean line_open;
 } CorelaResult;
 
-#define CORELA_VERSION "0.3.1"
+#define CORELA_VERSION "0.4.0"
 
 // What a frame of gfx_main holds at most: triangles, cubes, and blocks of
 // gfx_camera_3d, which the cubes are seen from
@@ -116,9 +116,11 @@ typedef struct {
 typedef struct {
   // Every check passed, and gfx_main starts
   void (*open)(const CorelaWindow *window);
-  // Shows the scene, waits for the next frame, and gives its input; FALSE
-  // when the window was closed, which ends the program
-  gboolean (*next_frame)(const CorelaScene *scene, CorelaInput *input);
+  // Hands over the scene to show, which the window then shows on its own
+  void (*show_frame)(const CorelaScene *scene);
+  // Waits until the scene handed over was shown, and gives the input of the
+  // next frame; FALSE when the window was closed, which ends the program
+  gboolean (*next_frame)(CorelaInput *input);
   // FALSE when the window was closed meanwhile
   gboolean (*sleep)(guint32 ms);
   gboolean (*closed)(void);

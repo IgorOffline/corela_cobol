@@ -13,7 +13,7 @@
 //
 //   [meta]
 //   name = "shapes"_str
-//   version = "0.3.1"_str
+//   version = "0.4.0"_str
 //
 // An application of gfx_main has the group gfx too, the size of its window
 // in pixels and, if not 30, the most frames it shows a second, and if not
@@ -459,7 +459,7 @@ static gboolean regina_step(Interp *in) {
               regina.name, regina.version, CORELA_VERSION);
   }
   if (ok) {
-    in->window.title = g_string_chunk_insert_const(in->strings, regina.name);
+    in->window.title = str_intern(in, regina.name);
   }
   g_free(regina.name);
   g_free(regina.version);

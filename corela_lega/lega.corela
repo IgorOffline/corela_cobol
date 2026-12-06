@@ -171,6 +171,9 @@ lega str_trim_right
 // os
 lega os_heap_bytes
 
+// memory, freed by hand
+lega memory_str_free
+
 // gfx, in the window of gfx_main
 lega gfx_action_held
 lega gfx_action_pressed
@@ -191,6 +194,7 @@ lega gfx_mouse_move_x
 lega gfx_mouse_move_y
 lega gfx_mouse_unlock
 lega gfx_next_frame
+lega gfx_next_frame_with_free
 lega gfx_text_width
 lega gfx_width
 

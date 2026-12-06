@@ -12,11 +12,13 @@ const STB_TRUETYPE: &str = "../gfx/stb/stb_truetype.h";
 const FONT_DIR: &str = "build/font";
 const CSRC: &str = "csrc";
 const BUILD: &str = "build";
-const LANG: [&str; 7] = [
+const LANG: [&str; 9] = [
+    "corela_decode",
     "corela_eval",
     "corela_gfx",
     "corela_ini",
     "corela_lang",
+    "corela_memory",
     "corela_mod",
     "corela_rec",
     "corela_scan",

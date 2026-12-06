@@ -1,0 +1,81 @@
+// memory.corela
+
+// A str is a flyweight: the program keeps each text once (string pool),
+// and every str of that text points to it.
+// memory_str_free frees each text that no value holds any more,
+// as the garbage collector of the JVM frees what nothing refers to,
+// so a str that a var, an element,
+// a rec or a val of the top level holds stays as it was
+
+rec label
+di
+  text_str
+  count_u32
+do
+
+// A val of the top level holds its str for as long as the program runs
+val title to "Memory "_str str_add 1_u32
+
+def name_fn: index_u32 ret name_str
+di
+  val name to "name "_str str_add index_u32
+  return name
+do
+
+main
+di
+  var names_ara to str_ara max_len 3_u32 filled "empty"_str
+  1_names_ara to "middle "_str str_add 2_u32
+  // Only the rec holds this text, once text is another
+  var text to "label "_str str_add 3_u32
+  val held_rec to label_rec with text: text, count: 3_u32
+  text to "other"_str
+  // 2_000 texts, each held until the next one takes its place
+  var last to str_empty
+  for index from 0_u32 to 2_000_u32
+  di
+    last to name_fn with index
+  do
+  val before to os_heap_bytes
+  memory_str_free
+  val after to os_heap_bytes
+  var freed to false_bool
+  if after lt before
+  di
+    freed to true_bool
+  do
+  assert freed expect true_bool
+  assert last expect "name 1_999"_str
+  assert 1_names_ara expect "middle 2"_str
+  assert 2_names_ara expect "empty"_str
+  assert text_held_rec expect "label 3"_str
+  assert title expect "Memory 1"_str
+  // A text that was freed is kept again when a str has it
+  val again to name_fn with 5_u32
+  assert again expect "name 5"_str
+do
+
+// A fn may run in the middle of a line,
+// while a str that no value holds
+// yet waits for it,
+// so the strs are freed in main, between its lines
+expect_fail "memory_str_free frees the strs that no value holds, so it runs in main or gfx_main, between two of its lines, and not in tidy_fn; write it in main, after 'call tidy_fn'"_str
+di
+  def tidy_fn
+  di
+    memory_str_free
+  do
+
+  main
+  di
+    call tidy_fn
+  do
+do
+
+expect_fail "'memory_str_free' is on a line of its own"_str
+di
+  main
+  di
+    memory_str_free 1_u32
+  do
+do

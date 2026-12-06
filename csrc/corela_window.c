@@ -31,7 +31,8 @@
 /* The program runs in a thread of its own, and the window here in the main
  * thread, as X11 wants. gfx_next_frame hands over the frame the program drew,
  * which each frame of the window shows until the next is handed over, and
- * waits until it was shown; it gets back the keys of that frame */
+ * waits until it was shown, which gfx_next_frame_with_free spends freeing
+ * strs first; it gets back the keys of that frame */
 static GMutex lock;
 static GCond changed;
 static gboolean opened, reported, program_done, window_closed;
@@ -89,7 +90,7 @@ static void host_open(const CorelaWindow *w) {
   g_mutex_unlock(&lock);
 }
 
-static gboolean host_next_frame(const CorelaScene *scene, CorelaInput *input) {
+static void host_show_frame(const CorelaScene *scene) {
   g_mutex_lock(&lock);
   background = scene->background;
   g_array_set_size(handed, scene->draws->len);
@@ -102,8 +103,13 @@ static gboolean host_next_frame(const CorelaScene *scene, CorelaInput *input) {
   if (scene->mouse != CORELA_MOUSE_KEEP) {
     mouse_request = scene->mouse;
   }
-  guint64 id = ++handed_id;
-  while (!window_closed && shown_id < id) {
+  ++handed_id;
+  g_mutex_unlock(&lock);
+}
+
+static gboolean host_next_frame(CorelaInput *input) {
+  g_mutex_lock(&lock);
+  while (!window_closed && shown_id < handed_id) {
     g_cond_wait(&changed, &lock);
   }
   gboolean open = !window_closed;
@@ -146,6 +152,7 @@ static gfloat host_text_width(const CorelaWindow *w, guint font, gfloat size,
 
 static const CorelaHost host = {
     .open = host_open,
+    .show_frame = host_show_frame,
     .next_frame = host_next_frame,
     .sleep = host_sleep,
     .closed = host_closed,
