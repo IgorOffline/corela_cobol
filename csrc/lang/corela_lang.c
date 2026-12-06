@@ -599,89 +599,87 @@ static gboolean exec_str_add(Interp *in, gchar **joules, gsize n) {
   return TRUE;
 }
 
-static gboolean exec_then(Interp *in, gchar **joules, gsize n) {
-  CorelaVar *var = chain_var(in, "then", joules, n);
-  if (var == NULL) {
-    return FALSE;
-  }
-  if (n >= 2 && g_str_equal(joules[1], "as")) {
-    CorelaValue acc = *value_of(var);
-    if (!as_tail(in, joules + 1, n - 1, &acc)) {
-      return FALSE;
-    }
-    var_put(var, &acc);
-    trace_chain(in, "then", var);
-    return TRUE;
-  }
-  if (n >= 2 && g_str_equal(joules[1], "some_else")) {
+static gboolean then_step(Interp *in, ThenKind kind, const MathEntry *m,
+                          CorelaVar *var, gchar **joules, gsize n) {
+  if (kind == THEN_SOME_ELSE &&
+      (in->body->chain_top || in->body->chain_assign ||
+       in->body->chain_ara != NULL)) {
     if (in->body->chain_top) {
       return fail(in,
                   "some_else leaves a block, and a val of the top level is in "
                   "none");
     }
-    if (in->body->chain_assign || in->body->chain_ara != NULL) {
-      return fail(in,
-                  "some_else names the value inside an optional, so it goes "
-                  "on the then lines of a val or var, as in 'val tree to "
-                  "nearest_tree_fn with x: x, z: z' and 'then some_else return "
-                  "false_bool', not of '%s to'",
-                  in->body->chain_ara != NULL ? in->body->chain_element_name
-                                              : var->name);
-    }
-    CorelaValue acc = *value_of(var);
-    gboolean left;
-    if (!some_else_step(in, joules + 2, n - 2, &acc, &left)) {
-      return FALSE;
-    }
-    // Leaving, the val goes on no more
-    if (left) {
-      in->body->chain = NULL;
-      return TRUE;
-    }
-    var_put(var, &acc);
-    trace_chain(in, "then", var);
+    return fail(
+        in,
+        "some_else names the value inside an optional, so it goes "
+        "on the then lines of a val or var, as in 'val tree to "
+        "nearest_tree_fn with x: x, z: z' and 'then some_else return "
+        "false_bool', not of '%s to'",
+        in->body->chain_ara != NULL ? in->body->chain_element_name : var->name);
+  }
+  CorelaValue acc = *value_of(var);
+  gboolean left = FALSE;
+  gboolean ok = kind == THEN_AS ? as_tail(in, joules + 1, n - 1, &acc)
+                : kind == THEN_SOME_ELSE
+                    ? some_else_step(in, joules + 2, n - 2, &acc, &left)
+                : kind == THEN_SOME_OR
+                    ? some_or_step(in, joules[2], &acc)
+                    : math_apply(in, m, var->name, &acc, joules + 2, n - 2);
+  if (!ok) {
+    return FALSE;
+  }
+  if (left) {
+    in->body->chain = NULL;
     return TRUE;
   }
-  if (n >= 2 && g_str_equal(joules[1], "some_or")) {
-    if (n != 3) {
-      return fail(in,
-                  "expected 'then some_or VALUE', as in 'then some_or "
-                  "0_u32'");
-    }
-    CorelaValue acc = *value_of(var);
-    if (!some_or_step(in, joules[2], &acc)) {
-      return FALSE;
-    }
-    var_put(var, &acc);
-    trace_chain(in, "then", var);
-    return TRUE;
+  var_put(var, &acc);
+  trace_chain(in, "then", var);
+  return TRUE;
+}
+
+static gboolean exec_then(Interp *in, gchar **joules, gsize n) {
+  Joule *d = decoded(in, joules[0]);
+  if (d != NULL && d->then != THEN_NEW && in->body->chain != NULL) {
+    return then_step(in, d->then, d->then_math, in->body->chain, joules, n);
+  }
+  CorelaVar *var = chain_var(in, "then", joules, n);
+  if (var == NULL) {
+    return FALSE;
+  }
+  const gchar *word = n >= 2 ? joules[1] : "";
+  ThenKind kind = g_str_equal(word, "as")          ? THEN_AS
+                  : g_str_equal(word, "some_else") ? THEN_SOME_ELSE
+                  : g_str_equal(word, "some_or")   ? THEN_SOME_OR
+                                                   : THEN_MATH;
+  if (kind == THEN_SOME_OR && n != 3) {
+    return fail(in,
+                "expected 'then some_or VALUE', as in 'then some_or "
+                "0_u32'");
   }
   // A str goes on in one way only: on a line of str_add
-  if (n >= 2 && g_str_equal(joules[1], "str_add")) {
+  if (g_str_equal(word, "str_add")) {
     return fail(in,
                 "a str goes on with a line of str_add, not 'then str_add', "
                 "as in '%s'",
                 STR_ADD_LINE_EXAMPLE);
   }
-  const MathEntry *m = n >= 2 ? find_math(joules[1]) : NULL;
-  if (m == NULL) {
+  const MathEntry *m = kind == THEN_MATH ? find_math(word) : NULL;
+  if (kind == THEN_MATH && m == NULL) {
     return fail(in,
                 "expected 'then math_OP ...', 'then str_OP ...', 'then as "
                 "TYPE', 'then some_or VALUE' or 'then some_else LEAVE', as in "
                 "'then math_add 1_i32', 'then str_trim', 'then as f64', 'then "
                 "some_or 0_u32' or 'then some_else return false_bool'");
   }
-  if (!no_as_in_math(in, m, joules + 2, n - 2) ||
-      !check_arity(in, m, TRUE, n - 1)) {
+  if (kind == THEN_MATH && (!no_as_in_math(in, m, joules + 2, n - 2) ||
+                            !check_arity(in, m, TRUE, n - 1))) {
     return FALSE;
   }
-  CorelaValue acc = *value_of(var);
-  if (!math_apply(in, m, var->name, &acc, joules + 2, n - 2)) {
-    return FALSE;
+  if (d != NULL) {
+    d->then = kind;
+    d->then_math = m;
   }
-  var_put(var, &acc);
-  trace_chain(in, "then", var);
-  return TRUE;
+  return then_step(in, kind, m, var, joules, n);
 }
 
 // A line that goes on with the value of the line before it

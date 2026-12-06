@@ -866,6 +866,14 @@ typedef enum {
   EXPR_OTHER,
 } ExprKind;
 
+typedef enum {
+  THEN_NEW,
+  THEN_AS,
+  THEN_SOME_ELSE,
+  THEN_SOME_OR,
+  THEN_MATH,
+} ThenKind;
+
 typedef struct Call Call;
 
 // What a running program found a joule of a line to be, the first time
@@ -896,6 +904,8 @@ typedef struct {
   gsize cond_n;
   gsize cond_k;
   gint cond_op;
+  ThenKind then;
+  const MathEntry *then_math;
 } Joule;
 
 struct LineJoules {
