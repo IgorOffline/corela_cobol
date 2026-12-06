@@ -18,7 +18,7 @@
 // An application of gfx_main has the group gfx too, the size of its window
 // in pixels and, if not 30, the most frames it shows a second, and if not
 // 60, how many degrees gfx_camera_3d sees from top to bottom; and it can
-// have the group key, which names the keys its programs read, as key_walk
+// have the group action, its Input Map
 //
 //   [gfx]
 //   width = 512_u32
@@ -26,8 +26,9 @@
 //   fps_max = 60_u32
 //   fov = 75_u32
 //
-//   [key]
+//   [action]
 //   walk = "W"_str
+//   fire = "MOUSE_LEFT"_str
 //   quit = "ESCAPE"_str
 //
 // It can have the group font, which names the TrueType fonts of
@@ -173,10 +174,10 @@ static gboolean regina_group(Interp *in, const gchar *group, gpointer data) {
   } else if (g_str_equal(group, "gfx")) {
     regina->gfx = in->line;
     in->has_gfx = TRUE;
-  } else if (!g_str_equal(group, "key") && !g_str_equal(group, "font") &&
+  } else if (!g_str_equal(group, "action") && !g_str_equal(group, "font") &&
              !g_str_equal(group, "mouse")) {
     return fail(in,
-                "%s has the groups meta, gfx, key, font and mouse for now, "
+                "%s has the groups meta, gfx, action, font and mouse for now, "
                 "not '%s'",
                 REGINA_FILE, group);
   }
@@ -270,12 +271,13 @@ static gboolean gfx_key(Interp *in, const gchar *key, const gchar *value) {
 
 static gboolean mono_word(Interp *in, const gchar *what, const gchar *word);
 
-// A key of the group key is a word, and the program reads it as key_WORD
-static gboolean key_key(Interp *in, const gchar *key, const gchar *value) {
-  if (!mono_word(in, "key", key)) {
+// An action of the group action is a word, and the program reads it as
+// action_WORD; it is bound to a key or a button of the mouse
+static gboolean action_key(Interp *in, const gchar *key, const gchar *value) {
+  if (!mono_word(in, "action", key)) {
     return FALSE;
   }
-  g_autofree gchar *name = g_strconcat(KEY_PREFIX, key, NULL);
+  g_autofree gchar *name = g_strconcat(ACTION_PREFIX, key, NULL);
   if (strlen(name) >= CORELA_NAME_MAX) {
     return fail(in, "%s is longer than the %d bytes of a name", name,
                 CORELA_NAME_MAX - 1);
@@ -285,11 +287,14 @@ static gboolean key_key(Interp *in, const gchar *key, const gchar *value) {
     return FALSE;
   }
   guint code;
-  if (!key_code(text, &code)) {
-    return fail(in, "%s names a key, as in %s = \"W\"_str: %s", key, key,
-                key_names());
+  if (!binding_code(text, &code)) {
+    return fail(in,
+                "%s is bound to a key or a button of the mouse, as in %s = "
+                "\"W\"_str: %s",
+                key, key, binding_names());
   }
-  g_hash_table_insert(in->keys, g_steal_pointer(&name), GUINT_TO_POINTER(code));
+  g_hash_table_insert(in->actions, g_steal_pointer(&name),
+                      GUINT_TO_POINTER(code));
   return TRUE;
 }
 
@@ -386,8 +391,8 @@ static gboolean regina_key(Interp *in, const gchar *group, const gchar *key,
   if (g_str_equal(group, "gfx")) {
     return gfx_key(in, key, value);
   }
-  if (g_str_equal(group, "key")) {
-    return key_key(in, key, value);
+  if (g_str_equal(group, "action")) {
+    return action_key(in, key, value);
   }
   if (g_str_equal(group, "font")) {
     return font_key(in, key, value);

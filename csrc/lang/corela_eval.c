@@ -1174,19 +1174,13 @@ gboolean eval_atom(Interp *in, const gchar *joule, CorelaValue *out) {
                 "in '%s'",
                 joule, TEXT_EXAMPLE);
   }
-  if (g_str_has_prefix(joule, BUTTON_PREFIX)) {
+  if (g_str_has_prefix(joule, ACTION_PREFIX)) {
     return fail(in,
-                "'%s' names a button of the mouse, which gfx_mouse_held, "
-                "gfx_mouse_pressed and gfx_mouse_released take, as in "
-                "'gfx_mouse_held %s'",
-                joule, joule);
-  }
-  if (g_str_has_prefix(joule, KEY_PREFIX)) {
-    return fail(in,
-                "'%s' names a key of regina.ini, which gfx_key_held, "
-                "gfx_key_pressed and gfx_key_released take, as in "
-                "'gfx_key_held %s'",
-                joule, joule);
+                "'%s' names an action of regina.ini, which gfx_action_held, "
+                "gfx_action_pressed and gfx_action_released take, as in "
+                "'gfx_action_held %s', and which str_add joins as what it is "
+                "bound to, as in '\"Hold \"_str str_add %s'",
+                joule, joule, joule);
   }
   CorelaVar *ara;
   guint index;
@@ -1869,6 +1863,9 @@ static gboolean join_part(Interp *in, gchar **joules, gsize n, gsize i,
     }
   }
   *end = e;
+  if (e - i == 1 && g_str_has_prefix(joules[i], ACTION_PREFIX)) {
+    return action_text(in, joules[i], out);
+  }
   return e - i == 1 ? eval_atom(in, joules[i], out)
                     : eval_cast(in, joules + i, e - i, out);
 }
@@ -1909,6 +1906,14 @@ gboolean join_text(Interp *in, gchar **joules, gsize n, const gchar *what,
         "%s needs a str, then str_add and strs, numbers or bools, as in "
         "'%s'",
         what, example);
+  }
+  if (g_str_has_prefix(joules[0], ACTION_PREFIX)) {
+    return fail(in,
+                "%s starts with a str, then joins strs, numbers, bools and "
+                "actions to it, as in '%s', but '%s' is an action of "
+                "regina.ini; to start with it, start with str_empty, as in "
+                "'str_empty str_add %s'",
+                what, example, joules[0], joules[0]);
   }
   gsize end;
   if (!join_part(in, joules, n, 0, example, &end, out)) {

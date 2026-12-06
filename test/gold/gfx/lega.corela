@@ -20,8 +20,8 @@ lega une_
 // prefix of the values of mono.ini
 lega mono_
 
-// prefix of the keys of regina.ini
-lega key_
+// regina.ini actions
+lega action_
 
 // prefix of the fonts of regina.ini
 lega font_
@@ -30,6 +30,7 @@ lega font_
 lega exit_failure
 lega exit_success
 lega false_bool
+lega true_bool
 
 // sections
 lega main
@@ -56,6 +57,7 @@ lega if
 lega pass
 lega return
 lega sleep_ms
+lega then
 lega to
 lega val
 lega var
@@ -63,6 +65,9 @@ lega while
 lega with
 
 // conditions
+lega and
+lega eq_3
+lega gt
 lega lt
 lega or
 
@@ -73,34 +78,30 @@ lega math_multiply
 lega math_subtract
 
 // gfx, in the window of gfx_main
+lega gfx_action_held
+lega gfx_action_pressed
+lega gfx_action_released
 lega gfx_align_center
 lega gfx_align_left
 lega gfx_align_right
-lega gfx_button_left
-lega gfx_button_middle
-lega gfx_button_right
 lega gfx_camera_3d
 lega gfx_clear
 lega gfx_draw_cube
 lega gfx_draw_rectangle
 lega gfx_draw_text
 lega gfx_draw_triangle
-lega gfx_key_held
-lega gfx_key_pressed
-lega gfx_key_released
-lega gfx_mouse_held
 lega gfx_mouse_lock
 lega gfx_mouse_locked
 lega gfx_mouse_move_x
 lega gfx_mouse_move_y
-lega gfx_mouse_pressed
-lega gfx_mouse_released
 lega gfx_mouse_unlock
 lega gfx_next_frame
+lega gfx_text_width
 lega gfx_width
 
 // str
 lega str_add
 
 // values of str
+lega str_empty
 lega str_new_line

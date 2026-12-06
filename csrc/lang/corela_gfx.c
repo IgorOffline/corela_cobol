@@ -1,11 +1,11 @@
 #include "corela_interp.h"
 
-// gfx_main draws a frame, then shows it whole with gfx_next_frame, which
-// waits for the next frame and gives the seconds between them; the input of
-// that frame is asked with gfx_key_held, gfx_key_pressed and
-// gfx_key_released, and of the buttons of the mouse with gfx_mouse_held,
-// gfx_mouse_pressed and gfx_mouse_released, as in 'gfx_mouse_pressed
-// gfx_button_left'. Nothing is global: what a frame keeps for the next,
+// gfx_main draws a frame, then shows it whole with gfx_next_frame,
+// which waits for the next frame and gives the seconds between them;
+// the input of that frame is asked with
+// gfx_action_held, gfx_action_pressed and gfx_action_released,
+// of an action that [action] of regina.ini binds to a key or a button of the mouse.
+// Nothing is global: what a frame keeps for the next,
 // a variable of gfx_main keeps, and a fn gets it as a parameter
 //
 // A frame draws in 2D, in pixels of the window, and in 3D in the block of
@@ -32,6 +32,9 @@ static const gchar CAMERA_EXAMPLE[] =
 static const gchar RECTANGLE_EXAMPLE[] =
     "gfx_draw_rectangle left: left, top: top, width: width, height: height, "
     "color: shade";
+static const gchar TEXT_WIDTH_EXAMPLE[] =
+    "val width to gfx_text_width font: font_label, size: 18d0_f32, text: "
+    "label";
 static const gchar FONT_EXAMPLE[] =
     "label = \"font/IntelOneMono-Medium.ttf\"_str";
 static const gchar CUBE_EXAMPLE[] =
@@ -55,6 +58,7 @@ static const GfxNames gfx_names[] = {
     {"gfx_camera_3d",
      {"eye_x", "eye_y", "eye_z", "target_x", "target_y", "target_z"},
      6},
+    {"gfx_text_width", {"font", "size", "text"}, 3},
 };
 
 // A gfx statement of several values takes each as 'NAME: VALUE',
@@ -78,26 +82,40 @@ gboolean gfx_named(Interp *in, gchar ***joules, gsize *n, gchar **buf) {
   return TRUE;
 }
 
-// The keys that [key] of regina.ini names, as walk = "W", with the codes of
-// sokol_app
+// What [action] of regina.ini binds an action to, as walk = "W", other than
+// A to Z, 0 to 9 and F1 to F12: its name there, its code, and its label,
+// which str_add joins, as Godot shows an event of its Input Map
 static const struct {
   const gchar *name;
   guint code;
-} named_keys[] = {
-    {"SPACE", 32},          {"ESCAPE", 256},       {"ENTER", 257},
-    {"TAB", 258},           {"BACKSPACE", 259},    {"RIGHT", 262},
-    {"LEFT", 263},          {"DOWN", 264},         {"UP", 265},
-    {"LEFT_SHIFT", 340},    {"LEFT_CONTROL", 341}, {"RIGHT_SHIFT", 344},
-    {"RIGHT_CONTROL", 345},
+  const gchar *label;
+} named_bindings[] = {
+    {"SPACE", 32, "Space"},
+    {"ESCAPE", 256, "Escape"},
+    {"ENTER", 257, "Enter"},
+    {"TAB", 258, "Tab"},
+    {"BACKSPACE", 259, "Backspace"},
+    {"RIGHT", 262, "Right"},
+    {"LEFT", 263, "Left"},
+    {"DOWN", 264, "Down"},
+    {"UP", 265, "Up"},
+    {"LEFT_SHIFT", 340, "Left Shift"},
+    {"LEFT_CONTROL", 341, "Left Ctrl"},
+    {"RIGHT_SHIFT", 344, "Right Shift"},
+    {"RIGHT_CONTROL", 345, "Right Ctrl"},
+    {"MOUSE_LEFT", CORELA_MOUSE_CODE, "Left Mouse Button"},
+    {"MOUSE_RIGHT", CORELA_MOUSE_CODE + 1, "Right Mouse Button"},
+    {"MOUSE_MIDDLE", CORELA_MOUSE_CODE + 2, "Middle Mouse Button"},
 };
 
-static const gchar KEY_NAMES[] =
+static const gchar BINDING_NAMES[] =
     "A to Z, 0 to 9, F1 to F12, SPACE, ENTER, ESCAPE, TAB, BACKSPACE, LEFT, "
-    "RIGHT, UP, DOWN, LEFT_SHIFT, RIGHT_SHIFT, LEFT_CONTROL or RIGHT_CONTROL";
+    "RIGHT, UP, DOWN, LEFT_SHIFT, RIGHT_SHIFT, LEFT_CONTROL, RIGHT_CONTROL, "
+    "MOUSE_LEFT, MOUSE_RIGHT or MOUSE_MIDDLE";
 
-const gchar *key_names(void) { return KEY_NAMES; }
+const gchar *binding_names(void) { return BINDING_NAMES; }
 
-gboolean key_code(const gchar *name, guint *code) {
+gboolean binding_code(const gchar *name, guint *code) {
   if ((g_ascii_isupper(name[0]) || g_ascii_isdigit(name[0])) &&
       name[1] == '\0') {
     // A to Z are 65 to 90, and 0 to 9 are 48 to 57, as in ASCII
@@ -112,13 +130,48 @@ gboolean key_code(const gchar *name, guint *code) {
       return TRUE;
     }
   }
-  for (gsize i = 0; i < G_N_ELEMENTS(named_keys); i++) {
-    if (g_str_equal(name, named_keys[i].name)) {
-      *code = named_keys[i].code;
+  for (gsize i = 0; i < G_N_ELEMENTS(named_bindings); i++) {
+    if (g_str_equal(name, named_bindings[i].name)) {
+      *code = named_bindings[i].code;
       return TRUE;
     }
   }
   return FALSE;
+}
+
+static gboolean needs_window(Interp *in, const gchar *head);
+
+// An action joins as the label of
+// what it is bound to, as W, F5, Escape or Left Mouse Button
+gboolean action_text(Interp *in, const gchar *joule, CorelaValue *out) {
+  if (!needs_window(in, joule)) {
+    return FALSE;
+  }
+  gpointer found;
+  if (!g_hash_table_lookup_extended(in->actions, joule, NULL, &found)) {
+    const gchar *word = joule + strlen(ACTION_PREFIX);
+    return fail(in,
+                "'%s' is not in [action] of regina.ini, where %s = \"W\"_str "
+                "is %s",
+                joule, word, joule);
+  }
+  guint code = GPOINTER_TO_UINT(found);
+  gchar label[4];
+  const gchar *text = label;
+  if (code >= 290 && code <= 301) {
+    g_snprintf(label, sizeof label, "F%u", code - 289);
+  } else if (code < 128) {
+    label[0] = (gchar)code;
+    label[1] = '\0';
+  }
+  for (gsize i = 0; i < G_N_ELEMENTS(named_bindings); i++) {
+    if (named_bindings[i].code == code) {
+      text = named_bindings[i].label;
+    }
+  }
+  *out = (CorelaValue){.type = CORELA_TYPE_STR,
+                       .s = g_string_chunk_insert_const(in->strings, text)};
+  return TRUE;
 }
 
 // A hex_str is opaque, and a hex8_str has its alpha last, so
@@ -368,12 +421,13 @@ static gboolean eval_align(Interp *in, const gchar *joule, CorelaAlign *out) {
               TEXT_EXAMPLE, joule);
 }
 
-static gboolean eval_font(Interp *in, const gchar *joule, guint8 *out) {
+static gboolean eval_font(Interp *in, const gchar *head, const gchar *example,
+                          const gchar *joule, guint8 *out) {
   if (!g_str_has_prefix(joule, FONT_PREFIX)) {
     return fail(in,
-                "gfx_draw_text takes a font of regina.ini, as in '%s' of %s "
-                "in [font], but '%s' is none",
-                TEXT_EXAMPLE, FONT_EXAMPLE, joule);
+                "%s takes a font of regina.ini, as in '%s' of %s in [font], "
+                "but '%s' is none",
+                head, example, FONT_EXAMPLE, joule);
   }
   gpointer number = g_hash_table_lookup(in->fonts, joule);
   if (number == NULL) {
@@ -411,7 +465,7 @@ gboolean exec_gfx_text(Interp *in, gchar **joules, gsize n) {
   CorelaAlign align;
   CorelaValue size, str;
   if (!eval_align(in, joules[3], &align) ||
-      !eval_font(in, joules[4], &text.font) ||
+      !eval_font(in, joules[0], TEXT_EXAMPLE, joules[4], &text.font) ||
       !eval_typed(in, joules[5], CORELA_TYPE_F32,
                   "gfx_draw_text takes its size as f32 pixels, as in "
                   "18d0_f32",
@@ -622,72 +676,84 @@ gboolean exec_gfx_next_frame(Interp *in, gchar **joules, gsize n) {
 
 gboolean is_gfx_value(const gchar *joule) {
   return g_str_equal(joule, "gfx_next_frame") ||
-         g_str_equal(joule, "gfx_key_held") ||
-         g_str_equal(joule, "gfx_key_pressed") ||
-         g_str_equal(joule, "gfx_key_released") ||
+         g_str_equal(joule, "gfx_action_held") ||
+         g_str_equal(joule, "gfx_action_pressed") ||
+         g_str_equal(joule, "gfx_action_released") ||
+         g_str_equal(joule, "gfx_text_width") ||
          g_str_equal(joule, "gfx_mouse_locked") ||
          g_str_equal(joule, "gfx_mouse_move_x") ||
          g_str_equal(joule, "gfx_mouse_move_y") ||
-         g_str_equal(joule, "gfx_mouse_held") ||
-         g_str_equal(joule, "gfx_mouse_pressed") ||
-         g_str_equal(joule, "gfx_mouse_released") ||
          g_str_equal(joule, "gfx_width") || g_str_equal(joule, "gfx_height");
 }
 
-static gboolean eval_key(Interp *in, gchar **joules, gsize n,
-                         CorelaValue *out) {
+static gboolean eval_action(Interp *in, gchar **joules, gsize n,
+                            CorelaValue *out) {
   const gchar *head = joules[0];
-  if (n != 2 || !g_str_has_prefix(joules[1], KEY_PREFIX)) {
+  if (n != 2 || !g_str_has_prefix(joules[1], ACTION_PREFIX)) {
     return fail(in,
-                "%s takes a key of regina.ini, as in '%s key_walk' of walk = "
-                "\"W\"_str in [key]",
+                "%s takes an action of regina.ini, as in '%s action_walk' of "
+                "walk = \"W\"_str in [action]",
                 head, head);
   }
   gpointer code;
-  if (!g_hash_table_lookup_extended(in->keys, joules[1], NULL, &code)) {
-    const gchar *word = joules[1] + strlen(KEY_PREFIX);
-    return fail(
-        in, "'%s' is not in [key] of regina.ini, where %s = \"W\"_str is %s",
-        joules[1], word, joules[1]);
+  if (!g_hash_table_lookup_extended(in->actions, joules[1], NULL, &code)) {
+    const gchar *word = joules[1] + strlen(ACTION_PREFIX);
+    return fail(in,
+                "'%s' is not in [action] of regina.ini, where %s = \"W\"_str "
+                "is %s",
+                joules[1], word, joules[1]);
   }
-  const guint8 *keys = g_str_equal(head, "gfx_key_held") ? in->input.held
-                       : g_str_equal(head, "gfx_key_pressed")
-                           ? in->input.pressed
-                           : in->input.released;
+  const guint8 *codes = g_str_equal(head, "gfx_action_held") ? in->input.held
+                        : g_str_equal(head, "gfx_action_pressed")
+                            ? in->input.pressed
+                            : in->input.released;
   *out = (CorelaValue){.type = CORELA_TYPE_BOOL,
-                       .b = !in->checking && keys[GPOINTER_TO_UINT(code)]};
+                       .b = !in->checking && codes[GPOINTER_TO_UINT(code)]};
   return TRUE;
 }
 
-// The buttons of the mouse, in the order of sokol_app
-static const gchar *const button_names[CORELA_BUTTONS] = {
-    "gfx_button_left",
-    "gfx_button_right",
-    "gfx_button_middle",
-};
-
-static gboolean eval_button(Interp *in, gchar **joules, gsize n,
-                            CorelaValue *out) {
-  const gchar *head = joules[0];
-  gsize b = CORELA_BUTTONS;
-  for (gsize i = 0; n == 2 && i < CORELA_BUTTONS; i++) {
-    if (g_str_equal(joules[1], button_names[i])) {
-      b = i;
-    }
+// How wide a text is in pixels,
+// drawn with a font of regina.ini at a size,
+// as gfx_draw_text draws it, so a panel can fit it
+static gboolean eval_text_width(Interp *in, gchar **joules, gsize n,
+                                CorelaValue *out) {
+  gchar *buf[CORELA_GFX_VALUES_MAX + 1];
+  if (!gfx_named(in, &joules, &n, buf)) {
+    return FALSE;
   }
-  if (b == CORELA_BUTTONS) {
+  if (n != 4) {
+    return fail(in, "gfx_text_width takes each value by name, as in '%s'",
+                TEXT_WIDTH_EXAMPLE);
+  }
+  guint8 font;
+  CorelaValue size, str;
+  if (!eval_font(in, joules[0], TEXT_WIDTH_EXAMPLE, joules[1], &font) ||
+      !eval_typed(in, joules[2], CORELA_TYPE_F32,
+                  "gfx_text_width takes its size as f32 pixels, as in "
+                  "18d0_f32",
+                  &size) ||
+      !eval_typed(in, joules[3], CORELA_TYPE_STR,
+                  "gfx_text_width measures a str, as in 'val text to "
+                  "\"Hello\"_str'",
+                  &str)) {
+    return FALSE;
+  }
+  if (known(in, joules[2]) && !(size.f > 0.0)) {
     return fail(in,
-                "%s takes a button of the mouse, gfx_button_left, "
-                "gfx_button_right or gfx_button_middle, as in '%s "
-                "gfx_button_left'",
-                head, head);
+                "a text is more than 0 pixels in size, as in 18d0_f32, but "
+                "'%s' is %g",
+                joules[2], size.f);
   }
-  const guint8 *buttons =
-      g_str_equal(head, "gfx_mouse_held")      ? in->input.button_held
-      : g_str_equal(head, "gfx_mouse_pressed") ? in->input.button_pressed
-                                               : in->input.button_released;
-  *out =
-      (CorelaValue){.type = CORELA_TYPE_BOOL, .b = !in->checking && buttons[b]};
+  *out = (CorelaValue){.type = CORELA_TYPE_F32, .f = 0.0};
+  if (in->checking) {
+    return TRUE;
+  }
+  if (strpbrk(str.s, "\n\t") != NULL) {
+    return fail(in,
+                "gfx_text_width measures one line, so its text has no "
+                "str_new_line or str_tab");
+  }
+  out->f = in->host->text_width(&in->window, font, (gfloat)size.f, str.s);
   return TRUE;
 }
 
@@ -696,13 +762,11 @@ gboolean eval_gfx(Interp *in, gchar **joules, gsize n, CorelaValue *out) {
   if (!needs_window(in, head)) {
     return FALSE;
   }
-  if (g_str_has_prefix(head, "gfx_key_")) {
-    return eval_key(in, joules, n, out);
+  if (g_str_has_prefix(head, "gfx_action_")) {
+    return eval_action(in, joules, n, out);
   }
-  if (g_str_equal(head, "gfx_mouse_held") ||
-      g_str_equal(head, "gfx_mouse_pressed") ||
-      g_str_equal(head, "gfx_mouse_released")) {
-    return eval_button(in, joules, n, out);
+  if (g_str_equal(head, "gfx_text_width")) {
+    return eval_text_width(in, joules, n, out);
   }
   if (n != 1) {
     return fail(in, "'%s' is one value, with nothing after it", head);

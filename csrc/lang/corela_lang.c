@@ -43,11 +43,11 @@ gboolean check_identifier(Interp *in, const gchar *name, const gchar *what) {
                 "as in mono_player_walk_speed",
                 name, MONO_PREFIX);
   }
-  if (g_str_has_prefix(name, KEY_PREFIX)) {
+  if (g_str_has_prefix(name, ACTION_PREFIX)) {
     return fail(in,
-                "'%s': names starting with '%s' are the keys of regina.ini, "
-                "as in key_walk",
-                name, KEY_PREFIX);
+                "'%s': names starting with '%s' are the actions of "
+                "regina.ini, as in action_walk",
+                name, ACTION_PREFIX);
   }
   if (g_str_has_prefix(name, FONT_PREFIX)) {
     return fail(in,
@@ -2883,7 +2883,7 @@ static gboolean run_program(const gchar *path, const gchar *source,
   g_autoptr(GArray) top_vals = g_array_new(FALSE, FALSE, sizeof(TopVal));
   g_array_set_clear_func(top_vals, top_val_clear);
   g_autoptr(GArray) top_val_lines = g_array_new(FALSE, FALSE, sizeof(gsize));
-  g_autoptr(GHashTable) keys =
+  g_autoptr(GHashTable) actions =
       g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
   g_autoptr(GArray) draws = g_array_new(FALSE, FALSE, sizeof(CorelaDraw));
   g_autoptr(GString) text = g_string_new(NULL);
@@ -2905,7 +2905,7 @@ static gboolean run_program(const gchar *path, const gchar *source,
       .fns = fns,
       .recs = recs,
       .mono = mono,
-      .keys = keys,
+      .actions = actions,
       .top_vals = top_vals,
       .top_val_lines = top_val_lines,
       .fonts = fonts,
@@ -2974,11 +2974,21 @@ static gboolean headless_sleep(guint32 ms) {
 
 static gboolean headless_closed(void) { return FALSE; }
 
+static gfloat headless_text_width(const CorelaWindow *window, guint font,
+                                  gfloat size, const gchar *text) {
+  (void)window;
+  (void)font;
+  (void)size;
+  (void)text;
+  return 0.0f;
+}
+
 static const CorelaHost HEADLESS = {
     .open = headless_open,
     .next_frame = headless_next_frame,
     .sleep = headless_sleep,
     .closed = headless_closed,
+    .text_width = headless_text_width,
 };
 
 // The cases of the file run first, each a program of its own,
