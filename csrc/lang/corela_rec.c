@@ -54,7 +54,7 @@ static const gchar *article(const gchar *word) {
 
 RecType *rec_new(Interp *in, const gchar *name, gboolean pub) {
   RecType *rt = g_new0(RecType, 1);
-  g_strlcpy(rt->name, name, sizeof rt->name);
+  name_copy(rt->name, name, sizeof rt->name);
   g_snprintf(rt->word, sizeof rt->word, "%s%s", name, REC_SUFFIX);
   g_snprintf(rt->optional_word, sizeof rt->optional_word, "optional_%s",
              rt->word);

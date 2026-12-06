@@ -119,6 +119,13 @@ static const struct {
 static const gchar OPTIONAL_TYPES[] =
     "bool, i32, i64, u32, u64, f32, f64, str, hex_str or hex8_str";
 
+// As g_strlcpy, but whole and not a byte at a time
+static inline void name_copy(gchar *to, const gchar *name, gsize size) {
+  gsize len = MIN(strlen(name), size - 1);
+  memcpy(to, name, len);
+  to[len] = '\0';
+}
+
 typedef struct CorelaValue CorelaValue;
 
 // A value; a rec's is its leaves, at r, which belong to whatever holds it:
@@ -365,13 +372,15 @@ typedef struct {
   // An element goes on in a copy of its value, which
   // the end of the chain stores in the element of chain_ara at chain_index
   CorelaVar chain_element;
-  gchar chain_element_name[2 * CORELA_NAME_MAX];
+  const gchar *chain_element_name;
   CorelaVar *chain_ara;
   guint chain_index;
   // The chain of a val of the top level, which is in no block
   gboolean chain_top;
 
-  GArray *frames;
+  Frame *frames;
+  guint frames_len;
+  guint frames_cap;
   gboolean returned;
 
   gboolean pending;
@@ -899,7 +908,15 @@ struct LineJoules {
 };
 
 GPtrArray *line_joules_new(void);
-LineJoules *line_joules(Interp *in, gsize index);
+LineJoules *line_split(Interp *in, gsize index);
+
+// A line split into its joules, the first time it runs
+static inline LineJoules *line_joules(Interp *in, gsize index) {
+  LineJoules *line = index < in->line_joules->len
+                         ? g_ptr_array_index(in->line_joules, index)
+                         : NULL;
+  return line != NULL ? line : line_split(in, index);
+}
 Joule *decoded(Interp *in, const gchar *joule);
 Joule *decoded_at(Interp *in, gchar **joules);
 CorelaVar *place_var(Interp *in, Place place, const gchar *name, gsize len);

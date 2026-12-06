@@ -233,8 +233,8 @@ gboolean in_camera_block(Interp *in) {
   if (!in->checking) {
     return in->camera;
   }
-  for (guint f = 0; f < in->body->frames->len; f++) {
-    if (g_array_index(in->body->frames, Frame, f).kind == FRAME_CAMERA) {
+  for (guint f = 0; f < in->body->frames_len; f++) {
+    if (in->body->frames[f].kind == FRAME_CAMERA) {
       return TRUE;
     }
   }

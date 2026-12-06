@@ -151,7 +151,7 @@ static CorelaVar *push_var(Interp *in, const gchar *name, gsize line,
     return NULL;
   }
   CorelaVar *var = &in->stack[in->stack_len++];
-  g_strlcpy(var->name, name, sizeof var->name);
+  name_copy(var->name, name, sizeof var->name);
   var->line = line;
   value_put(&var->value, &var->store, &var->store_cap, value);
   var->mutable = mutable;
@@ -232,7 +232,7 @@ static CorelaVar *make_listed(Interp *in, gchar **joules, gsize n,
     return NULL;
   }
   CorelaVar *var = g_new0(CorelaVar, 1);
-  g_strlcpy(var->name, joules[1], sizeof var->name);
+  name_copy(var->name, joules[1], sizeof var->name);
   var->line = in->line;
   var->value = (CorelaValue){.type = want};
   var->mutable = !fixed;
@@ -428,7 +428,7 @@ static gboolean declare_ara(Interp *in, gchar **joules, gsize n) {
   }
   CorelaVar *var = g_new0(CorelaVar, 1);
   g_ptr_array_add(in->heap, var);
-  g_strlcpy(var->name, joules[1], sizeof var->name);
+  name_copy(var->name, joules[1], sizeof var->name);
   var->line = in->line;
   var->value = (CorelaValue){.type = base};
   var->mutable = TRUE;
@@ -987,9 +987,7 @@ static void body_free(gpointer p) {
   if (body->out_of_scope_at != NULL) {
     g_hash_table_unref(body->out_of_scope_at);
   }
-  if (body->frames != NULL) {
-    g_array_unref(body->frames);
-  }
+  g_free(body->frames);
   g_free(body->chain_element.store);
   g_free(body);
 }
@@ -1000,6 +998,14 @@ GPtrArray *bodies_new(void) {
   return bodies;
 }
 
+static void frame_push(Body *body, const Frame *frame) {
+  if (body->frames_len == body->frames_cap) {
+    body->frames_cap = MAX(8, body->frames_cap * 2);
+    body->frames = g_renew(Frame, body->frames, body->frames_cap);
+  }
+  body->frames[body->frames_len++] = *frame;
+}
+
 void body_open(Interp *in, const gchar *name, const Fn *fn, FrameKind kind,
                gsize line, gboolean live) {
   if (in->bodies_open == in->bodies->len) {
@@ -1007,10 +1013,8 @@ void body_open(Interp *in, const gchar *name, const Fn *fn, FrameKind kind,
   }
   Body *body = g_ptr_array_index(in->bodies, in->bodies_open);
   in->bodies_open++;
-  GArray *frames = body->frames != NULL
-                       ? body->frames
-                       : g_array_new(FALSE, FALSE, sizeof(Frame));
-  g_array_set_size(frames, 0);
+  Frame *frames = body->frames;
+  guint frames_cap = body->frames_cap;
   CorelaVar element = {.store = body->chain_element.store,
                        .store_cap = body->chain_element.store_cap};
   *body = (Body){
@@ -1025,6 +1029,7 @@ void body_open(Interp *in, const gchar *name, const Fn *fn, FrameKind kind,
               : NULL,
       .chain_element = element,
       .frames = frames,
+      .frames_cap = frames_cap,
   };
   in->body = body;
   Frame base = {
@@ -1034,7 +1039,7 @@ void body_open(Interp *in, const gchar *name, const Fn *fn, FrameKind kind,
       .stack_mark = in->stack_len,
       .heap_mark = in->heap->len,
   };
-  g_array_append_val(body->frames, base);
+  frame_push(body, &base);
 }
 
 void body_close(Interp *in) {
@@ -1774,8 +1779,6 @@ static gboolean exec_element_assign(Interp *in, gchar **joules, gsize n,
   if (!eval_expr(in, joules + 2, n - 2, &value)) {
     return FALSE;
   }
-  // An index and an ara name are each shorter than CORELA_NAME_MAX, so the
-  // element fits chain_element_name.
   // The copy keeps the leaves of a rec in the store of the body's chain_element
   CorelaVar *copy = &in->body->chain_element;
   *copy = (CorelaVar){.line = in->line,
@@ -1784,9 +1787,8 @@ static gboolean exec_element_assign(Interp *in, gchar **joules, gsize n,
                       .store = copy->store,
                       .store_cap = copy->store_cap};
   value_put(&copy->value, &copy->store, &copy->store_cap, &value);
-  g_strlcpy(copy->name, joules[0], sizeof copy->name);
-  g_strlcpy(in->body->chain_element_name, joules[0],
-            sizeof in->body->chain_element_name);
+  name_copy(copy->name, joules[0], sizeof copy->name);
+  in->body->chain_element_name = joules[0];
   in->body->chain = copy;
   in->body->chain_assign = FALSE;
   in->body->chain_ara = ara;
@@ -2006,7 +2008,7 @@ gboolean split_joules(Interp *in, gchar *p, GPtrArray *out) {
 }
 
 static Frame *top_frame(Interp *in) {
-  return &g_array_index(in->body->frames, Frame, in->body->frames->len - 1);
+  return &in->body->frames[in->body->frames_len - 1];
 }
 
 static gboolean is_live(Interp *in) {
@@ -2107,7 +2109,7 @@ static gboolean exec_cond_line(Interp *in, const gchar *word, gchar **joules,
                   "'some VALUE to NAME' stands alone on an 'if' or 'else if' "
                   "line");
     }
-    g_strlcpy(h->binding, joules[n - 1], sizeof h->binding);
+    name_copy(h->binding, joules[n - 1], sizeof h->binding);
     if (!h->live) {
       return TRUE;
     }
@@ -2211,8 +2213,8 @@ static gboolean begin_each(Interp *in, gchar **joules, gsize n, gsize index,
                 joules[1], joules[n - 1]);
   }
   h->each_some = some;
-  g_strlcpy(h->element, joules[1], sizeof h->element);
-  g_strlcpy(h->counter, with ? joules[3] : "", sizeof h->counter);
+  name_copy(h->element, joules[1], sizeof h->element);
+  name_copy(h->counter, with ? joules[3] : "", sizeof h->counter);
   h->start = (CorelaValue){.type = CORELA_TYPE_U32};
   h->end = (CorelaValue){.type = CORELA_TYPE_U32, .u = h->each->max_len};
   return TRUE;
@@ -2240,7 +2242,7 @@ static gboolean begin_for(Interp *in, gchar **joules, gsize n, gsize index,
   if (!check_new_name(in, joules[1], "variable")) {
     return FALSE;
   }
-  g_strlcpy(in->body->head.counter, joules[1], sizeof in->body->head.counter);
+  name_copy(in->body->head.counter, joules[1], sizeof in->body->head.counter);
   Head *h = &in->body->head;
   if (!eval_expr(in, joules + 3, k - 3, &h->start) ||
       !eval_expr(in, joules + k + 1, n - k - 1, &h->end)) {
@@ -2344,7 +2346,7 @@ static gboolean open_block(Interp *in, gsize di_index) {
                head_word(h->kind), local_line(in, frame.line),
                frame.live ? "true" : "false");
   }
-  g_array_append_val(in->body->frames, frame);
+  frame_push(in->body, &frame);
   in->body->pending = FALSE;
   return TRUE;
 }
@@ -2357,18 +2359,16 @@ static void close_scope(Interp *in, guint mark, guint heap_mark) {
   in->stack_len = mark;
 }
 
-static void pop_frame(Interp *in) {
-  g_array_set_size(in->body->frames, in->body->frames->len - 1);
-}
+static void pop_frame(Interp *in) { in->body->frames_len--; }
 
 static gboolean exec_leave(Interp *in, const gchar *word, gsize n,
                            gboolean live) {
   if (n != 1) {
     return fail(in, "'%s' must be on a line of its own", word);
   }
-  guint loop = in->body->frames->len - 1;
+  guint loop = in->body->frames_len - 1;
   for (;; loop--) {
-    FrameKind kind = g_array_index(in->body->frames, Frame, loop).kind;
+    FrameKind kind = in->body->frames[loop].kind;
     if (kind == FRAME_WHILE || kind == FRAME_FOR) {
       break;
     }
@@ -2383,10 +2383,10 @@ static gboolean exec_leave(Interp *in, const gchar *word, gsize n,
     end_block(in, FALSE);
     return TRUE;
   }
-  for (guint f = loop; f < in->body->frames->len; f++) {
-    g_array_index(in->body->frames, Frame, f).live = FALSE;
+  for (guint f = loop; f < in->body->frames_len; f++) {
+    in->body->frames[f].live = FALSE;
   }
-  Frame *target = &g_array_index(in->body->frames, Frame, loop);
+  Frame *target = &in->body->frames[loop];
   target->leave = g_str_equal(word, "break") ? LEAVE_BREAK : LEAVE_CONTINUE;
   if (in->trace) {
     g_printerr("trace: %s (%s on line %" G_GSIZE_FORMAT ")\n", word,
@@ -2583,7 +2583,7 @@ static gboolean check_block_read(Interp *in) {
 }
 
 gboolean is_code(const gchar *line) {
-  return *line != '\0' && !g_str_has_prefix(line, "//");
+  return line[0] != '\0' && (line[0] != '/' || line[1] != '/');
 }
 
 static gboolean fn_only_check(Interp *in, const gchar *head, gchar **joules,
@@ -2660,11 +2660,13 @@ static gboolean check_last_return(Interp *in, gsize do_index) {
 }
 
 gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
-  for (gsize i = di_index + 1; same_source(in, i, di_index); i++) {
+  gboolean watch = !in->checking && in->host != NULL && in->result->gfx_main;
+  // The check pass found the do of each body, which ends the walk
+  for (gsize i = di_index + 1; in->checked || same_source(in, i, di_index);
+       i++) {
     in->line = i + 1;
     // Closing the window of gfx_main ends the program, at any line
-    if (!in->checking && in->host != NULL && in->result->gfx_main &&
-        in->host->closed()) {
+    if (watch && in->host->closed()) {
       in->window_closed = TRUE;
       return FALSE;
     }
@@ -2730,7 +2732,7 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
     }
 
     if (kind == LINE_DO) {
-      if (in->body->frames->len > 1) {
+      if (in->body->frames_len > 1) {
         if (in->checking && !check_block_read(in)) {
           return FALSE;
         }
@@ -2841,7 +2843,7 @@ gboolean walk_body(Interp *in, gsize di_index, gsize *end) {
   in->line = top->line;
   return fail(
       in, "'%s' block has no closing 'do'",
-      in->body->frames->len == 1 ? in->body->name : frame_word(top->kind));
+      in->body->frames_len == 1 ? in->body->name : frame_word(top->kind));
 }
 
 // Checks one fn, or main, as the check pass does: parameters that no call has
@@ -2881,7 +2883,7 @@ static gboolean check_body(Interp *in, const Fn *fn, gsize line,
   gsize end = 0;
   gboolean ok = (fn == NULL || push_params(in, fn, values, targets)) &&
                 walk_body(in, di_index, &end);
-  if (ok && rets > 0 && !g_array_index(in->body->frames, Frame, 0).returns) {
+  if (ok && rets > 0 && !in->body->frames[0].returns) {
     in->line = end + 1;
     g_autofree gchar *names = slot_names(fn->rets);
     ok = fail(in, "'%s' can reach its 'do' without returning %s", fn->name,

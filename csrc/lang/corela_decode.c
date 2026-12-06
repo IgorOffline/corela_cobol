@@ -80,16 +80,11 @@ GPtrArray *line_joules_new(void) {
   return g_ptr_array_new_with_free_func(line_joules_free);
 }
 
-// A line split into its joules, the first time it runs
-LineJoules *line_joules(Interp *in, gsize index) {
+LineJoules *line_split(Interp *in, gsize index) {
   if (index >= in->line_joules->len) {
     g_ptr_array_set_size(in->line_joules, (gint)index + 1);
   }
-  LineJoules *line = g_ptr_array_index(in->line_joules, index);
-  if (line != NULL) {
-    return line;
-  }
-  line = g_new0(LineJoules, 1);
+  LineJoules *line = g_new0(LineJoules, 1);
   line->text = g_strdup(in->lines[index]);
   line->len = strlen(line->text);
   line->joules = g_ptr_array_new();

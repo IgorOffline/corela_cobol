@@ -122,10 +122,10 @@ static gboolean parse_slots(Interp *in, gchar **joules, gsize n,
       return fail(in, "%s '%s' is listed twice", what, name);
     }
     Slot slot = {.type = (CorelaType)t, .by = by, .ara = ara};
-    g_strlcpy(slot.name, name, sizeof slot.name);
+    name_copy(slot.name, name, sizeof slot.name);
     gsize bare = strlen(name) - strlen(type_info((CorelaType)t)->suffix) - 1 -
                  (ara ? strlen(ARA_SUFFIX) : 0);
-    g_strlcpy(slot.bare, name, MIN(bare + 1, sizeof slot.bare));
+    name_copy(slot.bare, name, MIN(bare + 1, sizeof slot.bare));
     // A call gives two or more values by these names, and a return two or
     // more, so no two are the same
     guint other;
@@ -238,7 +238,7 @@ static gboolean rec_field(Interp *in, RecType *rt, const gchar *line) {
   }
   const Slot *slot = &g_array_index(slots, Slot, 0);
   RecField f = {.type = slot->type, .line = in->line};
-  g_strlcpy(f.name, slot->bare, sizeof f.name);
+  name_copy(f.name, slot->bare, sizeof f.name);
   for (guint k = 0; k < rt->fields->len; k++) {
     if (g_str_equal(g_array_index(rt->fields, RecField, k).name, f.name)) {
       return fail(in, "%s has a field '%s' already", rt->word, f.name);
@@ -753,7 +753,7 @@ static Fn *parse_fn_header(Interp *in, gchar **joules, gsize n, gboolean pub) {
     return NULL;
   }
   Fn *fn = g_new0(Fn, 1);
-  g_strlcpy(fn->name, name, sizeof fn->name);
+  name_copy(fn->name, name, sizeof fn->name);
   fn->line = in->line;
   fn->scope = scope_at(in, in->line);
   fn->pub = pub;
@@ -1115,7 +1115,7 @@ gboolean eval_top_vals(Interp *in) {
     if (!ok) {
       return FALSE;
     }
-    g_strlcpy(top.name, name, sizeof top.name);
+    name_copy(top.name, name, sizeof top.name);
     g_array_append_val(in->top_vals, top);
   }
   return TRUE;
