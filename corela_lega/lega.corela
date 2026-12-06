@@ -168,6 +168,9 @@ lega str_trim
 lega str_trim_left
 lega str_trim_right
 
+// os
+lega os_heap_bytes
+
 // gfx, in the window of gfx_main
 lega gfx_action_held
 lega gfx_action_pressed

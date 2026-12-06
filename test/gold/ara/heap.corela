@@ -1,0 +1,17 @@
+// heap.corela
+
+// os_heap_bytes gives the bytes the heap holds as the program runs,
+// as the allocator counts them, a u64;
+// an ara is on the heap, so one of 4_096 elements makes it more
+main
+di
+  val before to os_heap_bytes
+  var une_values_ara to u64_ara max_len 4_096_u32 filled 0_u64
+  val after to os_heap_bytes
+  var grew to false_bool
+  if after gt before
+  di
+    grew to true_bool
+  do
+  assert grew expect true_bool
+do

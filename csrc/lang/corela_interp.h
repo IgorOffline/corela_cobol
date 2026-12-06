@@ -476,6 +476,7 @@ static const gchar *const keywords[] = {
     "gfx_width",
     "gfx_height",
     "sleep_ms",
+    "os_heap_bytes",
     "print",
     "str_new_line",
     "str_tab",
