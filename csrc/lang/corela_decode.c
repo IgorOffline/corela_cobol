@@ -68,6 +68,7 @@ static void line_joules_free(gpointer p) {
   }
   for (guint k = 0; k < line->joules->len; k++) {
     g_free(line->decoded[k].call);
+    g_free(line->decoded[k].gfx);
   }
   g_ptr_array_unref(line->joules);
   g_free(line->decoded);

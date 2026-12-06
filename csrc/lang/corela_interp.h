@@ -885,6 +885,9 @@ typedef struct {
   Fn *fn;
   Call *call;
   gsize call_n;
+  gchar **gfx;
+  gsize gfx_n;
+  guint gfx_len;
   // The expr of the expr_n joules from here
   ExprKind expr;
   gsize expr_n;

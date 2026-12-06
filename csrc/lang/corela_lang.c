@@ -886,14 +886,15 @@ static gchar *named_example(const gchar *head, const gchar *const *names,
 gboolean named_values(Interp *in, const gchar *who, const gchar *head,
                       const gchar *const *names, guint count, gchar **joules,
                       gsize n, gchar **values) {
-  g_autofree gchar *example = named_example(head, names, count);
   guint next = 0;
   for (gsize p = 0; p < n;) {
     const gchar *name = joules[p];
     if (is_mark(name) || g_str_equal(name, "with")) {
+      g_autofree gchar *example = named_example(head, names, count);
       return fail(in, "'%s' needs a name before it, as in '%s'", name, example);
     }
     if (p + 1 == n || !g_str_equal(joules[p + 1], REC_COLON)) {
+      g_autofree gchar *example = named_example(head, names, count);
       return fail(in, "'%s' takes each value by name, as in '%s'", who,
                   example);
     }
@@ -939,17 +940,20 @@ gboolean named_values(Interp *in, const gchar *who, const gchar *head,
     } else if (g_str_equal(joules[p], "with")) {
       p++;
     } else if (g_str_equal(joules[p], REC_COLON)) {
+      g_autofree gchar *example = named_example(head, names, count);
       return fail(in,
                   "'%s: %s' has one ':', after its name, and a ',' before the "
                   "next pair, as in '%s'",
                   name, joules[p - 1], example);
     } else {
+      g_autofree gchar *example = named_example(head, names, count);
       return fail(in, "'%s: %s' and '%s' need a ',' between them, as in '%s'",
                   name, joules[p - 1], joules[p], example);
     }
   }
   if (next < count) {
     if (next == 0) {
+      g_autofree gchar *example = named_example(head, names, count);
       return fail(in, "'%s' takes each value by name, as in '%s'", who,
                   example);
     }

@@ -65,6 +65,12 @@ static const GfxNames gfx_names[] = {
 // and buf gets the statement with its values in their order
 gboolean gfx_named(Interp *in, gchar ***joules, gsize *n, gchar **buf) {
   const gchar *head = (*joules)[0];
+  Joule *d = decoded(in, head);
+  if (d != NULL && d->gfx != NULL && d->gfx_n == *n) {
+    *joules = d->gfx;
+    *n = d->gfx_len;
+    return TRUE;
+  }
   for (gsize g = 0; g < G_N_ELEMENTS(gfx_names); g++) {
     const GfxNames *names = &gfx_names[g];
     if (!g_str_equal(head, names->head)) {
@@ -74,6 +80,12 @@ gboolean gfx_named(Interp *in, gchar ***joules, gsize *n, gchar **buf) {
     if (!named_values(in, head, head, names->names, names->count, *joules + 1,
                       *n - 1, buf + 1)) {
       return FALSE;
+    }
+    if (d != NULL) {
+      g_free(d->gfx);
+      d->gfx = g_memdup2(buf, (names->count + 1) * sizeof *buf);
+      d->gfx_n = *n;
+      d->gfx_len = names->count + 1;
     }
     *joules = buf;
     *n = names->count + 1;
