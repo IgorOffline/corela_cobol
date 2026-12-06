@@ -1,21 +1,25 @@
 // text.corela
 
-// gfx_draw_rectangle draws a rectangle from its left and top, its width
-// and height in f32 pixels, then its color; gfx_draw_text draws a line of
-// text with its x at its left, center or right, and the y of its baseline,
-// in a font of regina.ini, so a str of every letter the font has, as ≈ and
-// ×, shows as it is
-// draw_text: x, y, align, font, size, color, text
+// gfx_draw_rectangle draws a rectangle from its left and top,
+// its width and height in f32 pixels, then its color;
+// gfx_draw_text draws a line of text with its x at its left,
+// center or right, and the y of its baseline, in a font of regina.ini,
+// so a str of every letter the font has, as ≈ and ×,
+// shows as it is draw_text: x, y, align, font, size, color, text
+// gfx_text_width gives how wide gfx_draw_text draws a text, in f32 pixels,
+// so a panel fits its text, as the size of a Label in Godot does
 
+// A panel as wide as its text, and 8 pixels more on each side
 def label_fn: left_f32, top_f32, text_str
 di
-  val width to 200d0_f32
+  val size to 18d0_f32
+  val width to gfx_text_width font: font_label, size: size, text: text_str
+    then math_add 16d0_f32
   val height to 28d0_f32
   gfx_draw_rectangle left: left_f32, top: top_f32
     with width: width, height: height, color: mono_color_panel
   val x to math_add left_f32 8d0_f32
   val baseline to math_add top_f32 20d0_f32
-  val size to 18d0_f32
   gfx_draw_text x: x, baseline: baseline, align: gfx_align_left
     with font: font_label, size: size, color: mono_color_paper
     with text: text_str
@@ -40,6 +44,22 @@ di
     with font: font_label, size: small, color: mono_color_ink, text: right_words
   gfx_next_frame
   sleep_ms 1_000_u32
+  // An empty text is 0 wide, and in a font of one width for every letter,
+  // as in a Mono font, four letters are as wide as four others,
+  // and twice as wide as two
+  val none to gfx_text_width font: font_label, size: big, text: str_empty
+  assert none expect 0d0_f32
+  val wide to gfx_text_width font: font_label, size: big, text: "WWWW"_str
+  val narrow to gfx_text_width font: font_label, size: big, text: "iiii"_str
+  assert wide expect narrow
+  val two to gfx_text_width font: font_label, size: big, text: "ab"_str
+  var fits to false_bool
+  if two gt 0d0_f32
+    and math_multiply two 2d0_f32 eq_3 wide
+  di
+    fits to true_bool
+  do
+  assert fits expect true_bool
 do
 
 // A font is no value of its own; gfx_draw_text draws with it
@@ -128,5 +148,36 @@ di
       gfx_draw_rectangle left: 16d0_f32, top: 16d0_f32, width: -4d0_f32
         with height: 40d0_f32, color: mono_color_ink
     do
+  do
+do
+
+// gfx_text_width takes its values by name, as gfx_draw_text does
+expect_fail "'gfx_text_width' takes each value by name, as in 'gfx_text_width font: VALUE, size: VALUE, text: VALUE'"_str
+di
+  gfx_main
+  di
+    val width to gfx_text_width font_label 18d0_f32 "Hello"_str
+    assert width expect 0d0_f32
+  do
+do
+
+// A text is measured in a font of regina.ini
+expect_fail "gfx_text_width takes a font of regina.ini, as in 'val width to gfx_text_width font: font_label, size: 18d0_f32, text: label' of label = "_str
+di
+  gfx_main
+  di
+    val width to gfx_text_width font: mono_color_ink, size: 18d0_f32, text: "Hello"_str
+    assert width expect 0d0_f32
+  do
+do
+
+// A text is measured one line at a time, as it is drawn
+expect_fail "gfx_text_width measures one line, so its text has no str_new_line or str_tab"_str
+di
+  gfx_main
+  di
+    val lines to "first"_str str_add str_new_line str_add "second"_str
+    val width to gfx_text_width font: font_label, size: 18d0_f32, text: lines
+    assert width expect 0d0_f32
   do
 do

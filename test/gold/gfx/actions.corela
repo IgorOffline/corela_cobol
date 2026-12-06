@@ -1,0 +1,101 @@
+// actions.corela
+
+// [action] of regina.ini is the Input Map, as Godot has one:
+// each action a program reads, as action_walk, and the key or button of the mouse
+// it is bound to. After gfx_next_frame, gfx_action_held asks whether it is down in
+// this frame, and gfx_action_pressed and gfx_action_released whether it went
+// down or up since the frame before; none is down while nothing presses it
+// str_add joins an action as what it is bound to, as Godot shows an event of
+// its Input Map: W, Left Shift, F12, Left Mouse Button and Escape
+
+def moved_fn: x_f32, walking_bool ret x_f32
+di
+  if walking_bool
+  di
+    val farther to math_add x_f32 1d0_f32
+    return farther
+  do
+  return x_f32
+do
+
+gfx_main
+di
+  var x to 0d0_f32
+  var clicks to 0_u32
+  for une_frame from 0_u32 to 3_u32
+  di
+    gfx_next_frame
+    if gfx_action_pressed action_quit
+    di
+      return exit_success
+    do
+    val walking to gfx_action_held action_walk
+    x to moved_fn with x: x, walking: walking
+    if gfx_action_pressed action_fire
+      or gfx_action_held action_fire
+      or gfx_action_released action_fire
+    di
+      clicks to math_add clicks 1_u32
+    do
+  do
+  val let_go to gfx_action_released action_walk
+  assert let_go expect false_bool
+  assert x expect 0d0_f32
+  assert clicks expect 0_u32
+  val keys to str_empty str_add action_walk str_add " Walk | "_str
+    str_add action_run str_add " Run | "_str
+    str_add action_help str_add " Help | Hold "_str
+    str_add action_fire str_add " Fire | "_str
+    str_add action_quit str_add " Quit"_str
+  assert keys expect "W Walk | Left Shift Run | F12 Help | Hold Left Mouse Button Fire | Escape Quit"_str
+do
+
+// An action is no value of its own; it is asked whether it is down
+expect_fail "'action_walk' names an action of regina.ini, which gfx_action_held, gfx_action_pressed and gfx_action_released take"_str
+di
+  gfx_main
+  di
+    val walk to action_walk
+  do
+do
+
+// An action is in [action] of regina.ini before a program reads it
+expect_fail "'action_jump' is not in [action] of regina.ini"_str
+di
+  gfx_main
+  di
+    gfx_next_frame
+    val jumping to gfx_action_held action_jump
+    assert jumping expect false_bool
+  do
+do
+
+// An action that is not in [action] joins nothing either
+expect_fail "'action_jump' is not in [action] of regina.ini"_str
+di
+  gfx_main
+  di
+    val hint to "Jump: "_str str_add action_jump
+    assert hint expect "Jump: Space"_str
+  do
+do
+
+// A join starts with a str, and an action joins after it
+expect_fail "but 'action_walk' is an action of regina.ini; to start with it, start with str_empty, as in 'str_empty str_add action_walk'"_str
+di
+  gfx_main
+  di
+    val hint to action_walk str_add " Walk"_str
+    assert hint expect "W Walk"_str
+  do
+do
+
+// The actions are of the window, which a program of gfx_main has
+expect_fail "gfx_action_held is of the window, which a program of gfx_main has, and this one has main"_str
+di
+  main
+  di
+    val walking to gfx_action_held action_walk
+    assert walking expect false_bool
+  do
+do

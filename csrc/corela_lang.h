@@ -22,10 +22,12 @@ typedef struct {
 // The bytes of text a frame holds at most, and the fonts of regina.ini
 #define CORELA_TEXT_MAX 16384
 #define CORELA_FONTS_MAX 16
-// The keys of sokol_app, whose codes are below this
-#define CORELA_KEYS 512
-// The buttons of the mouse, left, right and middle,
+// The codes of what [action] of regina.ini binds,
+// each below this: the keys of sokol_app, below 349,
+// and the buttons of the mouse from CORELA_MOUSE_CODE, left, right and middle,
 // as sokol_app numbers them
+#define CORELA_KEYS 512
+#define CORELA_MOUSE_CODE 500
 #define CORELA_BUTTONS 3
 // What a frame starts as, until gfx_clear
 #define CORELA_BACKGROUND 0x1E1E2EFFu
@@ -89,9 +91,6 @@ typedef struct {
   guint8 held[CORELA_KEYS];
   guint8 pressed[CORELA_KEYS];
   guint8 released[CORELA_KEYS];
-  guint8 button_held[CORELA_BUTTONS];
-  guint8 button_pressed[CORELA_BUTTONS];
-  guint8 button_released[CORELA_BUTTONS];
   gfloat delta_time;
   // The mouse is locked to the window, and how far it moved since
   // the frame before, in pixels, right and down
@@ -123,6 +122,9 @@ typedef struct {
   // FALSE when the window was closed meanwhile
   gboolean (*sleep)(guint32 ms);
   gboolean (*closed)(void);
+  // How wide text is in pixels, drawn with a font of the window at a size
+  gfloat (*text_width)(const CorelaWindow *window, guint font, gfloat size,
+                       const gchar *text);
 } CorelaHost;
 
 // host is NULL where corela has no window

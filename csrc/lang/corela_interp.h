@@ -394,10 +394,11 @@ typedef struct {
   const CorelaHost *host;
   // The window of gfx_main was closed, which ends the program as it is
   gboolean window_closed;
-  // The group gfx of regina.ini, and its keys, key_NAME to the code of each
+  // The group gfx of regina.ini, and its actions,
+  // action_NAME to the code of the key or button of the mouse each is bound to
   gboolean has_gfx;
   CorelaWindow window;
-  GHashTable *keys;
+  GHashTable *actions;
   // The frame gfx_main draws, and the input of the frame it is in
   CorelaScene scene;
   CorelaInput input;
@@ -467,16 +468,11 @@ static const gchar *const keywords[] = {
     "gfx_mouse_locked",
     "gfx_mouse_move_x",
     "gfx_mouse_move_y",
-    "gfx_mouse_held",
-    "gfx_mouse_pressed",
-    "gfx_mouse_released",
-    "gfx_button_left",
-    "gfx_button_right",
-    "gfx_button_middle",
     "gfx_next_frame",
-    "gfx_key_held",
-    "gfx_key_pressed",
-    "gfx_key_released",
+    "gfx_action_held",
+    "gfx_action_pressed",
+    "gfx_action_released",
+    "gfx_text_width",
     "gfx_width",
     "gfx_height",
     "sleep_ms",
@@ -572,10 +568,9 @@ static const gchar OPTIONAL_MARK[] = "_optional_";
 static const gchar NONE_PREFIX[] = "none_";
 static const gchar UNE_PREFIX[] = "une_";
 static const gchar MONO_PREFIX[] = "mono_";
-static const gchar KEY_PREFIX[] = "key_";
+static const gchar ACTION_PREFIX[] = "action_";
 static const gchar FONT_PREFIX[] = "font_";
 static const gchar ALIGN_PREFIX[] = "gfx_align_";
-static const gchar BUTTON_PREFIX[] = "gfx_button_";
 static const gchar TEXT_EXAMPLE[] =
     "gfx_draw_text x: x, baseline: baseline, align: gfx_align_left, font: "
     "font_label, size: size, color: ink, text: greeting";
@@ -689,8 +684,9 @@ gboolean exec_gfx_triangle(Interp *in, gchar **joules, gsize n);
 gboolean exec_gfx_next_frame(Interp *in, gchar **joules, gsize n);
 gboolean is_gfx_value(const gchar *joule);
 gboolean eval_gfx(Interp *in, gchar **joules, gsize n, CorelaValue *out);
-gboolean key_code(const gchar *name, guint *code);
-const gchar *key_names(void);
+gboolean binding_code(const gchar *name, guint *code);
+const gchar *binding_names(void);
+gboolean action_text(Interp *in, const gchar *joule, CorelaValue *out);
 gboolean type_suffix(const gchar *name, CorelaType *out);
 CorelaValue blank_value(CorelaType type);
 gboolean is_real(CorelaType type);

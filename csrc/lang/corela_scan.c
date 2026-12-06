@@ -1015,7 +1015,7 @@ static gboolean top_val_value(Interp *in, gchar **joules, gsize n) {
     }
   }
   if (g_str_equal(joules[0], "gfx_next_frame") ||
-      g_str_has_prefix(joules[0], "gfx_key_") ||
+      g_str_has_prefix(joules[0], "gfx_action_") ||
       g_str_has_prefix(joules[0], "gfx_mouse_")) {
     return fail(in,
                 "'%s' is of a frame of gfx_main, and a val of the top level "
